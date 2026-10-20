@@ -34,11 +34,13 @@ from the balance. After the trip the hold is released, or some or all of it is k
 - **Why not at checkout:** an ordinary card hold lasts only about 7 days, so a hold
   placed when a trip is booked a month out would lapse weeks before pickup.
 - The hold is placed **off-session** (the guest isn't there) on the booking's saved card.
-  It asks Stripe for an **extended authorization** only once that's switched on
+  It asks Stripe for an **extended authorization** (up to 30 days), switched on
+  2026-10-15 once Stripe enabled the feature
   (`src/lib/deposit.ts#EXTENDED_AUTHORIZATION_ENABLED` =
-  <!-- const:EXTENDED_AUTHORIZATION_ENABLED -->false<!-- /const -->). Asking while Stripe
-  hasn't enabled it doesn't fall back to a normal hold: Stripe refuses the whole request.
-  That made every hold fail in the sandbox rehearsal on 2026-09-29.
+  <!-- const:EXTENDED_AUTHORIZATION_ENABLED -->true<!-- /const -->). The switch exists
+  because asking on an account without the feature doesn't fall back to a normal hold:
+  Stripe refuses the whole request. That made every hold fail in the sandbox rehearsal on
+  2026-09-29.
 - **If Stripe refuses the request itself** (a setup problem, not the guest's card), the
   guest is **not** told their card was declined; you get an alert instead.
   → `src/lib/payments.server.ts#chargeSavedCard`
@@ -57,9 +59,21 @@ Stripe cancels a hold on its own after a network-set time:
 | | Standard | Extended authorization (vehicle rental) |
 |---|---|---|
 | How long | ~7 days | up to 30 days (Visa 29d 18h) on Visa, Mastercard, Amex, Discover |
-| Available to | everyone | **IC+ pricing only**, or ask Stripe support to enable it |
+| Available to | everyone | IC+ pricing, or on request. **Enabled for us by Stripe support on 2026-10-15** (blended pricing) |
 
 Source: [Stripe: extended authorizations](https://docs.stripe.com/payments/extended-authorization)
+
+**Whether a hold gets the extension is decided per card**, by the card's network and our
+business category. Visa, Amex and Discover only extend for car rental and similar
+businesses; our live account is car rental (MCC 7512). Mastercard extends for any business.
+The deadline Stripe sets for each hold is saved as `capture_before` on its row, and that's
+what renewal goes by, so a hold that didn't get the extension is simply renewed weekly.
+→ `src/lib/payments.server.ts#syncChargeFromIntent`
+
+Checked in the sandbox on 2026-10-15: Mastercard got a 30-day hold, while Visa, Amex and
+Discover got 7 days, because the **sandbox** account's category is 5734 (software), not
+car rental. To see Visa extended in the sandbox, change the sandbox's business category to
+car rental. It makes no difference to live.
 
 When a hold would expire before the trip ends plus the
 <!-- const:DEPOSIT_RELEASE_AFTER_HOURS -->48<!-- /const -->-hour inspection window, the
@@ -68,10 +82,8 @@ sweep places **a fresh hold first, then releases the old one**, about
 The guest may briefly see two pending holds; the guest is emailed about the renewal.
 → `src/lib/payments.server.ts#runPaymentsSweep`
 **Why new-then-old:** releasing first risks ending up with no hold if the new one declines.
-**Action for you:** ask Stripe to enable extended authorization, and once they confirm,
-set `EXTENDED_AUTHORIZATION_ENABLED = true` in `src/lib/deposit.ts`. Until then every hold
-is a standard ~7-day one, so a 45-day trip needs ~7 renewals instead of 1, and each is a
-chance to decline.
+With extended holds, a 45-day trip needs 1 renewal instead of ~7, and each renewal is a
+chance to decline. Most trips (median 3.9 days) fit in a single hold either way.
 Card holds saved through Link don't get extended authorization; they renew more often.
 
 ## When the hold declines

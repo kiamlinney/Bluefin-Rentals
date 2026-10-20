@@ -40,14 +40,15 @@ export const DEPOSIT_RELEASE_AFTER_HOURS = 48
 export const DEPOSIT_RENEW_BEFORE_HOURS = 24
 
 // Whether to ask Stripe for an extended authorization (a hold lasting up to 30
-// days on vehicle rentals instead of ~7). OFF until Stripe enables the feature
-// on the account: it needs IC+ pricing, or a request to Stripe support. Asking
-// for it while it's off doesn't fall back to a normal hold — Stripe refuses the
-// whole request ("This account is not eligible for the requested card
-// features"), which is what every deposit hold did on 2026-09-29 until this
-// switch existed. Turn it on once Stripe confirms, and long trips renew their
-// hold once a month instead of weekly. See ImportantFiles/deposit.md.
-export const EXTENDED_AUTHORIZATION_ENABLED = false
+// days on vehicle rentals instead of ~7). Stripe support enabled it on
+// 2026-10-15, on blended pricing. Asking for it on an account without the
+// feature doesn't fall back to a normal hold — Stripe refuses the whole request
+// ("This account is not eligible for the requested card features"), which is
+// what every deposit hold did on 2026-09-29 — so it stays a switch. Whether a
+// given hold got the extension is the card network's call; we read the real
+// deadline off `capture_before` either way and renew before it. See
+// ImportantFiles/deposit.md.
+export const EXTENDED_AUTHORIZATION_ENABLED = true
 
 // Gap between retries after a hold is declined. Retrying every 15 minutes
 // would look like card testing to the guest's bank and could get the card

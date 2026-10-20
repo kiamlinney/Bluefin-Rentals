@@ -63,6 +63,31 @@ describe('the deposit hold', () => {
         expect(h.db.rows('booking_charges')).toHaveLength(0)
     })
 
+    it('asks Stripe for an extended hold and keeps the deadline Stripe gives', async () => {
+        world(NOW)
+        const { booking } = paidTrip({ start: SOON_START, end: SOON_END, bookedAt: BOOKED })
+
+        expect((await ensureDepositHold(db(), booking.id)).state).toBe('placed')
+
+        const deposit = h.db.rows('booking_charges').find(c => c.kind === 'deposit')!
+        const intent = h.stripe.intents.get(deposit.stripe_payment_intent_id)!
+        expect(intent.payment_method_options?.card?.request_extended_authorization).toBe('if_available')
+        expect(deposit.capture_before).toBe('2026-11-09T17:00:00.000Z')
+    })
+
+    it('is the only charge that asks for an extended hold', async () => {
+        world(NOW)
+        const { booking } = paidTrip({ start: '2026-10-09T15:00:00Z', end: LATER_END, bookedAt: BOOKED })
+
+        await ensureDepositHold(db(), booking.id)
+        await createAdjustmentCharge(db(), { bookingId: booking.id, category: 'damage', description: 'Dent', amount: 100, createdBy: ADMIN })
+
+        const asked = [...h.stripe.intents.values()]
+            .filter(i => i.payment_method_options?.card?.request_extended_authorization)
+            .map(i => i.metadata.kind)
+        expect(asked).toEqual(['deposit'])
+    })
+
     it('is released at once, silently, if it lands after the trip was cancelled', async () => {
         world(NOW)
         const { booking } = paidTrip({ start: SOON_START, end: SOON_END, bookedAt: BOOKED })

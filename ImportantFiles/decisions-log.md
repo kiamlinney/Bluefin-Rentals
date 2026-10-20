@@ -115,6 +115,12 @@ list: [pre-launch-audit.md](pre-launch-audit.md).
 | 60 | Deposit release window | The hold is released once we've inspected the returned car, usually the same day, with the reservation page's **Release** button. If nobody releases it, it's released automatically <!-- const:DEPOSIT_RELEASE_AFTER_HOURS -->48<!-- /const --> hours after the trip ends (was 72). Same exceptions as before: a capture, or **Keep holding**. The terms, FAQ, trip page and "hold placed" email say "once we've inspected the car, no later than 48 hours". The terms add that if we find damage or other costs we may keep the hold longer while we assess them, and we'll email the guest if we do: pressing **Keep holding** sends "We're keeping your security hold for now" (once per switch-on; switching it back off sends nothing). → `src/lib/payments.server.ts#setDepositKeepHolding` → `src/lib/deposit.ts#DEPOSIT_RELEASE_AFTER_HOURS` | Decided (owners, via Liam: "48 hours should be enough") |
 | 61 | Driver's licence only | ID verification accepts a driver's licence only, not a state ID card or passport: those prove who someone is, not that they may drive. An unfinished verification started under the old rule is replaced with a new one. Accounts already verified with another document stay verified (sandbox only so far). Stated in the terms, <!-- const:TERMS_SECTION_ELIGIBILITY -->section 2<!-- /const -->. → `src/lib/db.ts#IDENTITY_DOCUMENT_TYPES` | Decided (Liam: "yes, only accept driver's licenses") |
 
+## 2026-10-15: Extended authorization
+
+| # | Topic | Decision | Status |
+|---|---|---|---|
+| 74 | Extended authorization on | Stripe support enabled extended authorization on blended pricing, so deposit holds now ask for a hold of up to 30 days instead of ~7 (replaces the "off until Stripe enables it" fix, row 33). Whether a hold gets it depends on the card; the deadline Stripe sets is what renewal goes by. Only deposit holds ask for it. No customer wording changes: the terms already say a hold may be renewed. → `src/lib/deposit.ts#EXTENDED_AUTHORIZATION_ENABLED` | Decided (Stripe approval, 2026-10-15) |
+
 ## 2026-10-13: Vehicles page and pricing rules
 
 Full detail in [pricing-rules.md](pricing-rules.md).

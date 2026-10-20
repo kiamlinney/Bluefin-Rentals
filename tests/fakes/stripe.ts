@@ -31,7 +31,10 @@ export type FakeIntent = {
     latest_charge: any
     last_payment_error: { message: string } | null
     description?: string
+    payment_method_options?: any
 }
+
+const DAY_SECONDS = 24 * 60 * 60
 
 class StripeError extends Error {
     type: string
@@ -128,6 +131,7 @@ export class FakeStripe {
                     setup_future_usage: params.setup_future_usage ?? null,
                     metadata: params.metadata ?? {},
                     description: params.description,
+                    payment_method_options: params.payment_method_options,
                 })
                 if (!params.confirm) return intent
                 const pm = params.payment_method
@@ -140,7 +144,12 @@ export class FakeStripe {
                 } else {
                     intent.status = manual ? 'requires_capture' : 'succeeded'
                     intent.amount_received = manual ? 0 : intent.amount
-                    this.charge(intent)
+                    const card = this.charge(intent).payment_method_details.card
+                    // Granted, as for a vehicle-rental account: the hold lasts 30 days.
+                    if (manual && params.payment_method_options?.card?.request_extended_authorization === 'if_available') {
+                        card.extended_authorization = { status: 'enabled' }
+                        card.capture_before = Math.floor(Date.now() / 1000) + 30 * DAY_SECONDS
+                    }
                 }
                 return intent
             })
