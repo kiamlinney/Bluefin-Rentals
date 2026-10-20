@@ -586,6 +586,43 @@ car, here called "the car", and note its base price (Vehicles → the car), call
 
 **Pass** if all of the above.
 
+#### Test 23: Pickup, return and post-trip messages (added 2026-10-19)
+Needs `supabase/migrations/20261019120000_trip_messages.sql` run first (its check should print
+"OK"). Use a **non-admin** guest account whose inbox you can read.
+
+**Do:**
+1. Book two trips with `4242…`: one picking up at the airport, one at home base.
+2. Open each trip page (as the guest) and read the welcome emails.
+3. In the Supabase SQL editor, move the airport trip so it's 3/4 done (it started 3 days ago
+   and ends in 1 day). Use its id:
+   ```sql
+   update bookings set start_time = now() - interval '3 days', end_time = now() + interval '1 day'
+   where id = 'BOOKING_ID';
+   ```
+4. Run the sweep twice:
+   `curl -X POST -H "Authorization: Bearer YOUR_CRON_SECRET" localhost:5173/api/cron/payments`
+5. Mark the home-base trip as ended and completed:
+   ```sql
+   begin; set local session_replication_role = 'replica';
+   update bookings set start_time = now() - interval '2 days', end_time = now() - interval '1 hour',
+     status = 'completed' where id = 'BOOKING_ID';
+   commit;
+   ```
+6. Run the sweep twice again.
+7. Booked tab → "Send test email" → each guest template against both trips.
+
+**Expect:**
+- Step 2: the airport email has the Terminal 1 and Terminal 2 directions; the home-base one has
+  the lock box steps. Neither mentions Turo. Each trip page's Messages section matches its email.
+- Step 4: one "Return instructions" email with the airport drop-off directions, and the sweep's
+  JSON shows `"returnMessagesSent":1` on the first run and `0` on the second. The trip page now
+  shows the return message under the pickup one.
+- Step 6: one "Thanks for your trip" email whose button opens the trip page's review form,
+  `"postTripMessagesSent":1` then `0`.
+- Step 7: every template arrives with a "TEST:" subject and the right pickup's wording.
+
+**Pass** if all of the above.
+
 ### 1c. When you're done
 
 - [ ] Stop the listener (Ctrl+C). Nothing to change back in `.env`.
@@ -599,11 +636,17 @@ car, here called "the car", and note its base price (Vehicles → the car), call
 
 ## 2. Stripe: switch to live mode
 
-- [ ] **Extended authorization.** Ask Stripe support to enable it (or check whether you're on
+- [x] **Extended authorization.** Ask Stripe support to enable it (or check whether you're on
   IC+ pricing). Without it, holds on long trips are renewed about every 6 days instead of
   monthly. See [deposit.md](deposit.md#long-trips). **Only after Stripe confirms**, set
   `EXTENDED_AUTHORIZATION_ENABLED = true` in `src/lib/deposit.ts`. Turning it on early makes
   every hold fail.
+  **Done 2026-10-15:** Stripe approved it on blended pricing, and the switch is on. Sandbox
+  check the same day: Mastercard got a 30-day hold; Visa, Amex and Discover got 7 days,
+  only because the sandbox's business category is software (5734), not car rental.
+  **After going live,** look at the first real deposit hold in Supabase
+  (`booking_charges.capture_before`): about 30 days after the hold was placed means it
+  worked; about 7 days means that card didn't get it, which is fine (it renews).
   **Status (2026-10-13):** requested from Stripe support by email on standard (blended)
   pricing. Support asked for a business justification (what we sell, why 7 days isn't enough,
   authorization-to-capture time, volume and average amount), which was answered from the 2026
@@ -650,6 +693,8 @@ Needs step 1c's deploy first: the `/api/cron/payments` route must be live.
 - [ ] Run `supabase/migrations/20260927130000_schedule_payments_sweep.sql` in the SQL editor.
 - [ ] Check it's running with the two queries at the top of that file. After 15 minutes you
   should see successful runs.
+- [ ] From this point the sweep also sends guests their return instructions and post-trip
+  thank-you (Test 23). Before it's scheduled, neither goes out.
 
 ## 5. Policies and money
 

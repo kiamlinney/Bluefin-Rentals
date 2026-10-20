@@ -8,18 +8,17 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendEmail } from './email'
-import { buildWelcomeMessage, welcomeMessageText } from './welcome-message'
+import { buildPickupMessage, tripMessageContext, tripMessageText } from './trip-messages.ts'
+import { messageCardHtml } from './trip-message-email'
 import { guestLockboxCode } from './lockbox.server'
 import {
     INK,
-    MUTED,
     SHORT_DATE,
     SITE_URL,
     button,
     carCard,
     carName,
     escapeHtml,
-    firstName,
     formatBusinessDate,
     formatBusinessTime,
     longDateTime,
@@ -39,30 +38,25 @@ type WelcomeEmailRow = {
     end_time: string
     total_price: number | string
     pickup_location: string | null
+    price_quote?: unknown
     deposit_waived_at?: string | null
     cars: { year: number; make: string; model: string; trim: string | null; image_url: string | null } | null
     profiles: { full_name: string | null; email: string | null } | null
 }
 
 export const WELCOME_EMAIL_SELECT =
-    'id, car_id, start_time, end_time, total_price, pickup_location, deposit_waived_at, ' +
+    'id, car_id, start_time, end_time, total_price, pickup_location, price_quote, deposit_waived_at, ' +
     'cars(year, make, model, trim, image_url), ' +
     'profiles(full_name, email)'
 
 function buildHtml(booking: WelcomeEmailRow, lockboxCode: string | null): string {
     const car = booking.cars
-    const who = firstName(booking.profiles?.full_name ?? null)
     const tripUrl = `${SITE_URL}/trips/${booking.id}`
     const sentAt = String(Date.now())
 
-    const message = buildWelcomeMessage({ guestFirstName: who, lockboxCode })
-
-    // The message is rendered as its own quoted block rather than as loose
-    // paragraphs, so it reads as a note from a person — which is what it was
-    // when it was sent by hand through Turo — instead of as system output.
-    const messageHtml = message.paragraphs
-        .map(line => `<p style="margin:0 0 10px;font:400 15px/1.55 Helvetica,Arial,sans-serif;color:${INK}">${escapeHtml(line)}</p>`)
-        .join('')
+    // Which instructions depends on where the car is picked up
+    // (trip-messages.ts#pickupMessageKind).
+    const message = buildPickupMessage(tripMessageContext(booking, lockboxCode))
 
     const bodyRows = `
     <tr><td align="center" style="padding:28px 24px 0;text-align:center">
@@ -80,15 +74,7 @@ ${carCard({
                     ${statCell('Total paid', money(booking.total_price), 'paid in full')}`,
     })}
 
-    <tr><td style="padding:24px 24px 0">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-               style="border:1px solid #e5e7eb;border-radius:12px">
-            <tr><td style="padding:18px 20px">
-                ${messageHtml}
-                <p style="margin:14px 0 0;font:400 15px/1.55 Helvetica,Arial,sans-serif;color:${MUTED}">${escapeHtml(message.signoff)}</p>
-            </td></tr>
-        </table>
-    </td></tr>
+${messageCardHtml(message)}
 
     <tr><td style="padding:24px 24px 0" align="center">${button(tripUrl, 'View your trip')}</td></tr>
 
@@ -107,8 +93,7 @@ ${carCard({
 }
 
 function buildText(booking: WelcomeEmailRow, lockboxCode: string | null): string {
-    const who = firstName(booking.profiles?.full_name ?? null)
-    const message = buildWelcomeMessage({ guestFirstName: who, lockboxCode })
+    const message = buildPickupMessage(tripMessageContext(booking, lockboxCode))
 
     return [
         `Your ${carName(booking.cars)} is booked.`,
@@ -118,7 +103,7 @@ function buildText(booking: WelcomeEmailRow, lockboxCode: string | null): string
         `Pickup:      ${booking.pickup_location || 'Home base'}`,
         `Total paid:  ${money(booking.total_price)}`,
         '',
-        welcomeMessageText(message),
+        tripMessageText(message),
         '',
         `Reservation #${booking.id}`,
         `${SITE_URL}/trips/${booking.id}`,

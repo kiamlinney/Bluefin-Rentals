@@ -438,15 +438,11 @@ function ReservationDetailsPage() {
                             canManage={false}
                         />
 
-                        {/* The exact message the guest was sent on booking,
-                            lockbox code included — so when they call about it,
-                            the answer is on screen rather than in an inbox. */}
-                        {booking.status === 'confirmed' && (
-                            <TripMessages
-                                guestFirstName={firstName(profile)}
-                                lockboxCode={lockboxCode}
-                                sentAt={booking.created_at}
-                            />
+                        {/* The exact messages the guest was sent, lockbox code
+                            included — so when they call about one, the answer
+                            is on screen rather than in an inbox. */}
+                        {(booking.status === 'confirmed' || booking.status === 'completed') && (
+                            <TripMessages booking={booking} lockboxCode={lockboxCode} />
                         )}
                     </div>
 

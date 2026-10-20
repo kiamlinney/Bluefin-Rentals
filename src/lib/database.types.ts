@@ -394,9 +394,11 @@ export type Database = {
           miles_driven: number | null
           payment_method_id: string | null
           pickup_location: string
+          post_trip_notified_at: string | null
           price_quote: Json | null
           refund_id: string | null
           refunded_amount: number | null
+          return_notified_at: string | null
           start_time: string
           status: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id: string | null
@@ -421,9 +423,11 @@ export type Database = {
           miles_driven?: number | null
           payment_method_id?: string | null
           pickup_location: string
+          post_trip_notified_at?: string | null
           price_quote?: Json | null
           refund_id?: string | null
           refunded_amount?: number | null
+          return_notified_at?: string | null
           start_time: string
           status?: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id?: string | null
@@ -448,9 +452,11 @@ export type Database = {
           miles_driven?: number | null
           payment_method_id?: string | null
           pickup_location?: string
+          post_trip_notified_at?: string | null
           price_quote?: Json | null
           refund_id?: string | null
           refunded_amount?: number | null
+          return_notified_at?: string | null
           start_time?: string
           status?: Database["public"]["Enums"]["booking_status"]
           stripe_payment_intent_id?: string | null

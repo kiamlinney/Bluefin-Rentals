@@ -17,7 +17,6 @@ import { hasUnlimitedMileage } from '@/lib/extras'
 import { formatMiles } from '@/lib/distance'
 import { carSlug } from '@/lib/slug'
 import { carMainImageUrl } from '@/lib/car-images'
-import { firstName } from '@/lib/profile'
 import {
     formatBusinessDateTime,
     getRelativeTimeString,
@@ -344,11 +343,7 @@ function TripPage() {
                             arrival instructions for a car that isn't reserved
                             until then. */}
                         {isPaid && (
-                            <TripMessages
-                                guestFirstName={firstName(booking.profiles?.full_name ?? null)}
-                                lockboxCode={lockboxCode}
-                                sentAt={booking.created_at}
-                            />
+                            <TripMessages booking={booking} lockboxCode={lockboxCode} />
                         )}
 
                         {booking.status === 'completed' && (

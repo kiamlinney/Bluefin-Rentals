@@ -121,10 +121,21 @@ export const Route = createFileRoute('/admin/trips/booked')({
 //     )
 // }
 
-// Sends the admin "trip is booked" email for a booking that already exists, so
-// the template can be checked without paying for a trip. Ignores
-// admin_notified_at, so the same booking can be re-sent as many times as needed.
+const TEST_EMAIL_TEMPLATES = [
+    { value: 'admin', label: 'Owner: trip booked' },
+    { value: 'guest', label: 'Guest: pickup message' },
+    { value: 'return', label: 'Guest: return message' },
+    { value: 'post-trip', label: 'Guest: post-trip message' },
+] as const
+
+type TestEmailTemplate = (typeof TEST_EMAIL_TEMPLATES)[number]['value']
+
+// Sends one of the booking emails for a booking that already exists, so each
+// template can be checked without paying for a trip or waiting for the sweep.
+// Ignores the sent-at claims, so the same booking can be re-sent as many times
+// as needed. The guest ones go to that booking's guest.
 function SendTestBookingEmailButton({ bookings }: { bookings: BookingWithRelations[] }) {
+    const [template, setTemplate] = useState<TestEmailTemplate>('admin')
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [sent, setSent] = useState(false)
@@ -132,14 +143,14 @@ function SendTestBookingEmailButton({ bookings }: { bookings: BookingWithRelatio
     async function handleClick() {
         // Defaulted to the first booking on the page — the common case is
         // "send me whatever's at the top", and any other id can be pasted in.
-        const answer = window.prompt('Booking id to send the admin email for', bookings[0]?.id ?? '')
+        const answer = window.prompt('Booking id to send the email for', bookings[0]?.id ?? '')
         if (typeof answer !== 'string' || !answer.trim()) return
 
         setLoading(true)
         setError(null)
         setSent(false)
         try {
-            await sendTestBookingEmail({ data: { bookingId: answer.trim() } })
+            await sendTestBookingEmail({ data: { bookingId: answer.trim(), template } })
             setSent(true)
         } catch (e: any) {
             console.error(e)
@@ -151,9 +162,20 @@ function SendTestBookingEmailButton({ bookings }: { bookings: BookingWithRelatio
 
     return (
         <div className="space-y-2 mb-6">
-            <button onClick={handleClick} className="px-3 py-2 border rounded">
-                {loading ? 'Sending…' : 'Send test booking email'}
-            </button>
+            <div className="flex flex-wrap gap-2">
+                <select
+                    value={template}
+                    onChange={e => setTemplate(e.target.value as TestEmailTemplate)}
+                    className="px-3 py-2 border rounded"
+                >
+                    {TEST_EMAIL_TEMPLATES.map(t => (
+                        <option key={t.value} value={t.value}>{t.label}</option>
+                    ))}
+                </select>
+                <button onClick={handleClick} className="px-3 py-2 border rounded">
+                    {loading ? 'Sending…' : 'Send test email'}
+                </button>
+            </div>
             {sent && <div className="text-green-700 text-sm">Sent — check the inbox.</div>}
             {error && <div className="text-red-600 text-sm">{error}</div>}
         </div>

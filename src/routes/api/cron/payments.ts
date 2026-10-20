@@ -10,7 +10,9 @@
 // retrying declined ones, renewing holds on long trips before Stripe lets them
 // lapse, releasing holds nobody released by hand once the inspection window
 // after a trip is over, and letting go of extension
-// payments nobody finished. Written up in ImportantFiles/deposit.md.
+// payments nobody finished. Written up in ImportantFiles/deposit.md. It also
+// sends the guest's return instructions at 3/4 of a trip and the thank-you once
+// it's completed (src/lib/trip-messages.ts).
 //
 // Run it by hand:
 //     curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://rentbluefin.com/api/cron/payments

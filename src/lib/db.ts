@@ -52,6 +52,7 @@ import {
 } from './availability'
 import { BOOKING_EMAIL_SELECT, sendBookingConfirmedEmail } from './booking-email'
 import { WELCOME_EMAIL_SELECT, sendWelcomeEmail } from './welcome-email'
+import { TRIP_MESSAGE_EMAIL_SELECT, sendTripMessageEmail } from './trip-message-email'
 import { guestLockboxCode, lockboxCodeForCar } from './lockbox.server'
 import { findSwapCandidates, performVehicleSwap, withVehicleSwaps } from './vehicle-swap.server'
 import {
@@ -1143,7 +1144,7 @@ export const confirmBooking = createServerFn({ method: 'POST' })
 export const sendTestBookingEmail = createServerFn({ method: 'POST' })
     // `template` defaults to 'admin' so the existing call site in
     // admin/trips/booked.tsx keeps working untouched.
-    .inputValidator((input: { bookingId: string; template?: 'admin' | 'guest' }) => input)
+    .inputValidator((input: { bookingId: string; template?: 'admin' | 'guest' | 'return' | 'post-trip' }) => input)
     .handler(async ({ data }) => {
         const supabase = getSupabaseServerClient()
         const authResult = await supabase.auth.getUser()
@@ -1170,6 +1171,23 @@ export const sendTestBookingEmail = createServerFn({ method: 'POST' })
             const row = booking as any
             const lockboxCode = await lockboxCodeForCar(supabaseAdmin, row.car_id)
             await sendWelcomeEmail(row, lockboxCode, { isTest: true })
+            return { sent: true }
+        }
+
+        // The two the sweep sends later, to the booking's guest like the
+        // welcome email, whatever the trip's status or timing.
+        if (data.template === 'return' || data.template === 'post-trip') {
+            const { data: booking, error } = await supabaseAdmin
+                .from('bookings')
+                .select(TRIP_MESSAGE_EMAIL_SELECT)
+                .eq('id', data.bookingId)
+                .single()
+
+            if (error || !booking) throw new Error('Booking not found')
+
+            const row = booking as any
+            const lockboxCode = data.template === 'return' ? await lockboxCodeForCar(supabaseAdmin, row.car_id) : null
+            await sendTripMessageEmail(row, data.template, lockboxCode, { isTest: true })
             return { sent: true }
         }
 

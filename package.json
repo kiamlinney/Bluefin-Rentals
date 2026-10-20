@@ -12,6 +12,7 @@
     "start": "srvx serve --prod --entry dist/server/server.js --static ../client",
     "test": "tsc --noEmit -p tests/tsconfig.json && vitest run",
     "test:watch": "vitest",
+    "emails": "node scripts/email-previews.mjs",
     "gen:types": "supabase gen types typescript --linked --schema public > /tmp/db.types.ts && mv /tmp/db.types.ts src/lib/database.types.ts"
   },
   "dependencies": {

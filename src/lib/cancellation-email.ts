@@ -422,17 +422,3 @@ export async function notifyBookingCanceled(
         }
     }
 }
-
-/** Admin-only test trigger, mirroring sendTestBookingEmail. Throws on purpose. */
-export async function sendTestCancellationEmail(
-    booking: CancellationEmailRow,
-    outcome: RefundOutcome,
-): Promise<void> {
-    const who = firstName(booking.profiles?.full_name ?? null)
-    await sendEmail({
-        to: ADMIN_RECIPIENT,
-        subject: `TEST: Bluefin - ${who} has cancelled their trip with your ${carName(booking.cars)}`,
-        html: buildHostHtml(booking, outcome),
-        text: buildHostText(booking, outcome),
-    })
-}

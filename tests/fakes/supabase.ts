@@ -50,6 +50,7 @@ const DEFAULTS: Record<string, () => Row> = {
     bookings: () => ({
         status: 'pending', refund_id: null, refunded_amount: null, canceled_at: null, canceled_by: null,
         cancellation_reason: null, cancel_notified_at: null, admin_notified_at: null, guest_notified_at: null,
+        return_notified_at: null, post_trip_notified_at: null,
         payment_method_id: null, deposit_waived_at: null, deposit_waived_by: null, price_quote: null,
         miles_driven: null, pickup_location: 'Home base', booking_rate: 'non-refundable',
     }),

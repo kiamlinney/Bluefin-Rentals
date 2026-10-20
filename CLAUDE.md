@@ -46,6 +46,19 @@ Stripe idempotency keys, refund limits, "can't cancel a succeeded intent". **Cha
 `depositHold`, …). A new test should fail with the bug put back: every 2026-10-07 fix was
 checked that way. `verify-*.ts` scripts still run standalone too.
 
+```bash
+npm run emails  # every email the site sends, as a page: email-previews/index.html (git-ignored)
+```
+
+`npm run emails` (`scripts/email-previews.mjs`) runs the suite with `EMAIL_PREVIEW_DIR` set, so
+the fake Gmail (`tests/email-previews.ts`) keeps each email it sends. Each is labelled with the
+`send…`/`notify…` function behind it (read off the stack) and the test that sent it. Versions
+that differ only in ids, dates and amounts collapse into one. Nothing is sent. The page ends by
+listing any email function no test triggers. **A new email needs a test that sends it** or it
+shows up there; `tests/emails.test.ts` holds the ones no other suite sends. It found its first
+bug on 2026-10-19: `notifyAdminBookingConfirmed` never passed `isTest: false`, so every real
+"trip is booked" email to the owners had gone out subject "TEST: …".
+
 `eslint.config.js` exists but `eslint` is not installed (missing from `package.json`/`node_modules`), so linting is currently non-functional — don't rely on `npm run lint`.
 
 ## Architecture
@@ -285,12 +298,42 @@ An admin moves a trip onto another car from the reservation page's **Swap vehicl
 - `TripVehicleSwapSection` (shared, `voice` prop) lists the swaps and reasons on both trip pages.
   `/policies/terms` ("If we change your car") states the rules to customers.
 
-### Guest welcome email (`src/lib/welcome-message.ts`, `src/lib/welcome-email.ts`)
+### Guest messages (`src/lib/trip-messages.ts`, `welcome-email.ts`, `trip-message-email.ts`)
 
-The arrival instructions a guest gets when payment clears, modelled on the message BlueFin sent
-by hand through Turo. `welcome-message.ts` is pure and isomorphic and is the **single source of
-the text**: the email builds from it and the trip page's Messages section renders the same
-output, so the two cannot drift.
+A guest gets three messages per trip, all in the owners' wording (2026-10-19):
+- **pickup instructions** when payment clears (the welcome email);
+- **return instructions** once 3/4 of the trip has gone by;
+- **a thank-you asking for a review** once the trip is `completed`.
+
+`trip-messages.ts` is pure and isomorphic and is the **single source of the text**. The emails
+build from it, and the trip page's Messages section (`TripMessages`, both trip pages) shows each
+message once it's been sent, dated. The two cannot drift.
+
+- **Which text depends on the pickup**, through `pickupMessageKind(bookings.pickup_location)`:
+  - the home-base address or `'Home base'` is home;
+  - a `PICKUP_LOCATIONS` `bookingLabel` is airport, hotel or transit;
+  - anything else is delivery.
+  The booking stores only that string, so **renaming a location's `bookingLabel` moves its
+  older bookings onto the delivery messages**.
+- Liam supplied home, airport and delivery pickup; home and airport return; and the thank-you.
+  Hotel and light-rail pickup and return, and the delivery return ("we'll reach out to arrange
+  collecting it"), were drafted to match and are waiting on his review.
+- **No message mentions Turo** (Liam's rule, enforced by `tests/trip-messages.test.ts`).
+  "Tell your host on Turo" became reply/text `CONTACT_PHONE`, and "Turo reviews" became a
+  review on the trip page.
+- The templates' hard-coded "2034" is the car's own code through `guestLockboxCode`.
+  `prepaid-refuel` swaps "return at the same fuel level" for "you prepaid for fuel".
+- **Return and thank-you are sent by the payments sweep** (steps 7–8, `tripMessageDue`). Each is
+  claimed on its own column, `return_notified_at` / `post_trip_notified_at`
+  (`20261019120000_trip_messages.sql`), the same way as `guest_notified_at`.
+  - The return message is due at `RETURN_MESSAGE_AT_FRACTION` of the trip, on the
+    *current* end, so an extension moves it. It is never sent after the end.
+  - The thank-you waits for `auto_complete_bookings` and is skipped
+    `POST_TRIP_MESSAGE_WINDOW_DAYS` after the end. The migration marks every trip completed
+    before it as already thanked.
+  - **Until the `payments-sweep` pg_cron job is scheduled, neither goes out automatically.**
+- Preview any of them on a real booking from the Booked tab's "Send test email" select. Guest
+  templates go to that booking's guest.
 
 `notifyGuestBookingConfirmed` mirrors `notifyAdminBookingConfirmed` exactly, claiming on
 `bookings.guest_notified_at`. **There are four confirmation paths** — both webhook events,
@@ -316,7 +359,7 @@ has no policies at all and is granted only to `service_role`; `getTripForGuest` 
 each load, so a rotated code is right on the page even when the emailed one has gone stale.
 
 **Codes are set on each car's Vehicles page** (`setVehicleLockboxCode`, since 2026-10-13; before
-that they were inserted by hand). A car with no code is silent: `buildWelcomeMessage` drops the
+that they were inserted by hand). A car with no code is silent: `trip-messages.ts` drops the
 code sentences entirely rather than printing "null", so the email and trip page simply say the
 code will follow. If a guest reports not getting a code, check the car's Vehicles page (or for a
 `car_secrets` row) before debugging anything else. `car_secrets.vin` holds each car's VIN,
@@ -406,13 +449,15 @@ browser pages import** — type-only imports are fine.
   a held request inside `EXTENSION_REQUEST_CUTOFF_MINUTES` of the end, refused if any added
   time is taken. The `booking_extensions` row is inserted before charging so the time is held;
   `bookings.end_time` only moves in `confirmExtension`, conditional on the end not having moved.
-- **Extended authorization is behind `EXTENDED_AUTHORIZATION_ENABLED` (off).**
-  `request_extended_authorization: 'if_available'` does *not* fall back when the account isn't
-  eligible: Stripe rejects the whole request ("This account is not eligible for the requested
-  card features"), which failed every hold in the 2026-09-29 rehearsal. Turn it on only after
-  Stripe enables the feature (IC+ pricing or a support request). **Requested from Stripe
-  support on 2026-10-13** on blended pricing, MCC 7512 confirmed; status in
-  `ImportantFiles/go-live-checklist.md` §2.
+- **Extended authorization is on (`EXTENDED_AUTHORIZATION_ENABLED`, since 2026-10-15)**,
+  Stripe support having approved it on blended pricing. Deposit holds only; nothing else asks.
+  Keep it a switch: `request_extended_authorization: 'if_available'` does *not* fall back on
+  an account without the feature. Stripe rejects the whole request ("This account is not
+  eligible for the requested card features"), which failed every hold in the 2026-09-29
+  rehearsal. **`extended_authorization.status: 'disabled'` on a hold is normal**: Visa, Amex
+  and Discover extend only for car rental and similar categories. Live is MCC 7512, but the
+  **sandbox is 5734**, so in the sandbox only Mastercard gets 30 days. Nothing reads the
+  status. Renewal goes by `capture_before`, which is right either way.
 - **Only a `StripeCardError` is the guest's problem.** `chargeSavedCard` treats any other Stripe
   error as ours: it cancels the intent, closes the row as `failed` with "Stripe refused the
   request", alerts the owners and gives the guest a neutral message. It never runs the

@@ -23,6 +23,8 @@ import Stripe from 'stripe'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { notifyAdminBookingConfirmed } from './booking-email'
 import { notifyGuestBookingConfirmed } from './welcome-email'
+import { notifyGuestTripMessage } from './trip-message-email'
+import { POST_TRIP_MESSAGE_WINDOW_DAYS, tripMessageDue } from './trip-messages.ts'
 import {
     CHARGE_SELECT,
     ownerChargeBlockedReason,
@@ -1884,12 +1886,15 @@ export type SweepResult = {
     holdsReleased: number
     extensionsExpired: number
     cancellationsFinished: number
+    returnMessagesSent: number
+    postTripMessagesSent: number
     errors: string[]
 }
 
 export async function runPaymentsSweep(admin: AdminClient, now: Date = new Date()): Promise<SweepResult> {
     const result: SweepResult = {
-        holdsAttempted: 0, holdsRenewed: 0, holdsReleased: 0, extensionsExpired: 0, cancellationsFinished: 0, errors: [],
+        holdsAttempted: 0, holdsRenewed: 0, holdsReleased: 0, extensionsExpired: 0, cancellationsFinished: 0,
+        returnMessagesSent: 0, postTripMessagesSent: 0, errors: [],
     }
     const note = (what: string, err: any) => result.errors.push(`${what}: ${err?.message ?? String(err)}`)
 
@@ -2036,6 +2041,36 @@ export async function runPaymentsSweep(admin: AdminClient, now: Date = new Date(
             }
         }
     } catch (err) { note('finishing cancellations', err) }
+
+    // 7. Return instructions, once 3/4 of a trip has gone by, and 8. the
+    //    thank-you once it's completed (trip-messages.ts#tripMessageDue). Each
+    //    claims its own column, so a run overlapping the next can't send twice.
+    try {
+        const { data: ongoing } = await admin
+            .from('bookings')
+            .select('id, status, start_time, end_time, return_notified_at, post_trip_notified_at')
+            .eq('status', 'confirmed')
+            .is('return_notified_at', null)
+            .lte('start_time', now.toISOString())
+            .gt('end_time', now.toISOString())
+        for (const booking of ongoing ?? []) {
+            if (tripMessageDue(booking, now) !== 'return') continue
+            if (await notifyGuestTripMessage(admin, booking.id, 'return', now)) result.returnMessagesSent++
+        }
+    } catch (err) { note('return messages', err) }
+
+    try {
+        const { data: finished } = await admin
+            .from('bookings')
+            .select('id, status, start_time, end_time, return_notified_at, post_trip_notified_at')
+            .eq('status', 'completed')
+            .is('post_trip_notified_at', null)
+            .gt('end_time', new Date(now.getTime() - POST_TRIP_MESSAGE_WINDOW_DAYS * 24 * MS_PER_HOUR).toISOString())
+        for (const booking of finished ?? []) {
+            if (tripMessageDue(booking, now) !== 'post-trip') continue
+            if (await notifyGuestTripMessage(admin, booking.id, 'post-trip', now)) result.postTripMessagesSent++
+        }
+    } catch (err) { note('post-trip messages', err) }
 
     return result
 }

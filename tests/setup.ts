@@ -3,7 +3,8 @@
 // What is replaced, and nothing else:
 //   - Stripe            → FakeStripe   (no network, no money)
 //   - Supabase clients  → FakeDb       (both the service-role and the cookie client)
-//   - Gmail (sendEmail) → recorded in h.emails (h.failNextEmails makes sends fail)
+//   - Gmail (sendEmail) → recorded in h.emails (h.failNextEmails makes sends fail),
+//                         and saved to disk for `npm run emails` (tests/email-previews.ts)
 //   - Gmail (reading)   → FakeGmail, for the Turo sync
 //   - createServerFn    → calls the handler directly, so server functions are
 //                         tested exactly as the browser or a direct caller sees them
@@ -13,6 +14,7 @@
 
 import { vi } from 'vitest'
 import { h, ADMIN_EMAIL } from './harness'
+import { recordEmailPreview } from './email-previews'
 
 process.env.STRIPE_SECRET_KEY = 'sk_test_fake'
 process.env.STRIPE_WEBHOOK_SECRET = 'whsec_fake'
@@ -54,6 +56,7 @@ vi.mock('../src/lib/email', () => ({
             throw new Error('fake gmail: send refused')
         }
         h.emails.push({ to: msg.to, subject: msg.subject, text: msg.text, html: msg.html, priority: msg.priority })
+        recordEmailPreview(msg)
     },
 }))
 

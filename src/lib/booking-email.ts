@@ -164,7 +164,7 @@ export async function notifyAdminBookingConfirmed(
         if (!booking) return // already claimed by another path, or not confirmed
 
         claimed = true
-        await sendBookingConfirmedEmail(booking as unknown as BookingEmailRow)
+        await sendBookingConfirmedEmail(booking as unknown as BookingEmailRow, { isTest: false })
         console.log(`[email] admin booking notification sent for ${bookingId}`)
     } catch (err: any) {
         console.error(`[email] admin booking notification failed for ${bookingId}:`, err?.message || err)
