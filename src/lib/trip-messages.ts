@@ -217,6 +217,38 @@ export function buildPickupMessage(ctx: TripMessageContext): TripMessage {
     }
 }
 
+// ── Before booking ───────────────────────────────────────────────────────────
+
+/**
+ * The car page's "How pickup works" block: the pickup message's facts in a
+ * sentence or two, before anything is booked. It lives here, beside the
+ * message it summarises, so the page can't promise something the email doesn't.
+ *
+ * null for the hotel and light rail: their messages are drafts still waiting
+ * on the owners' review, and the page says nothing rather than repeat a draft.
+ */
+export function pickupPreview(kind: PickupMessageKind): { title: string; body: string } | null {
+    switch (kind) {
+        case 'home':
+            return {
+                title: 'Self-serve from our home base',
+                body: 'The car is parked on the street near the address we send once you book. You unlock it from the lock box on the driver side window, with a code we send before your trip.',
+            }
+        case 'airport':
+            return {
+                title: 'Waiting for you at MSP',
+                body: 'We park the car in the airport parking ramp: the Red Ramp if you fly into Terminal 1, the Purple Ramp for Terminal 2. We send its exact spot, how to get in and how to exit the ramp on the day of your trip.',
+            }
+        case 'delivery':
+            return {
+                title: 'Brought to your address',
+                body: 'We deliver the car to the address you give us and reach out the day before your trip to arrange drop off.',
+            }
+        default:
+            return null
+    }
+}
+
 // ── Return ──────────────────────────────────────────────────────────────────
 
 export function buildReturnMessage(ctx: TripMessageContext): TripMessage {

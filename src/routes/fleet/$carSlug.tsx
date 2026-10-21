@@ -2,7 +2,7 @@ import {createFileRoute, Link, notFound, redirect, useNavigate} from "@tanstack/
 import { getCarById } from "@/lib/db.ts";
 import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import { z } from "zod";
-import { Users, Fuel, Gauge, ThumbsUp, Settings2, ChevronDown, Star, Images } from "lucide-react";
+import { Users, Fuel, Gauge, ThumbsUp, Settings2, ChevronDown, Star, Images, CarFront, Plane, MapPinned } from "lucide-react";
 import { getBookedDates, getCarPriceOverrides, getReviews } from "@/lib/db.ts";
 import { formatAverage, summarizeRatings } from "@/lib/reviews.ts";
 import { RatingSummary } from "@/components/reviews/RatingSummary.tsx";
@@ -42,7 +42,10 @@ import { TripCalendar } from "@/components/TripCalendar.tsx";
 import { PriceBreakdown } from "@/components/PriceBreakdown.tsx";
 import { PhotoGallery } from "@/components/PhotoGallery.tsx";
 import { PickupLocationPicker } from "@/components/PickupLocationPicker.tsx";
-import { DEFAULT_PICKUP, resolvePickup, type PickupSelection } from "@/lib/pickup.ts";
+import { FieldAlert } from "@/components/FieldAlert.tsx";
+import { shorterTripHint } from "@/lib/trip-length-hint.ts";
+import { DEFAULT_PICKUP, findPickupLocation, resolvePickup, type PickupSelection } from "@/lib/pickup.ts";
+import { pickupPreview } from "@/lib/trip-messages.ts";
 import { DEFAULT_BOOKING_RATE } from "@/lib/booking-rate.ts";
 import {
     MILES_INCLUDED_PER_DAY,
@@ -53,7 +56,7 @@ import {
 } from "@/lib/distance.ts";
 import { carSlug, parseCarIdFromSlug } from "@/lib/slug.ts";
 import { absoluteUrl } from "@/lib/site.ts";
-import { DEFAULT_OG_IMAGE } from "@/lib/business.ts";
+import { CONTACT_PHONE, CONTACT_SMS_HREF, DEFAULT_OG_IMAGE, HOSTS } from "@/lib/business.ts";
 import { getPricingRules } from "@/lib/pricing-rules.ts";
 
 // Optional because most visitors arrive without dates. `.catch(undefined)` so a
@@ -143,12 +146,16 @@ type TimeOption = { value: string; label: string; disabled: boolean };
 
 // Controlled open state, so the page can chain the two dropdowns: picking a
 // start time opens the end one, the same hand-off the date calendars do.
-function TimeDropdown({ value, onChange, options, isOpen, onOpenChange }: {
+function TimeDropdown({ value, onChange, options, isOpen, onOpenChange, note }: {
     value: string;
     onChange: (v: string) => void;
     options: TimeOption[];
     isOpen: boolean;
     onOpenChange: (open: boolean) => void;
+    /** Why part of the day is greyed out, when another trip or the lead time
+     *  is the reason. Opening hours need no note: the list starts and ends
+     *  there. */
+    note?: string | null;
 }) {
     const ref = useRef<HTMLDivElement>(null);
 
@@ -196,6 +203,7 @@ function TimeDropdown({ value, onChange, options, isOpen, onOpenChange }: {
             <button
                 type="button"
                 onClick={() => onOpenChange(!isOpen)}
+                aria-expanded={isOpen}
                 className="w-full flex items-center justify-between border border-line rounded-lg px-4 py-3 text-sm hover:border-ink-400 transition-colors cursor-pointer"
             >
                 <span>{selected?.label ?? "Select Time"}</span>
@@ -207,19 +215,33 @@ function TimeDropdown({ value, onChange, options, isOpen, onOpenChange }: {
                     ref={scrollRef}
                     className="absolute top-full left-0 right-0 mt-1 z-[120] bg-surface border border-line rounded-lg shadow-lg max-h-96 overflow-y-scroll time-dropdown-scroll"
                 >
+                    {/* Sticky, so the reason stays in view while the list is
+                        scrolled to the first free slot. */}
+                    {note && (
+                        <p className="sticky top-0 z-10 bg-subtle border-b border-line px-3 py-2 text-xs text-muted">
+                            {note}
+                        </p>
+                    )}
                     {options.map(opt => (
                         <button
                             key={opt.value}
                             type="button"
                             data-selected={opt.value === value ? "true" : "false"}
                             data-disabled={opt.disabled ? "true" : "false"}
+                            // Native disabled takes an unavailable slot out of the
+                            // tab order and announces it as unavailable; before,
+                            // keyboard users tabbed through every dead slot.
+                            disabled={opt.disabled}
+                            aria-current={opt.value === value ? "true" : undefined}
                             onClick={() => {
                                 // Close before onChange, so a caller that opens
                                 // another dropdown in onChange isn't overridden.
                                 if (!opt.disabled) { onOpenChange(false); onChange(opt.value); }
                             }}
                             className={[
-                                "w-full text-left px-3 py-2 text-sm",
+                                // 44px tall below lg, for a thumb; desktop keeps
+                                // the tighter list.
+                                "w-full text-left px-3 py-3 lg:py-2 text-sm",
                                 opt.disabled
                                     ? "text-ink-400 cursor-not-allowed"
                                     : opt.value === value
@@ -276,7 +298,12 @@ const conflictMessage = (conflict: TripConflict): string => {
 
 // Pinned locale: with dates prefilled from the URL these labels now render on
 // the server too, and Node's default locale needn't match the browser's.
-const formatTriggerDate = (d: Date) => d.toLocaleDateString("en-US");
+// "3:00 PM" that never wraps as "3:00 / PM" in the narrow time list's note.
+const noBreakTime = (minutes: number) => formatMinutesOfDay(minutes).replace(" ", " ");
+
+// "Tue, Nov 3": the weekday matters more to a renter than the year.
+const formatTriggerDate = (d: Date) =>
+    d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
 function CarDetails() {
     const { car, reviews, pricingRules } = Route.useLoaderData()
@@ -473,6 +500,29 @@ function CarDetails() {
         });
     }, [isSameDay, endTime, baseTimeOptions, earliestStart, leadTimeFloor, startDate, now]);
 
+    // Why the start list is partly greyed out: the short form of conflictMessage,
+    // which says it in full if a blocked time is chosen anyway. Short because on
+    // a phone the list is half the screen wide.
+    const startTimeNote = useMemo(() => {
+        if (!startDate) return null;
+        const lead = leadTimeFloor ?? 0;
+        if (lead > BUSINESS_OPEN_MINUTES && lead >= earliestStart) {
+            return `Trips start at least ${MIN_LEAD_TIME_HOURS} hours ahead. Earliest today: ${noBreakTime(lead)}.`;
+        }
+        if (earliestStart > BUSINESS_OPEN_MINUTES && earliestStart <= BUSINESS_CLOSE_MINUTES) {
+            return `Back from another trip that day. Earliest start: ${noBreakTime(earliestStart)}.`;
+        }
+        return null;
+    }, [startDate, leadTimeFloor, earliestStart]);
+
+    const endTimeNote = useMemo(() => {
+        if (!endDate) return null;
+        if (latestEnd < BUSINESS_CLOSE_MINUTES && latestEnd >= BUSINESS_OPEN_MINUTES) {
+            return `Another trip starts that day. Back by ${noBreakTime(latestEnd)}.`;
+        }
+        return null;
+    }, [endDate, latestEnd]);
+
     // End options: on same-day trips disable slots <= startTime; always disable
     // anything after the day's latest end.
     const endTimeOptions = useMemo(() => {
@@ -529,6 +579,18 @@ function CarDetails() {
     // fee shown here is the fee charged — see src/lib/pickup.ts.
     const resolvedPickup = useMemo(() => resolvePickup(pickup), [pickup]);
 
+    // "How pickup works" for the chosen pickup, with the picker's own icon for it.
+    // An unknown listed id (a stale link) shows nothing rather than guessing.
+    const pickupHowTo = useMemo(() => {
+        if (pickup.kind === "listed") {
+            const location = findPickupLocation(pickup.id);
+            const preview = location ? pickupPreview(location.kind) : null;
+            return preview && { ...preview, icon: Plane };
+        }
+        const preview = pickupPreview(pickup.kind);
+        return preview && { ...preview, icon: pickup.kind === "delivery" ? MapPinned : CarFront };
+    }, [pickup]);
+
     // The trip's price, resolved per day against the admin's price overrides and
     // then discounted by duration. calculateTripPrice is the same function the
     // server runs in createCheckoutSession, so what's quoted here is what gets
@@ -555,9 +617,31 @@ function CarDetails() {
     }), [tripComplete, startDate, endDate, startTime, endTime, car.price_per_day, priceOverrides, pricingRules, resolvedPickup]);
 
     const totalDays = quote.billableDays;
-    // Before tax: the car page quotes the trip, and tax — which depends on the
-    // extras chosen at checkout — is itemised at checkout. The widget says so.
+    // The car page leads with the total including tax, the figure checkout opens
+    // on (default rate, no extras). It used to show "before tax", which hid 19%
+    // until checkout and made the price you see not the price you pay.
+    // Pre-tax, for the checkout link only: createCheckoutSession compares the
+    // client's figure before tax.
     const subtotal = quote.preTaxTotal;
+    const savings = quote.discountAmount + quote.extraDiscountAmount;
+    const savingsLabel = [quote.discountLabel, quote.extraDiscountLabel]
+        .filter(Boolean)
+        .join(" + ");
+
+    // An hour past a day boundary bills a whole extra day; say so, and offer the
+    // boundary. Same calculateTripPrice inputs as `quote`.
+    const shorterTrip = useMemo(() => shorterTripHint({
+        startDate: tripComplete && startDate ? toDateKey(startDate) : "",
+        startTime,
+        endDate: tripComplete && endDate ? toDateKey(endDate) : "",
+        endTime,
+        basePricePerDay: Number(car.price_per_day),
+        overrides: priceOverrides,
+        pricingRules,
+        pickupFee: resolvedPickup.fee,
+        pickupFeeLabel: resolvedPickup.feeLabel,
+        taxJurisdiction: resolvedPickup.taxJurisdiction,
+    }), [tripComplete, startDate, endDate, startTime, endTime, car.price_per_day, priceOverrides, pricingRules, resolvedPickup]);
 
     // Falls as the trip lengthens, because it's derived from the trip's average
     // daily price — see src/lib/distance.ts. With no dates picked this is the
@@ -611,26 +695,26 @@ function CarDetails() {
     // One message at a time, duration first: a sub-24h range is fixable by
     // nudging a time, and its conflicting-days list would be a confusing single
     // day. An unavailable range always needs different dates, so it comes last.
-    //
-    // The pickup error is checked *before* the date guard rather than inside it,
-    // because it's the one problem here that has nothing to do with dates: an
-    // out-of-area delivery address is just as wrong on an empty calendar as on a
-    // full one, and staying silent about it until dates are picked would let a
-    // customer choose their days before finding out the location was never
-    // bookable. Among the date-dependent messages it stays last — those two are
-    // the commoner mistakes, and the picker already shows its own message inline.
-    const validationError = useMemo(() => {
-        if (resolvedPickup.error) return resolvedPickup.error;
+    const tripError = useMemo(() => {
         if (!tripComplete) return null;
         if (totalDurationDays < 1) return "Minimum trip duration is 24 hours. Please adjust your dates or times.";
         if (conflict) return conflictMessage(conflict);
         return null;
-    }, [tripComplete, totalDurationDays, conflict, resolvedPickup]);
+    }, [tripComplete, totalDurationDays, conflict]);
+
+    // The pickup error blocks Continue whether or not dates are picked: an
+    // out-of-area or unverified delivery address is just as wrong on an empty
+    // calendar. PickupLocationPicker shows it, next to the control that fixes it.
+    const pickupError = resolvedPickup.error;
+
+    // While the delivery address panel is open the pickup is still being chosen;
+    // Continue would otherwise book the previous pickup from under it.
+    const [editingDelivery, setEditingDelivery] = useState(false);
 
     // availabilityLoaded closes the window where a range prefilled from the
     // search bar could reach checkout before we know what's booked.
     const isButtonDisabled =
-        !tripComplete || !availabilityLoaded || validationError !== null;
+        !tripComplete || !availabilityLoaded || tripError !== null || pickupError !== null || editingDelivery;
 
     useEffect(() => {
         async function fetchAvailability() {
@@ -697,15 +781,19 @@ function CarDetails() {
     // The phone bar's button. Until the trip is fully chosen it leads to
     // whatever is still owed rather than sitting there disabled — the bar is
     // always on screen, the booking fields may not be. A missing date opens
-    // its calendar; missing times scroll the "Your trip" section into view,
-    // since the time dropdowns open in place rather than as a sheet.
+    // its calendar; a missing time scrolls the "Your trip" section into view
+    // and opens that time's dropdown (they open in place, not as a sheet).
+    // It used to only scroll, so a second tap did nothing new.
     const needsDates = !startDate || !endDate;
     const needsTimes = !needsDates && !tripComplete;
     const tripSectionRef = useRef<HTMLDivElement>(null);
     const handleMobileAction = () => {
         if (!startDate) toggleStartCalendar();
         else if (!endDate) toggleEndCalendar();
-        else if (needsTimes) tripSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        else if (needsTimes) {
+            tripSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+            setOpenTime(startTime === "" ? "start" : "end");
+        }
         else handleContinue();
     };
     const mobileActionEnabled = needsDates || needsTimes || !isButtonDisabled;
@@ -727,7 +815,7 @@ function CarDetails() {
             <div className="flex-1">
                 <div className="flex flex-col">
                 <div className="order-2 lg:order-1">
-                    <h1 className="mt-4 lg:mt-12 text-2xl lg:text-4xl font-semibold lg:font-normal">
+                    <h1 className="mt-4 lg:mt-12 text-3xl lg:text-4xl leading-tight tracking-tight text-balance">
                         {car.make} {car.model} <span className="text-muted lg:text-ink">{car.year}</span>
                     </h1>
 
@@ -751,7 +839,7 @@ function CarDetails() {
                             <Gauge size={16} /> {car.mpg} MPG
                         </div>
                         <div className="flex items-center gap-1.5 lg:gap-2 bg-subtle px-3 py-1.5 lg:px-4 lg:py-2 rounded-lg text-xs lg:text-sm">
-                            <Settings2 size={16} /> {car.transmission}<span className="hidden lg:inline"> transmission</span>
+                            <Settings2 size={16} /> <span>{car.transmission}<span className="hidden lg:inline"> transmission</span></span>
                         </div>
                     </div>
                 </div>
@@ -870,7 +958,7 @@ function CarDetails() {
 
                         <hr className="my-6" />
 
-                        <h2 className="text-xl lg:text-3xl font-bold mt-6">
+                        <h2 className="text-xl lg:text-2xl font-bold mt-6">
                             Ratings and reviews
                         </h2>
 
@@ -921,7 +1009,11 @@ function CarDetails() {
                                     </Link>
                                 </div>
                             ) : (
-                            <div className="top-24 z-10 lg:rounded-xl lg:border lg:border-line lg:bg-surface lg:shadow-xl">
+                            <div className="z-10 lg:rounded-xl lg:border lg:border-line lg:bg-surface lg:shadow-xl">
+                                {/* Not sticky, on purpose (2026-10-20). The info blocks
+                                    below would scroll up under it, and with the delivery
+                                    panel open it's taller than a laptop screen, so its
+                                    bottom would be unreachable. Phones get the sticky bar. */}
                                 <div className="lg:p-6 relative">
                                     {/* scroll-mt clears the sticky navbar when the
                                         phone bar scrolls here. */}
@@ -935,34 +1027,41 @@ function CarDetails() {
 
                                     <hr className="hidden lg:block border-line" />
 
-                                    {totalDays > 0 && (
+                                    {/* Hidden while the trip is invalid (under 24 hours,
+                                        or clashing): a price for a trip that can't be
+                                        booked reads as an offer. */}
+                                    {totalDays > 0 && !tripError && (
                                         <button
                                             type="button"
                                             onClick={() => setShowPriceDetails(true)}
-                                            className="hidden mt-4 w-full p-3 bg-subtle rounded-lg lg:flex justify-between items-center font-bold border border-line hover:bg-cream-200 transition-colors cursor-pointer"
+                                            className="hidden mt-4 w-full p-3 bg-subtle rounded-lg lg:flex justify-between items-center border border-line hover:bg-cream-200 transition-colors cursor-pointer"
                                         >
-                                            <span className="flex items-center gap-1.5">
-                                                {totalDays} day trip
-                                                <ChevronDown size={14} className="text-muted" />
-                                            </span>
-                                            <span className="flex items-baseline gap-2">
-                                                {/* Show what the trip would have cost without the
-                                                    duration discounts, so the saving is visible. */}
-                                                {quote.discountAmount + quote.extraDiscountAmount > 0 && (
-                                                    <span className="text-muted font-medium line-through">
-                                                        ${quote.subtotal.toFixed(2)}
+                                            <span className="text-left">
+                                                <span className="flex items-center gap-1.5 font-bold">
+                                                    {totalDays}-day trip
+                                                    <ChevronDown size={14} className="text-muted" />
+                                                </span>
+                                                {/* The saving rides in the box as a pill, in the
+                                                    refund badge's colours. It used to be a
+                                                    struck-through "was" price that left out the
+                                                    pickup fee, so with an airport pickup the
+                                                    crossed-out figure was lower than the real one. */}
+                                                {savings > 0 && (
+                                                    <span className="mt-1.5 inline-block rounded-full bg-pine-500/15 px-2.5 py-0.5 text-xs font-semibold text-pine-700">
+                                                        {savingsLabel} −${savings.toFixed(2)}
                                                     </span>
                                                 )}
-                                                ${subtotal.toFixed(2)} before tax
+                                            </span>
+                                            <span className="text-right">
+                                                <span className="block font-bold">${quote.total.toFixed(2)}</span>
+                                                <span className="block text-xs text-muted">total with tax</span>
                                             </span>
                                         </button>
                                     )}
 
-                                    <p className="hidden lg:block text-muted text-sm font-medium mb-6 mt-2">
-                                        {totalDays > 0 && "Click for price details"}
-                                    </p>
+                                    <div className="hidden lg:block mb-6" />
 
-                                    <div className="space-y-4 mb-6">
+                                    <div className="space-y-4 lg:mb-6">
 
                                         {/* Trip start row */}
                                         <div className="relative">
@@ -985,6 +1084,7 @@ function CarDetails() {
                                                     options={startTimeOptions}
                                                     isOpen={openTime === "start"}
                                                     onOpenChange={setStartTimeOpen}
+                                                    note={startTimeNote}
                                                 />
                                             </div>
 
@@ -1023,6 +1123,7 @@ function CarDetails() {
                                                     options={endTimeOptions}
                                                     isOpen={openTime === "end"}
                                                     onOpenChange={setEndTimeOpen}
+                                                    note={endTimeNote}
                                                 />
                                             </div>
 
@@ -1041,23 +1142,40 @@ function CarDetails() {
                                                 />
                                         </div>
 
+                                        {shorterTrip && !tripError && (
+                                            <p className="rounded-xl bg-subtle px-3 py-2.5 text-sm text-ink">
+                                                Return by {formatMinutesOfDay(timeToMinutes(shorterTrip.endTime))} on{" "}
+                                                {formatDateKey(shorterTrip.endDate, { weekday: "short", month: "short", day: "numeric" })}{" "}
+                                                and it's a {shorterTrip.billableDays}-day trip,{" "}
+                                                <span className="font-medium text-pine-700">
+                                                    saving ${shorterTrip.saving.toFixed(2)}
+                                                </span>.{" "}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setEndDate(dateKeyToLocalDate(shorterTrip.endDate) ?? endDate);
+                                                        setEndTime(shorterTrip.endTime);
+                                                    }}
+                                                    className="font-semibold underline underline-offset-2 hover:text-pine-700 cursor-pointer"
+                                                >
+                                                    Use that time
+                                                </button>
+                                            </p>
+                                        )}
+
                                         <hr className="border-line" />
 
                                         <PickupLocationPicker
                                             value={pickup}
                                             onChange={setPickup}
+                                            onEditingDeliveryChange={setEditingDelivery}
                                         />
 
                                         <hr className="border-line" />
 
                                     </div>
 
-                                    {validationError && (
-                                        <div className="flex items-start gap-2 text-red-500 text-sm mb-3">
-                                            <span className="mt-0.5 flex-shrink-0">⚠</span>
-                                            <span>{validationError}</span>
-                                        </div>
-                                    )}
+                                    {tripError && <FieldAlert className="mt-4 lg:mt-0 mb-3">{tripError}</FieldAlert>}
 
                                     <button
                                         onClick={handleContinue}
@@ -1074,7 +1192,7 @@ function CarDetails() {
                             )}
 
 
-                        <div className="mt-4 space-y-4 relative">
+                        <div className="lg:mt-4 space-y-4 relative">
                             <div className="space-y-3">
                                 <p className="text-lg font-bold">Cancellation policy</p>
                                 <div className="flex items-start gap-3">
@@ -1091,7 +1209,7 @@ function CarDetails() {
                                                 to="/policies/cancellation"
                                                 target="_blank"
                                                 rel="noopener noreferrer"
-                                                className="underline cursor-pointer hover:text-gray-700"
+                                                className="underline cursor-pointer hover:text-ink"
                                             >
                                                here
                                             </Link>
@@ -1123,6 +1241,50 @@ function CarDetails() {
                                 </div>
                             </div>
 
+                            {/* Follows the pickup chosen in the card. The text is
+                                trip-messages.ts#pickupPreview, beside the email it
+                                summarises; hotel and light rail have none yet. */}
+                            {pickupHowTo && (
+                                <div className="space-y-3">
+                                    <p className="text-lg font-bold">How pickup works</p>
+                                    <div className="flex items-start gap-3">
+                                        <pickupHowTo.icon size={22} className="flex-shrink-0 mt-0.5" />
+                                        <div>
+                                            <p className="text-base">{pickupHowTo.title}</p>
+                                            <p className="text-sm text-muted mt-0.5">{pickupHowTo.body}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="space-y-3">
+                                <p className="text-lg font-bold">Your hosts</p>
+                                <div className="flex items-start gap-3">
+                                    {/* A crop of /owners.jpg (the about page's photo)
+                                        at thumbnail size: 11KB instead of 390KB. */}
+                                    <img
+                                        src="/owners-thumb.jpg"
+                                        alt="Jed and Nick, the owners of Bluefin Rentals."
+                                        width={240}
+                                        height={178}
+                                        loading="lazy"
+                                        className="w-16 h-12 flex-shrink-0 rounded-lg object-cover"
+                                    />
+                                    <div>
+                                        <p className="text-base">{HOSTS}</p>
+                                        <p className="text-sm text-muted mt-0.5">
+                                            Questions go straight to us. {" "}
+                                            <a
+                                                href={CONTACT_SMS_HREF}
+                                                className="underline underline-offset-2 hover:text-ink whitespace-nowrap"
+                                            >
+                                                {CONTACT_PHONE}
+                                            </a>
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
                             {/*TODO: Complete insurance information*/}
                             {/*<p className="text-lg font-bold">Insurance & protection</p>*/}
                         </div>
@@ -1137,24 +1299,17 @@ function CarDetails() {
                 the container's padding so it runs edge to edge. */}
             {isListed && (
             <div className="lg:hidden sticky bottom-0 z-40 mt-10 -mx-4 md:-mx-8 border-t border-line bg-surface px-4 md:px-8 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-4 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
-                {totalDays > 0 ? (
+                {totalDays > 0 && !tripError ? (
                     <button
                         type="button"
                         onClick={() => setShowPriceDetails(true)}
                         className="min-w-0 text-left cursor-pointer"
                     >
-                        <span className="flex items-baseline gap-2">
-                            {quote.discountAmount + quote.extraDiscountAmount > 0 && (
-                                <span className="text-sm text-muted line-through">
-                                    ${quote.subtotal.toFixed(2)}
-                                </span>
-                            )}
-                            <span className="text-lg font-bold underline underline-offset-2">
-                                ${subtotal.toFixed(2)} before tax
-                            </span>
+                        <span className="block text-lg font-bold">
+                            ${quote.total.toFixed(2)}
                         </span>
                         <span className="block text-xs text-muted">
-                            {totalDays} day trip · Price details
+                            {totalDays}-day trip · with tax · <span className="underline underline-offset-2">Details</span>
                         </span>
                     </button>
                 ) : (

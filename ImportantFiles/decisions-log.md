@@ -53,7 +53,7 @@ move together.
 | 18 | Tax engine | Bluefin's own tax module, not Stripe Tax, which doesn't calculate Minnesota's 9.2% rental tax and taxes by where the guest lives rather than where the car is rented. | Decided |
 | 19 | Unknown tax facts | Rates published by the Minnesota Department of Revenue go in with sources. Everything unconfirmed is a clearly marked placeholder. There's no accountant yet. | Decided |
 | 20 | 5% rental vehicle fee | Not charged: you believe Bluefin is exempt (no more than 20 vehicles for rent, or $50,000 or less in fee-subject receipts the prior year). To confirm. | Decided (to confirm) |
-| 21 | Tax display | Itemized at the end of checkout, above the trip total. The car page shows prices before tax. | Decided |
+| 21 | Tax display | Itemized at the end of checkout, above the trip total. The car page shows prices before tax. **Changed on 2026-10-20: the car page's trip total includes tax (row 81).** | Decided |
 | 22a | Local rates | Saint Paul 9.875% (confirmed from the DOR guide); Minneapolis 9.025% and MSP 8.525% (placeholders); deliveries use Saint Paul's rates (placeholder). | Mixed; see tax.md |
 | 22b | Taxability | Rental taxed (confirmed). Delivery, extras, mileage, fuel, cleaning, late return taxed; tolls and damage not (all placeholders). | **Placeholder** (tax-todo 4) |
 | 22c | Long rentals | Trips booked for more than 28 days: sales tax only, no rental tax. Extensions don't change a trip's classification. | **Placeholder** (tax-todo 5) |
@@ -139,3 +139,10 @@ Full detail in [pricing-rules.md](pricing-rules.md).
 | 71 | VINs | Stored admin-only in `car_secrets`, entered by Liam directly in Supabase (all nine cars, 2026-10-14). Each car's page shows the VIN read-only, with a link to NHTSA's recall lookup. No editing on the site. | Decided (Liam, 2026-10-14: "just have them show the number and have that one link") |
 | 72 | Change history | Every change from the Vehicles and Pricing pages is logged with who and when; a lockbox code change is logged without the code. | Decided (Liam) |
 | 73 | Trip counts | A car's trip count is lifetime trips, Turo and Bluefin together, shown as "4.9 ★ (89 trips)". Liam enters each car's Turo count once in Supabase (`cars.turo_trip_count`, with the moment as `turo_trip_count_at`). The site then adds every Turo trip the email sync sees end after that moment, and every completed Bluefin trip. Until a car's Turo count is entered, it shows Bluefin trips only. → `src/lib/fleet-view.ts#tripCount` | Decided (Liam, 2026-10-14) |
+
+## 2026-10-20: Car page price display
+
+| # | Topic | Decision | Status |
+|---|---|---|---|
+| 81 | Car page total includes tax | Once dates are chosen, the car page leads with the trip's total **with tax** (default rate, no extras), the same figure checkout opens on, and the price-details dialog itemises the tax. The daily rate stays before tax. A length discount is a green pill inside the trip box ("3-day discount −$11.50"), not a struck-through price, because the old "was" price left out the pickup fee and could be lower than the real one. Replaces row 21's "car page shows prices before tax". → `src/routes/fleet/$carSlug.tsx`, `src/components/PriceBreakdown.tsx` | Decided (Liam, 2026-10-20: approved in the car page critique plan) |
+| 82 | Shorter-trip hint | When a trip runs no more than <!-- const:SHORT_LAST_DAY_HOURS -->3<!-- /const --> hours past a whole day, the car page says when to return to drop that day and what it saves, with tax. No price changes: billing is still whole 24-hour periods from pickup. → `src/lib/trip-length-hint.ts#shorterTripHint` | Decided (Liam, 2026-10-20: "I like the return earlier and save hint"; the 3-hour threshold is our default, not discussed) |

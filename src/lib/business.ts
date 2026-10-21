@@ -48,6 +48,12 @@ export const CONTACT_EMAIL = 'bluefinbiz@gmail.com'
 export const CONTACT_PHONE = '(612) 718-5602'
 // tel: wants digits, not the display formatting.
 export const CONTACT_PHONE_HREF = `tel:+1${CONTACT_PHONE.replace(/\D/g, '')}`
+// For "Text us" links: the guest emails ask guests to text this number.
+export const CONTACT_SMS_HREF = `sms:+1${CONTACT_PHONE.replace(/\D/g, '')}`
+
+// Who a guest deals with, as the owners sign their own messages ("Best, Jed and
+// Nick" in trip-messages.ts). Shown on the car page's "Your hosts" block.
+export const HOSTS = 'Jed & Nick'
 
 // null until the account exists
 export const INSTAGRAM_URL: string | null = null

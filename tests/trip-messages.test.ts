@@ -12,6 +12,7 @@ import {
     buildPostTripMessage,
     buildReturnMessage,
     pickupMessageKind,
+    pickupPreview,
     returnMessageDueAt,
     tripMessageDue,
     tripMessageText,
@@ -55,6 +56,42 @@ describe('which messages a pickup gets', () => {
         expect(new Set(texts).size).toBe(PICKUPS.length)
         expect(tripMessageText(buildPickupMessage(ctx({ pickupLocation: 'MSP - Minneapolis, MN' })))).toContain('Red Parking Ramp')
         expect(tripMessageText(buildReturnMessage(ctx({ pickupLocation: 'MSP - Minneapolis, MN' })))).toContain('Glumack')
+    })
+})
+
+// The car page's "How pickup works" block summarises the pickup message, so
+// each fact it repeats has to be one the message actually gives.
+describe('the car page pickup preview', () => {
+    const message = (pickupLocation: string) => tripMessageText(buildPickupMessage(ctx({ pickupLocation })))
+
+    it('agrees with the airport message on which ramp, for which terminal', () => {
+        const preview = pickupPreview('airport')!
+        const email = message('MSP - Minneapolis, MN')
+        expect(preview.body).toMatch(/Red Ramp.*Terminal 1/)
+        expect(preview.body).toMatch(/Purple Ramp.*Terminal 2/)
+        expect(email).toMatch(/Terminal 1[\s\S]*Red Parking Ramp/)
+        expect(email).toMatch(/Terminal 2[\s\S]*Purple Ramp/)
+    })
+
+    it('agrees with the home and delivery messages', () => {
+        expect(pickupPreview('home')!.body).toMatch(/street/)
+        expect(message(HOME_BASE.fullAddress)).toMatch(/parked on the street/)
+        expect(pickupPreview('home')!.body).toMatch(/lock box on the driver side window/)
+        expect(message(HOME_BASE.fullAddress)).toMatch(/lock box mounted on the driver side window/)
+        expect(pickupPreview('delivery')!.body).toMatch(/day before your trip/)
+        expect(message(DELIVERY)).toMatch(/day before your trip/)
+    })
+
+    it('says nothing for the hotel and light rail, whose messages are still drafts', () => {
+        expect(pickupPreview('hotel')).toBeNull()
+        expect(pickupPreview('transit')).toBeNull()
+    })
+
+    it('never mentions Turo', () => {
+        for (const kind of ['home', 'airport', 'hotel', 'transit', 'delivery'] as const) {
+            const preview = pickupPreview(kind)
+            expect(`${preview?.title ?? ''} ${preview?.body ?? ''}`).not.toMatch(/turo/i)
+        }
     })
 })
 

@@ -74,6 +74,15 @@
         @apply bg-page text-ink antialiased;
     }
 
+    /* Keyboard focus. The browser's own ring came out as a 1px half-transparent
+       line that was easy to lose on the cream. Ink rather than brand so the
+       admin shell's grey ink re-themes it. Components that draw their own ring
+       (`outline-none` plus `focus-visible:ring-*`) still win, being utilities. */
+    :focus-visible {
+        outline: 2px solid var(--color-ink);
+        outline-offset: 2px;
+    }
+
     /* react-day-picker's month navigation. */
     .rdp-chevron {
         width: 14px !important;
@@ -83,7 +92,7 @@
     .rdp-chevron polygon,
     .rdp-button_previous:hover .rdp-chevron polygon,
     .rdp-button_next:hover .rdp-chevron polygon {
-        fill: gray !important;
+        fill: var(--color-muted) !important;
     }
     .rdp-button_previous,
     .rdp-button_next {
@@ -97,7 +106,7 @@
         background: transparent;
     }
     .time-dropdown-scroll::-webkit-scrollbar-thumb {
-        background: gray;
+        background: var(--color-ink-400);
         border-radius: 9999px;
     }
 }

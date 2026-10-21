@@ -143,7 +143,7 @@ export function ReviewDialog(props: Props) {
                             placeholder="How was the car, pickup and return?"
                             className={`${inputClass} resize-y`}
                         />
-                        <span className="block text-right text-xs text-muted mt-1 tabular-nums">
+                        <span className="block text-right text-xs text-muted mt-1">
                             {body.length.toLocaleString()} / {REVIEW_BODY_MAX.toLocaleString()}
                         </span>
                     </label>

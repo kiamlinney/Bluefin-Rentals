@@ -401,7 +401,8 @@ function TermsOfService() {
 
             <Section id="taxes">
                 <p>
-                    Prices on the car page are before tax. Tax is shown at checkout and on your receipt: sales tax
+                    A car's daily rate is shown before tax. Once you choose your dates, the car page shows the
+                    trip's total with tax, and checkout and your receipt itemise the tax: sales tax
                     (Minnesota's plus the local sales taxes where you pick the car up, shown as one combined rate)
                     and, for rentals of {SHORT_TERM_MAX_DAYS} days or less, Minnesota's{' '}
                     {formatPercent(MN_RENTAL_MOTOR_VEHICLE_TAX.rate)} rental vehicle tax. Charges after booking are

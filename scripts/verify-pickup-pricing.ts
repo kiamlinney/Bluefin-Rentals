@@ -45,6 +45,18 @@ console.log('Fees')
     pass(near.fee === DELIVERY_FEE && near.feeLabel === 'Delivery', `delivery in range: $${DELIVERY_FEE}`)
     const far = resolvePickup({ kind: 'delivery', address: 'far', lat: HOME_BASE.lat + 1, lng: HOME_BASE.lng })
     pass(far.fee === 0 && far.error !== null, 'delivery out of range: no fee, blocked')
+
+    // These two were commented out once, and a blank or typed-but-unpicked
+    // address then priced the delivery fee and enabled Continue.
+    const blank = resolvePickup({ kind: 'delivery', address: '   ' })
+    pass(blank.fee === 0 && blank.feeLabel === null && blank.error !== null,
+        'delivery with no address: no fee, blocked', JSON.stringify(blank))
+    const unpicked = resolvePickup({ kind: 'delivery', address: '1 Mall of America' })
+    pass(unpicked.fee === 0 && unpicked.feeLabel === null && unpicked.error !== null && unpicked.bookingLabel === '',
+        'delivery typed but not picked from the suggestions: no fee, blocked', JSON.stringify(unpicked))
+    const nanCoords = resolvePickup({ kind: 'delivery', address: 'x', lat: Number.NaN, lng: HOME_BASE.lng })
+    pass(nanCoords.fee === 0 && nanCoords.error !== null,
+        'delivery with unusable coordinates: no fee, blocked', JSON.stringify(nanCoords))
 }
 
 // A four-day $100/day trip from the airport, compared against the same trip

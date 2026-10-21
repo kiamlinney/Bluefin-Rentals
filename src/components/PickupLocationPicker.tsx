@@ -35,6 +35,7 @@ import {
     type PickupSelection,
 } from '@/lib/pickup.ts'
 import { cn } from '@/lib/utils.ts'
+import { FieldAlert } from '@/components/FieldAlert.tsx'
 
 // One request per keystroke would race (a slow response for "203" can land after
 // a fast one for "2033 Sarg" and repopulate the list with stale rows) and would
@@ -105,7 +106,7 @@ function OptionRow({
 
 function GroupLabel({ children }: { children: React.ReactNode }) {
     return (
-        <p className="text-[11px] font-semibold text-muted uppercase tracking-widest mb-2">
+        <p className="text-xs font-bold text-muted uppercase tracking-wider mb-2">
             {children}
         </p>
     )
@@ -241,6 +242,14 @@ function DeliveryPanel({
         skipNextSearch.current = true
         setQuery(suggestion.label)
         setResults([])
+        // The list was emptied because an address was chosen, not because the
+        // search came back empty. Left set, hasSearched showed "We couldn't find
+        // that address" under the address that had just been picked.
+        setHasSearched(false)
+        // Retire any lookup still in flight, so it can't refill the list (or
+        // leave the spinner on) over the answer.
+        requestId.current++
+        setIsSearching(false)
         onChange({
             kind: 'delivery',
             address: suggestion.label,
@@ -274,6 +283,11 @@ function DeliveryPanel({
 
     const canConfirm = verified !== null && query.trim().length > 0
 
+    // Typed but not yet picked: a nudge, not an error. The error itself
+    // (resolvePickup's) waits until the panel closes, so nothing turns red while
+    // the customer is still mid-address.
+    const needsPick = !verified && !rejected && results.length > 0
+
     return (
         <div className="space-y-3">
             <button
@@ -294,13 +308,15 @@ function DeliveryPanel({
                     value={query}
                     onChange={e => handleType(e.target.value)}
                     placeholder="Start typing an address"
-                    className="w-full border border-line rounded-md px-3 py-2 text-sm text-ink outline-none focus:border-muted transition-colors"
+                    aria-label="Delivery address"
+                    aria-describedby={needsPick ? 'delivery-address-hint' : undefined}
+                    className="w-full border border-line rounded-md px-3 py-2 text-base md:text-sm text-ink placeholder:text-muted outline-none focus-visible:ring-1 focus-visible:ring-brand transition-colors"
                 />
-                {/*<p className="text-xs text-muted mt-1.5">*/}
-                {/*    {verified*/}
-                {/*        ? 'Add an apartment or unit number if you have one — this is the address we’ll deliver to.'*/}
-                {/*        : `$${DELIVERY_FEE} delivery fee · within ${DELIVERY_RADIUS_MILES} miles of ${HOME_BASE.label}`}*/}
-                {/*</p>*/}
+                {needsPick && (
+                    <p id="delivery-address-hint" className="text-xs text-muted mt-1.5">
+                        Pick your address from the list so we can check it's within {DELIVERY_RADIUS_MILES} miles.
+                    </p>
+                )}
             </div>
 
             {isSearching && (
@@ -327,23 +343,24 @@ function DeliveryPanel({
                                 verified?.label === suggestion.label
                                     ? 'bg-subtle border-ink-400'
                                     : 'bg-surface border-line hover:bg-subtle',
-                                // Out-of-range rows stay visible and clickable
-                                // rather than being filtered out. Seeing "43.1
-                                // miles" next to the address the customer typed
-                                // explains the rejection; an empty list would
-                                // just look like the address doesn't exist.
-                                !suggestion.withinRadius && 'opacity-60',
                             )}
                         >
                             <span className="flex-shrink-0 w-9 h-9 rounded-full border border-ink-400 flex items-center justify-center text-muted">
                                 <MapPinned size={16} />
                             </span>
                             <span className="min-w-0 flex-1">
-                                <span className="block text-sm text-ink">{suggestion.label}</span>
+                                {/* Out-of-range rows stay visible and clickable
+                                    rather than being filtered out. Seeing "43.1
+                                    miles" next to the address the customer typed
+                                    explains the rejection; an empty list would
+                                    just look like the address doesn't exist. The
+                                    address is muted rather than the whole row
+                                    faded, so the red reason keeps full contrast. */}
+                                <span className={cn('block text-sm', suggestion.withinRadius ? 'text-ink' : 'text-muted')}>{suggestion.label}</span>
                                 <span
                                     className={cn(
                                         'block text-xs mt-0.5',
-                                        suggestion.withinRadius ? 'text-muted' : 'text-red-600',
+                                        suggestion.withinRadius ? 'text-muted' : 'text-red-700',
                                     )}
                                 >
                                     {suggestion.distanceMiles} miles away
@@ -358,11 +375,11 @@ function DeliveryPanel({
             )}
 
             {rejected && (
-                <p className="text-xs text-red-600">
+                <FieldAlert>
                     {rejected.label} is {rejected.distanceMiles} miles away. Delivery is only
-                    available within {DELIVERY_RADIUS_MILES} miles of {HOME_BASE.label} — please
+                    available within {DELIVERY_RADIUS_MILES} miles of our home base in {HOME_BASE.area} — please
                     choose a closer address or pick one of the pickup locations.
-                </p>
+                </FieldAlert>
             )}
 
             {/* hasSearched gates this so it doesn't flash between the debounce
@@ -405,16 +422,27 @@ function DeliveryPanel({
 export function PickupLocationPicker({
     value,
     onChange,
+    onEditingDeliveryChange,
     className,
 }: {
     value: PickupSelection
     onChange: (next: PickupSelection) => void
+    /** True while the delivery panel is open. The value only becomes a delivery
+     *  once the customer types, so until then Continue would book the previous
+     *  pickup from under an address form; the car page holds Continue while
+     *  this is true. */
+    onEditingDeliveryChange?: (editing: boolean) => void
     className?: string
 }) {
     const [isOpen, setIsOpen] = useState(false)
     const [isDeliveryOpen, setIsDeliveryOpen] = useState(false)
     const [showAirportInfo, setShowAirportInfo] = useState(false)
     const containerRef = useRef<HTMLDivElement>(null)
+
+    const editingDelivery = isOpen && isDeliveryOpen
+    useEffect(() => {
+        onEditingDeliveryChange?.(editingDelivery)
+    }, [editingDelivery, onEditingDeliveryChange])
 
     const resolved = resolvePickup(value)
 
@@ -459,7 +487,9 @@ export function PickupLocationPicker({
 
     return (
         <div ref={containerRef} className={cn('relative', className)}>
-            <div className="p-3">
+            {/* Vertical padding only, so the label, summary and pencil line up
+                with the date and time fields above rather than sitting 12px in. */}
+            <div className="py-3">
                 <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                         <label className="text-[14px] font-semibold text-ink">
@@ -469,8 +499,9 @@ export function PickupLocationPicker({
                         {/* The resolved label, or a prompt when the selection is
                             in a state that can't be summarised — an unknown id,
                             or delivery with nothing chosen yet. resolved.error
-                            carries the detail; the car page renders that message
-                            next to the Continue button, so it isn't repeated. */}
+                            carries the detail and is shown below, here rather
+                            than by the Continue button, so it sits next to the
+                            control that fixes it. */}
                         <p className="text-sm text-ink mt-0.5 break-words">
                             {resolved.label || 'Choose a pickup location'}
                         </p>
@@ -484,6 +515,11 @@ export function PickupLocationPicker({
                         {resolved.fee > 0 && resolved.feeLabel && (
                             <p className="text-xs text-muted mt-1 font-medium">
                                 ${resolved.fee} {resolved.feeLabel.toLowerCase()} fee
+                            </p>
+                        )}
+                        {value.kind === 'home' && (
+                            <p className="text-xs text-muted mt-1 font-medium">
+                                Free · {HOME_BASE.fromAirport}
                             </p>
                         )}
 
@@ -521,6 +557,12 @@ export function PickupLocationPicker({
                         <Pencil size={14} />
                     </button>
                 </div>
+
+                {/* Only once the panel is closed: while it's open the customer
+                    is still choosing, and the delivery panel shows its own hint. */}
+                {!isOpen && resolved.error && (
+                    <FieldAlert className="mt-3">{resolved.error}</FieldAlert>
+                )}
 
                 {showAirportInfo && (
                     <div className="mt-3 rounded-lg bg-subtle border border-line p-3 relative">
@@ -571,7 +613,7 @@ export function PickupLocationPicker({
                                     <OptionRow
                                         icon={CarFront}
                                         title={HOME_BASE.label}
-                                        subtitle="Free"
+                                        subtitle={`Free · ${HOME_BASE.fromAirport}`}
                                         selected={value.kind === 'home'}
                                         onSelect={() => selectAndClose({ kind: 'home' })}
                                     />

@@ -47,6 +47,7 @@ import { EXTRAS } from '../src/lib/extras.ts'
 import { DISCOUNT_TIERS, LONG_DURATION_DISCOUNT, MULTIPLIER_MAX, MULTIPLIER_MIN, SAME_DAY_SURCHARGE } from '../src/lib/pricing.ts'
 import { PENDING_HOLD_MS } from '../src/lib/availability.ts'
 import { TERMS_SECTIONS, termsSection } from '../src/lib/policy-sections.ts'
+import { SHORT_LAST_DAY_HOURS } from '../src/lib/trip-length-hint.ts'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const DOCS = join(ROOT, 'ImportantFiles')
@@ -77,6 +78,7 @@ const EXPECTED: Record<string, string> = {
     EXTENDED_AUTHORIZATION_ENABLED: String(EXTENDED_AUTHORIZATION_ENABLED),
     EXTENSION_REQUEST_CUTOFF_MINUTES: String(EXTENSION_REQUEST_CUTOFF_MINUTES),
     PENDING_HOLD: readPendingHoldHours(),
+    SHORT_LAST_DAY_HOURS: String(SHORT_LAST_DAY_HOURS),
     SHORT_TERM_MAX_DAYS: String(SHORT_TERM_MAX_DAYS),
     MN_STATE_SALES_TAX: pct(MN_STATE_SALES_TAX.rate),
     MN_RENTAL_MOTOR_VEHICLE_TAX: pct(MN_RENTAL_MOTOR_VEHICLE_TAX.rate),

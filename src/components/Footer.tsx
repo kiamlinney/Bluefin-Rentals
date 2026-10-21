@@ -44,7 +44,7 @@ const Footer = () => {
                         {OPENING_HOURS.map(({ days, opens, closes }) => (
                             <li key={days.join()}>
                                 <span className="block text-ink">{summarise(days)}</span>
-                                <span className="tabular-nums">
+                                <span>
                                     {to12Hour(opens)} – {to12Hour(closes)}
                                 </span>
                             </li>

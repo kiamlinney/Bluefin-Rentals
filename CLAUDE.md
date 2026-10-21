@@ -122,6 +122,13 @@ Two different Supabase clients are used, and picking the right one matters:
 ### Booking / payment flow
 
 - Pickup location is chosen on the car page via `PickupLocationPicker` and modelled as the `PickupSelection` union in `src/lib/pickup.ts` (home base / a listed location / a custom delivery address). **Only the home base is free.** Each listed location carries its own `fee`/`feeLabel` (all `LISTED_PICKUP_FEE`, $100, since 2026-10-07 — they were free before); delivery is a flat `DELIVERY_FEE` and only allowed within `DELIVERY_RADIUS_MILES` of `HOME_BASE`. Every kind of pickup fee travels as `quote.pickupFee`, so it is refunded, taxed (under the `delivery` taxability key) and skipped on extensions exactly like the delivery fee. Customer copy quoting these prices (homepage, FAQ, picker) interpolates the constants.
+  - **`resolvePickup` refuses a blank or unverified (no coordinates) delivery address.** Keep
+    both checks on. They were commented out from 2026-08-10 to 2026-10-20 because the car page
+    showed them mid-typing. In that window a typed-but-unpicked address priced the $120 fee and
+    enabled Continue, and only the server's re-geocode refused it, after sign-in and ID
+    verification. Now the picker shows its own error (`FieldAlert`) only once its panel is
+    closed, with a muted hint while typing. The car page keeps `pickupError` apart from
+    `tripError`. `verify-pickup-pricing.ts` covers it.
 - **Opening hours are `BUSINESS_OPEN_MINUTES`/`BUSINESS_CLOSE_MINUTES` in `src/lib/availability.ts`** (10 AM–11 PM every day since 2026-10-07), which are also the first and last pickup/return slot. `OPENING_HOURS` and `DAILY_HOURS` in `business.ts` are built from them, so the footer, FAQ, homepage and JSON-LD can't drift from the booking calendar. Never type hours into a page. The selection travels to checkout as structured search params (`pickupKind`/`pickupId`/`pickupAddress`/…) alongside the human-readable `pickupLocation` string — the string is display-only, and `createCheckoutSession` re-resolves the selection server-side (re-geocoding delivery addresses via `src/lib/geocode.ts`) to recompute the fee and the stored `pickup_location`.
 - **Anyone can price a trip and press Continue.** The car page's booking widget (`src/routes/fleet/$carSlug.tsx`) shows whether or not you're signed in; sign-in happens at checkout through `_authed`.
 - **Signing in at checkout relies on a remount.** `CheckoutPage` is a thin wrapper that renders `<CheckoutFlow key={profile?.id ?? 'signed-out'} />`. **Don't remove the key.** After a login or sign-up on that page, `router.invalidate()` flips `_authed`'s context to logged-in *before* the checkout loader re-runs. `CheckoutFlow` therefore first mounts on the signed-out load's data (`profile: null`), and its starting step, `currentProfile` and the driver form are all seeded once from that. Without the key they stayed null for good: ID-verified customers were sent back to step 1 with a blank form, and new sign-ups had to retype their email. (The profile row itself, with the email filled in, is created by the `handle_new_user` trigger.) Any other `_authed` child that seeds `useState` from loader data has the same problem.
@@ -321,6 +328,15 @@ A guest gets three messages per trip, all in the owners' wording (2026-10-19):
 `trip-messages.ts` is pure and isomorphic and is the **single source of the text**. The emails
 build from it, and the trip page's Messages section (`TripMessages`, both trip pages) shows each
 message once it's been sent, dated. The two cannot drift.
+
+The car page's **"How pickup works"** block is `pickupPreview(kind)`, in the same file, beside
+the pickup message it summarises (2026-10-20). It covers home, airport and delivery, and
+returns null for the hotel and light rail until Liam signs off those drafts.
+`tests/trip-messages.test.ts` checks each fact it repeats (which ramp for which terminal, the
+lockbox, "the day before") against the email. **Change a pickup message → check its preview.**
+Next to it, **"Your hosts"** shows `HOSTS` from `business.ts` ("Jed & Nick", as the owners
+sign their messages), `public/owners-thumb.jpg` (an 11KB crop of `owners.jpg`) and a text link
+to `CONTACT_SMS_HREF`.
 
 - **Which text depends on the pickup**, through `pickupMessageKind(bookings.pickup_location)`:
   - the home-base address or `'Home base'` is home;
@@ -920,8 +936,17 @@ Fuel taxability is the likeliest placeholder to be wrong (fuel is generally sale
 
 - `TripQuote` carries `preTaxTotal`, `taxJurisdiction`, `taxLines`, `taxTotal`, and `total`
   includes tax. `price_quote` is now `version: 2`; `storedQuote` reads a version 1 as untaxed.
-- The car page shows `preTaxTotal` ("before tax"); checkout itemises tax above the total; the
-  receipt prints the lines. `createCheckoutSession` compares the client's figure pre-tax.
+- **The car page shows the trip's `total`, tax included** (since 2026-10-20, decisions-log
+  row 81, terms "Taxes" section). That's the default rate with no extras, the figure checkout
+  opens on. `PriceBreakdown` lists `displayTaxLines`. Only the daily rate is before tax.
+  - A length discount is a green pill inside the trip box ("3-day discount −$11.50"). The
+    box opens the price details, so there's no separate link. It used to be a struck-through
+    `quote.subtotal`, which leaves out the pickup fee and so could be *lower* than the price.
+  - `shorterTripHint` (`src/lib/trip-length-hint.ts`) offers the day boundary when a trip
+    runs up to `SHORT_LAST_DAY_HOURS` past one.
+  - Checkout itemises tax above the total and the receipt prints the lines.
+  - The car page still sends the pre-tax `subtotal` search param, because
+    `createCheckoutSession` compares the client's figure pre-tax.
 - Later charges are taxed with the trip's own context (`taxContextFromQuote`).
 - **Stored per rate, shown grouped.** `taxLines` keep one line per rate (the return and the
   tax report need each local tax), but every display goes through `displayTaxLines`: one
@@ -995,6 +1020,16 @@ Schema for both: `supabase/migrations/20261012120000_turo_swaps_and_overlap_aler
 - `tsconfig.json` defines `@/*` → `./src/*`, but the codebase is inconsistent: some files use `@/components/...` and others use relative or bare `src/components/...` imports for the same modules. Match whatever the surrounding file already does rather than "fixing" it.
 - UI is hand-written Tailwind v4 with Lucide icons; there is no component library (shadcn/ui was removed). `src/lib/utils.ts` exports a `cn()` (clsx + tailwind-merge) helper for conditional classNames.
 - **Colours come from named tokens in `src/index.css`, never raw greys or hex values.** Use the semantic classes — `bg-page`, `bg-surface` (cards/popovers), `bg-subtle` (chips, hover fills), `border-line`, `text-ink` (main text, also the body default), `text-muted` (secondary text), `bg-brand` / `text-on-brand` — and fall back to the palette (`pine-*`, `cream-*`, `ink-*`) only for a deliberate one-off. Exceptions: text/overlays sitting on photos or the homepage video stay `white`/`black`, and `src/components/admin/*` keeps its own neutral greys inside `.admin-shell`.
+- **No `tabular-nums` on guest-facing prices or times.** Mona Sans's tabular figures carry a
+  slashed zero that no font feature turns off, so "$190.04" rendered as code. The car page,
+  `PriceBreakdown`, the reviews components and the footer were cleared on 2026-10-20 (DESIGN.md, "The Proportional
+  Figures Rule"). Nothing is smaller than 12px; the uppercase label is `text-xs font-bold
+  uppercase tracking-wider`.
+- **Keyboard focus is one global rule** in `src/index.css`: `:focus-visible` gets a 2px
+  `--color-ink` outline, offset 2px (2026-10-20). Before that, every control fell back to a
+  1px half-transparent outline that disappeared on the cream. Don't add per-component
+  outlines; a component that draws its own ring uses `outline-none` plus
+  `focus-visible:ring-*`, which wins because utilities beat base.
 - The homepage navbar is transparent over the hero video and turns solid when the element marked `data-nav-solid-from` reaches it (`Navbar.tsx`); every other route gets the solid navbar.
   - **Chrome that depends on the page reads the rendered route (`useMatches`), not `useLocation()`.** TanStack updates the location the moment a navigation starts but swaps the page in only once its loader finishes, so `useLocation` made the navbar change colour (and, in `__root.tsx`, vanish on the way to checkout) over the *old* page for as long as the loader took (~600ms to the homepage).
   - The `<nav>` is keyed on hero/non-hero so a route change remounts it and the colour switch is instant; `transition-colors` then only animates the scroll-past-hero change. Without the key the bar faded for 300ms while the page swapped instantly.
@@ -1023,7 +1058,8 @@ Schema for both: `supabase/migrations/20261012120000_turo_swaps_and_overlap_aler
 - **Car page below `lg`** (Turo-style):
   - **Order:** the photo comes first and runs edge to edge, then the title and spec chips, then "Your trip" (`order-first` on the widget column), then features and reviews. Desktop keeps its original layout.
   - **Main photo:** takes `aspect-[5/3]`, because every main photo is 5:3 (1242×745, or 1240×744 for the Cherokee). A fixed height on a narrow screen cropped the sides off each car.
-  - **Bottom bar:** a sticky bar carries the total and a single button that walks through "Select dates", "Select times", then "Continue". It's `sticky`, not `fixed`, so it settles above the site footer instead of covering it.
+  - **Bottom bar:** a sticky bar carries the total and a single button that walks through "Select dates", "Select times", then "Continue". "Select times" scrolls to the fields and opens the missing time's dropdown (since 2026-10-20; it used to only scroll). It's `sticky`, not `fixed`, so it settles above the site footer instead of covering it.
+  - **Time lists:** unavailable slots stay visible and greyed (Liam's call, 2026-10-20), as native `disabled` buttons. Rows are 44px below `lg`. When another trip or the lead time blocks part of the day, a short sticky note at the top of the list says why (`startTimeNote`/`endTimeNote`). It's the short form of `conflictMessage`.
 - **`PhotoGallery`** (`src/components/PhotoGallery.tsx`) opens *on top of* the car page rather than replacing it, so closing it keeps the scroll position. Tapping a photo opens a lightbox (arrow buttons, arrow keys, swipe), and Esc backs out one layer at a time: lightbox, then grid, then the page.
 - `src/components/admin/*` are admin-shell-only components (sidebar, calendar grid/toolbar, trip cards); everything else under `src/components/` is used by the public-facing site.
 - **Vehicles read make → model → year** everywhere a person sees them (`carName()` in
@@ -1035,7 +1071,7 @@ Schema for both: `supabase/migrations/20261012120000_turo_swaps_and_overlap_aler
   it an admin lands in the cream guest theme mid-admin-session. The class redefines the colour
   tokens, so it is the entire fix.
 - **Business facts live in `src/lib/business.ts`** — `BUSINESS`, `CONTACT_EMAIL`,
-  `CONTACT_PHONE`/`CONTACT_PHONE_HREF`. Never type a phone number, address or the company name
+  `CONTACT_PHONE`/`CONTACT_PHONE_HREF`/`CONTACT_SMS_HREF`, `HOSTS`. Never type a phone number, address or the company name
   into a page. The brand is **"Bluefin"**, lowercase `f`, everywhere: in copy, in email subjects
   and in the `SENDER_NAME` in `email.ts`.
 - **`src/components/trip/*` is shared by the guest trip page and the admin reservation page.**

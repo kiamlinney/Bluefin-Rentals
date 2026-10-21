@@ -58,7 +58,7 @@ export function ReviewItem({ review, showCar = false }: { review: PublicReview; 
                     <span title={`Edited ${formatBusinessDate(review.edited_at, LONG_DATE)}`}>· Edited</span>
                 )}
                 {review.source === 'turo' && (
-                    <span className="ml-1 rounded-full bg-violet-500 font-semibold text-white px-2 py-0.5 text-xs">From Turo</span>
+                    <span className="ml-1 rounded-full border border-line bg-subtle font-medium text-muted px-2 py-0.5 text-xs">From Turo</span>
                 )}
             </p>
 

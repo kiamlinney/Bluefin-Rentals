@@ -6,7 +6,7 @@ export function RatingSummary({ summary, includesTuro = false }: { summary: Summ
     return (
         <div>
             <div className="flex items-center gap-2">
-                <span className="text-5xl font-bold text-ink tabular-nums">{formatAverage(summary.average)}</span>
+                <span className="text-5xl font-bold text-ink">{formatAverage(summary.average)}</span>
                 <Star size={32} className="fill-brand text-brand" aria-hidden />
             </div>
             <p className="text-muted mt-1">
@@ -28,7 +28,7 @@ export function RatingSummary({ summary, includesTuro = false }: { summary: Summ
                             <div className="h-2 flex-1 rounded-full bg-subtle overflow-hidden" aria-hidden>
                                 <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
                             </div>
-                            <dd className="w-10 shrink-0 text-right text-muted tabular-nums" title={`${count} reviews`}>
+                            <dd className="w-10 shrink-0 text-right text-muted" title={`${count} reviews`}>
                                 {pct}%
                             </dd>
                         </div>

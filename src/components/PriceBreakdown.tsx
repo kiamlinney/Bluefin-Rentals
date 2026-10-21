@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 import type { TripQuote } from "@/lib/pricing.ts";
 import { groupQuoteDays } from "@/lib/pricing.ts";
 import { formatDayRange } from "@/lib/dates.ts";
+import { displayTaxLines } from "@/lib/tax.ts";
 
 const formatMoney = (amount: number): string =>
     `$${amount.toFixed(2)}`;
@@ -29,6 +30,21 @@ export function PriceBreakdown({
         return () => document.removeEventListener("keydown", handleKey);
     }, [onClose]);
 
+    // Same mechanics as ModalShell: focus moves into the dialog, the page
+    // behind it stops scrolling, and focus goes back to whatever opened it.
+    const dialogRef = useRef<HTMLDivElement>(null);
+    const titleId = useId();
+    useEffect(() => {
+        const opener = document.activeElement;
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+        dialogRef.current?.focus();
+        return () => {
+            document.body.style.overflow = previousOverflow;
+            if (opener instanceof HTMLElement) opener.focus();
+        };
+    }, []);
+
     const rowClass = "flex justify-between items-baseline text-sm";
 
     return (
@@ -37,14 +53,21 @@ export function PriceBreakdown({
             onClick={onClose}
         >
             <div
-                className="w-full max-w-md bg-surface text-ink rounded-2xl shadow-2xl overflow-hidden"
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                tabIndex={-1}
+                // max-h + a scrolling body: a long trip with several rate
+                // changes ran off the bottom of a phone screen.
+                className="w-full max-w-md max-h-[90vh] flex flex-col bg-surface text-ink rounded-2xl shadow-2xl overflow-hidden focus:outline-none"
                 // Clicks inside the card must not bubble up to the backdrop's
                 // close handler.
                 onClick={(e) => e.stopPropagation()}
             >
                 <div className="flex items-center justify-between px-6 py-4 border-b border-line">
                     <div>
-                        <h2 className="text-lg font-bold">Price details</h2>
+                        <h2 id={titleId} className="text-lg font-bold">Price details</h2>
                         <p className="text-xs text-muted mt-0.5">{title}</p>
                     </div>
                     <button
@@ -56,7 +79,7 @@ export function PriceBreakdown({
                     </button>
                 </div>
 
-                <div className="px-6 py-4">
+                <div className="px-6 py-4 overflow-y-auto">
                     <p className="text-xs font-semibold text-muted uppercase tracking-widest mb-3">
                         {quote.billableDays} {quote.billableDays === 1 ? "day" : "days"}
                     </p>
@@ -72,12 +95,12 @@ export function PriceBreakdown({
                                 <span className="text-muted">
                                     {formatDayRange(group.start, group.end)}
                                     {group.isOverride && (
-                                        <span className="ml-2 text-[10px] font-semibold uppercase tracking-wide text-pine-500">
+                                        <span className="ml-2 text-xs font-bold uppercase tracking-wider text-pine-500">
                                             Special rate
                                         </span>
                                     )}
                                     {group.adjustmentLabel && (
-                                        <span className="ml-2 text-[10px] font-semibold uppercase tracking-wide text-ink-400">
+                                        <span className="ml-2 text-xs font-bold uppercase tracking-wider text-ink-400">
                                             {group.adjustmentLabel}
                                         </span>
                                     )}
@@ -91,7 +114,7 @@ export function PriceBreakdown({
                                 </span>
                                 <span
                                     className={cn(
-                                        "font-medium tabular-nums",
+                                        "font-medium",
                                         group.isOverride ? "text-pine-700 font-semibold" : "text-ink"
                                     )}
                                 >
@@ -104,7 +127,7 @@ export function PriceBreakdown({
                     <div className="mt-4 pt-4 border-t border-line space-y-2">
                         <div className={rowClass}>
                             <span className="text-muted">Subtotal</span>
-                            <span className="font-medium text-ink tabular-nums">
+                            <span className="font-medium text-ink">
                                 {formatMoney(quote.subtotal)}
                             </span>
                         </div>
@@ -114,7 +137,7 @@ export function PriceBreakdown({
                                 <span className="text-pine-700">
                                     {quote.discountLabel} ({formatPercent(quote.discountPercent)})
                                 </span>
-                                <span className="font-medium text-pine-700 tabular-nums">
+                                <span className="font-medium text-pine-700">
                                     −{formatMoney(quote.discountAmount)}
                                 </span>
                             </div>
@@ -124,11 +147,11 @@ export function PriceBreakdown({
                             <div className={rowClass}>
                                 <span className="text-pine-700">
                                     {quote.extraDiscountLabel} ({formatPercent(quote.extraDiscountPercent)})
-                                    <span className="ml-1.5 text-[10px] text-muted">
+                                    <span className="ml-1.5 text-xs text-muted">
                                         applied after
                                     </span>
                                 </span>
-                                <span className="font-medium text-pine-700 tabular-nums">
+                                <span className="font-medium text-pine-700">
                                     −{formatMoney(quote.extraDiscountAmount)}
                                 </span>
                             </div>
@@ -139,7 +162,7 @@ export function PriceBreakdown({
                                 <span className="text-muted">
                                     {quote.surchargeLabel} ({formatPercent(quote.surchargePercent)})
                                 </span>
-                                <span className="font-medium text-ink tabular-nums">
+                                <span className="font-medium text-ink">
                                     +{formatMoney(quote.surchargeAmount)}
                                 </span>
                             </div>
@@ -155,7 +178,7 @@ export function PriceBreakdown({
                                 <span className="text-muted">
                                     {quote.refundableSurchargeLabel}
                                 </span>
-                                <span className="font-medium text-ink tabular-nums">
+                                <span className="font-medium text-ink">
                                     +{formatMoney(quote.refundableSurchargeAmount)}
                                 </span>
                             </div>
@@ -176,24 +199,43 @@ export function PriceBreakdown({
                         {quote.pickupFee > 0 && (
                             <div className={rowClass}>
                                 <span className="text-muted">{quote.pickupFeeLabel}</span>
-                                <span className="font-medium text-ink tabular-nums">
+                                <span className="font-medium text-ink">
                                     +{formatMoney(quote.pickupFee)}
                                 </span>
                             </div>
                         )}
                     </div>
 
+                    {/* Tax as checkout shows it: grouped through
+                        displayTaxLines (one sales-tax line plus the rental tax),
+                        so this modal and the car page's "total with tax" agree
+                        with the checkout's opening figure. */}
+                    <div className="mt-4 pt-4 border-t border-line space-y-2">
+                        <div className={rowClass}>
+                            <span className="text-muted">Before tax</span>
+                            <span className="font-medium text-ink">
+                                {formatMoney(quote.preTaxTotal)}
+                            </span>
+                        </div>
+                        {displayTaxLines(quote.taxLines).map(line => (
+                            <div key={line.id} className={rowClass}>
+                                <span className="text-muted">{line.label}</span>
+                                <span className="font-medium text-ink">
+                                    +{formatMoney(line.amount)}
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+
                     <div className="mt-4 pt-4 border-t border-line flex justify-between items-baseline">
                         <span className="font-bold">Total</span>
-                        <span className="text-xl font-bold tabular-nums">
-                            {formatMoney(quote.preTaxTotal)}
+                        <span className="text-xl font-bold">
+                            {formatMoney(quote.total)}
                         </span>
                     </div>
 
-                    {/* preTaxTotal, not total: tax depends on the extras chosen at
-                        checkout, so it's itemised there (src/lib/tax.ts). */}
                     <p className="text-xs text-muted mt-3">
-                        Not including tax, which is shown at checkout.
+                        Extras and the refundable rate are optional and priced at checkout.
                     </p>
                 </div>
             </div>

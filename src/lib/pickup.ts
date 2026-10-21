@@ -25,15 +25,22 @@ import { taxJurisdictionForPickup, type TaxJurisdictionId } from './tax.ts'
 // measured from.
 //
 // `label` and `fullAddress` are deliberately different strings. Before a booking
-// exists the customer sees only the city and ZIP. `fullAddress` is what gets written to
-// bookings.pickup_location once money has changed hands, which is what the
-// admin screens and the confirmation email read.
+// exists the customer sees only the area and ZIP (it's a residence).
+// `fullAddress` is what gets written to bookings.pickup_location once money has
+// changed hands, which is what the admin screens and the confirmation email read,
+// so `label` is display only and safe to reword.
+//
+// `fromAirport` is the owners' own line from /about ("our home base 10 minutes
+// from MSP"). It's what lets a visitor flying in weigh the free home base
+// against the paid airport pickup.
 //
 // The coordinates are the geocoded position of that address. They're hardcoded
 // rather than looked up at runtime because the home base does not move, and a
 // geocoder outage must not be able to break the radius check.
 export const HOME_BASE = {
-    label: 'Saint Paul, MN 55105',
+    label: 'Our home base in Saint Paul, MN 55105',
+    area: 'Saint Paul',
+    fromAirport: 'About 10 minutes from MSP',
     fullAddress: '2033 Sargent Avenue, Saint Paul, MN 55105',
     lat: 44.9345,
     lng: -93.1720,
@@ -101,7 +108,9 @@ export const PICKUP_LOCATIONS: PickupLocation[] = [
     {
         id: 'msp-light-rail',
         kind: 'transit',
-        name: 'Minneapolis–St. Paul International Airport',
+        // Was the airport's full name, so the picker showed two "…International
+        // Airport" rows. Display only; bookingLabel is unchanged.
+        name: 'MSP Airport light-rail station',
         subtitle: 'Train station',
         address: 'Fort Snelling Unorganized Territory, MN 55111',
         bookingLabel: 'MSP Light Rail Station, Fort Snelling Unorganized Territory, MN 55111',
@@ -263,30 +272,35 @@ function resolvePickupParts(selection: PickupSelection): Omit<ResolvedPickup, 't
     // rejected for distance to go and enter an address they can plainly see they
     // already entered.
 
-    // if (!selection.address.trim()) {
-    //     return {
-    //         label: '',
-    //         bookingLabel: '',
-    //         fee: 0,
-    //         feeLabel: null,
-    //         error: 'Please enter a delivery address.',
-    //     }
-    // }
+    //
+    // Both stay on. They were once commented out because the car page showed
+    // them while the customer was still typing; the picker now holds its error
+    // until its panel is closed. Without them a blank or unverified address
+    // priced a delivery fee and enabled Continue, and only the server's re-geocode
+    // refused it, after sign-in and ID verification.
+    if (!selection.address.trim()) {
+        return {
+            label: '',
+            bookingLabel: '',
+            fee: 0,
+            feeLabel: null,
+            error: 'Please enter a delivery address.',
+        }
+    }
 
     // Missing or unusable coordinates mean the address hasn't been confirmed
     // against the geocoder yet — typed but not picked, or picked and then edited
     // beyond recognition. It shows as text in the field but must not price or
     // book until it's been verified.
-
-    // if (!Number.isFinite(selection.lat) || !Number.isFinite(selection.lng)) {
-    //     return {
-    //         label: selection.address,
-    //         bookingLabel: '',
-    //         fee: 0,
-    //         feeLabel: null,
-    //         error: 'Please pick your delivery address from the suggestions so we can check it is in range.',
-    //     }
-    // }
+    if (!Number.isFinite(selection.lat) || !Number.isFinite(selection.lng)) {
+        return {
+            label: selection.address,
+            bookingLabel: '',
+            fee: 0,
+            feeLabel: null,
+            error: `Please pick your address from the suggestions so we can check it's within ${DELIVERY_RADIUS_MILES} miles.`,
+        }
+    }
 
     const miles = milesFromHomeBase({ lat: selection.lat!, lng: selection.lng! })
 
@@ -299,7 +313,7 @@ function resolvePickupParts(selection: PickupSelection): Omit<ResolvedPickup, 't
             // that can't be booked, which reads as "pay more and we'll do it".
             fee: 0,
             feeLabel: null,
-            error: `Delivery is only available within ${DELIVERY_RADIUS_MILES} miles of ${HOME_BASE.label} — this address is ${miles} miles away.`,
+            error: `Delivery is only available within ${DELIVERY_RADIUS_MILES} miles of our home base in ${HOME_BASE.area} — this address is ${miles} miles away.`,
         }
     }
 

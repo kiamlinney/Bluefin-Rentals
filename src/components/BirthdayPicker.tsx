@@ -54,7 +54,7 @@ const birthdayCalendarClassNames = {
     ].join(" "),
     month_grid: "border-collapse mt-2",
     weekdays: "flex",
-    weekday: "w-9 text-center text-[10px] font-medium text-muted uppercase tracking-widest pb-1",
+    weekday: "w-9 text-center text-xs font-medium text-muted uppercase tracking-wide pb-1",
     week: "flex mt-1",
     day: "w-9 h-9 text-center text-sm p-0",
     day_button:

@@ -112,7 +112,7 @@ export const tripCalendarClassNames: Partial<ClassNames> = {
     weekdays: 'flex',
     // Phones get 44px cells (the sheet is wide enough, and it's a comfortable
     // tap target); the desktop popover keeps its compact 36px.
-    weekday: 'w-11 sm:w-9 text-center text-[10px] font-medium text-muted uppercase tracking-widest pb-1',
+    weekday: 'w-11 sm:w-9 text-center text-xs font-medium text-muted uppercase tracking-wide pb-1',
     week: 'flex mt-1',
     day: 'w-11 h-11 sm:w-9 sm:h-9 text-center text-sm p-0',
 
