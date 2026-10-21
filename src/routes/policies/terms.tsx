@@ -215,9 +215,12 @@ function TermsOfService() {
                     current one.
                 </p>
                 <p>
-                    Please photograph the car, inside and out, at pickup and at return, and upload the photos to your
-                    trip page. We may photograph it too. Those photos are the record of the car's condition, and
-                    without yours we rely on ours.
+                    {/* Guest uploads are off (db.ts#GUEST_TRIP_MEDIA_UPLOADS_ENABLED). While they were on, this
+                        read: "Please photograph the car, inside and out, at pickup and at return, and upload the
+                        photos to your trip page. We may photograph it too. Those photos are the record of the
+                        car's condition, and without yours we rely on ours." */}
+                    We may photograph the car, inside and out, at pickup and at return. Those photos are the record of
+                    the car's condition, and you can see them on your trip page.
                 </p>
                 <p>
                     Return the car by the end time of your trip, or extend the trip first
@@ -458,7 +461,7 @@ function TermsOfService() {
                     quote it, with your first name, for as long as it stays posted.
                 </p>
                 <p>
-                    Photos and videos you upload to a trip are seen only by you and us. We use them as the record of
+                    Photos and videos on your trip are seen only by you and us. We use them as the record of
                     the car's condition, including as evidence for a charge or in a dispute.
                 </p>
             </Section>

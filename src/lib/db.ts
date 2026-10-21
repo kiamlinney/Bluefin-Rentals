@@ -2290,6 +2290,20 @@ export const inspectTuroEmail = createServerFn({ method: 'GET' })
 
 export const TRIP_MEDIA_BUCKET = 'trip-media'
 
+// Guests can't upload trip photos for now (2026-10-20): the owners found it
+// unnecessary, and the photos that matter are the ones we take. Guests still
+// see ours on their trip. Flip this to bring guest uploads back; the photos
+// page, both upload functions below, and the guest copy (trip page, terms,
+// privacy policy) all key off it or say so.
+export const GUEST_TRIP_MEDIA_UPLOADS_ENABLED = false
+
+// Thrown server-side too, because the upload functions are callable directly.
+function assertCanUploadTripMedia(access: { isAdmin: boolean }) {
+    if (!access.isAdmin && !GUEST_TRIP_MEDIA_UPLOADS_ENABLED) {
+        throw new Error('Only Bluefin can add trip photos')
+    }
+}
+
 // Signed read URLs are handed to the browser and used for the life of a page
 // view. An hour outlasts any realistic session on the photos page.
 const TRIP_MEDIA_URL_TTL_SECONDS = 60 * 60
@@ -2370,7 +2384,9 @@ export const createTripMediaUploadUrls = createServerFn({ method: 'POST' })
         files: { ext: string; withThumb: boolean }[]
     }) => input)
     .handler(async ({ data }) => {
-        const { supabaseAdmin } = await assertBookingAccess(data.bookingId)
+        const access = await assertBookingAccess(data.bookingId)
+        assertCanUploadTripMedia(access)
+        const { supabaseAdmin } = access
 
         if (data.files.length === 0) return []
         if (data.files.length > 200) throw new Error('Too many files in one batch')
@@ -2423,7 +2439,9 @@ export const recordTripMedia = createServerFn({ method: 'POST' })
         }[]
     }) => input)
     .handler(async ({ data }) => {
-        const { user, supabaseAdmin } = await assertBookingAccess(data.bookingId)
+        const access = await assertBookingAccess(data.bookingId)
+        assertCanUploadTripMedia(access)
+        const { user, supabaseAdmin } = access
 
         if (data.items.length === 0) return []
 

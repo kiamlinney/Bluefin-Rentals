@@ -850,6 +850,19 @@ keep that email. Never invent one, and don't trade a discount for a statement un
 says so. There is deliberately no Review JSON-LD: Google treats a business's reviews of itself
 on its own site as self-serving.
 
+### Trip photos (`/trips/$bookingId/photos`, trip media in `db.ts`)
+
+**Guests can't upload trip photos for now** (Liam's clients, 2026-10-20: unnecessary; what
+matters is the owners' photos). The switch is `GUEST_TRIP_MEDIA_UPLOADS_ENABLED` in `db.ts`.
+- Off, a guest still sees the owners' photos and the photos page is view-only. The trip page
+  links there only once there are photos.
+- `createTripMediaUploadUrls` and `recordTripMedia` refuse non-admins, because they're
+  callable directly (`tests/trip-media.test.ts`).
+- The guest copy that asked for photos changed with it: the trip page's countdown line, terms
+  ("Pickup and return", "Reviews and photos") and the privacy policy's photos paragraph. The
+  old wording is kept in JSX comments beside the new. **Turning guest uploads back on means
+  restoring that copy too.**
+
 ### Scheduled jobs
 
 Recurring work runs as **pg_cron jobs inside the linked Supabase project**, calling `security definer` SQL functions — `auto_complete_bookings()` and `expire_stale_pending_bookings()`, both hourly. There is no CI, no cron config in the repo, and no scheduler in the Node server, so **grepping the codebase will not tell you what is scheduled**; query `cron.job`. Both functions wrap their `UPDATE` in `set local session_replication_role = 'replica'` to bypass table triggers. Follow that pattern for new jobs rather than adding an app route or in-process timer.

@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate, useRouter } from '@tanstack/react-r
 import { useState } from 'react'
 import { z } from 'zod'
 import {
+    GUEST_TRIP_MEDIA_UPLOADS_ENABLED,
     getAdditionalDrivers,
     getBookingReview,
     getTripExtras,
@@ -293,18 +294,29 @@ function TripPage() {
                         <TripSection
                             title={`Trip photos${mediaCount > 0 ? ` (${mediaCount})` : ''}`}
                             action={
-                                <Link
-                                    to="/trips/$bookingId/photos"
-                                    params={{ bookingId: booking.id }}
-                                    className="text-sm font-semibold text-pine-500 hover:underline"
-                                >
-                                    {mediaCount > 0 ? 'View and add more' : 'Add photos'}
-                                </Link>
+                                GUEST_TRIP_MEDIA_UPLOADS_ENABLED ? (
+                                    <Link
+                                        to="/trips/$bookingId/photos"
+                                        params={{ bookingId: booking.id }}
+                                        className="text-sm font-semibold text-pine-500 hover:underline"
+                                    >
+                                        {mediaCount > 0 ? 'View and add more' : 'Add photos'}
+                                    </Link>
+                                ) : mediaCount > 0 ? (
+                                    <Link
+                                        to="/trips/$bookingId/photos"
+                                        params={{ bookingId: booking.id }}
+                                        className="text-sm font-semibold text-pine-500 hover:underline"
+                                    >
+                                        View
+                                    </Link>
+                                ) : undefined
                             }
                         >
                             <p className="text-sm text-muted max-w-md">
-                                Photos and videos of the car, shared with Bluefin. Taking a few at
-                                pickup and drop-off is your record of its condition.
+                                {GUEST_TRIP_MEDIA_UPLOADS_ENABLED
+                                    ? 'Photos and videos of the car, shared with Bluefin. Taking a few at pickup and drop-off is your record of its condition.'
+                                    : 'Photos and videos we take of the car at pickup and return, as the record of its condition.'}
                             </p>
                         </TripSection>
 
@@ -370,9 +382,11 @@ function TripPage() {
                                         )}
                                     </p>
                                     <p className="text-sm text-muted">
-                                        {hasStarted
-                                            ? 'Take photos of the car before you hand it back — they’re your record of how you returned it.'
-                                            : 'Bring your driver’s license. Take a few photos of the car when you pick it up, so its condition at handover is on record.'}
+                                        {!GUEST_TRIP_MEDIA_UPLOADS_ENABLED
+                                            ? (hasStarted ? null : 'Bring your driver’s license.')
+                                            : hasStarted
+                                                ? 'Take photos of the car before you hand it back — they’re your record of how you returned it.'
+                                                : 'Bring your driver’s license. Take a few photos of the car when you pick it up, so its condition at handover is on record.'}
                                     </p>
                                 </>
                             ) : phase === 'ended' ? (

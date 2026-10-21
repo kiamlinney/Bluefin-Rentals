@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useRef, useState } from 'react'
 import { ArrowLeft, Camera, ImagePlus } from 'lucide-react'
-import { getBookingById, getTripMedia } from '@/lib/db.ts'
+import { GUEST_TRIP_MEDIA_UPLOADS_ENABLED, getBookingById, getTripMedia } from '@/lib/db.ts'
 import { getUserWithProfile } from '@/lib/auth.ts'
 import { SIGNED_OUT } from '@/lib/signed-out'
 import { TripMediaGrid } from '@/components/trip/TripMediaGrid.tsx'
@@ -47,6 +47,8 @@ function TripPhotosPage() {
     const car = booking.cars
     const renterName = booking.profiles?.full_name ?? 'Guest'
     const isHost = viewer.is_admin
+    // Guests only view for now; see GUEST_TRIP_MEDIA_UPLOADS_ENABLED.
+    const canUpload = isHost || GUEST_TRIP_MEDIA_UPLOADS_ENABLED
     const mediaViewer = { id: viewer.id, isAdmin: viewer.is_admin }
 
     const [items, setItems] = useState<TripMediaItem[]>(media)
@@ -93,13 +95,13 @@ function TripPhotosPage() {
         // the whole fix — the grid, lightbox and dropzone below all use tokens.
         <div
             className={`min-h-screen py-16 px-4 md:px-8 ${viewer.is_admin ? 'admin-shell' : ''}`}
-            onDragOver={event => { event.preventDefault(); setIsDragging(true) }}
-            onDragLeave={event => { if (event.currentTarget === event.target) setIsDragging(false) }}
-            onDrop={event => {
+            onDragOver={canUpload ? event => { event.preventDefault(); setIsDragging(true) } : undefined}
+            onDragLeave={canUpload ? event => { if (event.currentTarget === event.target) setIsDragging(false) } : undefined}
+            onDrop={canUpload ? event => {
                 event.preventDefault()
                 setIsDragging(false)
                 void handleFiles(event.dataTransfer.files)
-            }}
+            } : undefined}
         >
             <input
                 ref={fileInputRef}
@@ -154,7 +156,7 @@ function TripPhotosPage() {
                     )}
                 </header>
 
-                {items.length > 0 && (
+                {canUpload && items.length > 0 && (
                     <div className="sticky top-14 z-10 -mx-4 mb-8 flex flex-wrap items-center gap-3 border-b border-line bg-page/95 px-4 py-4 backdrop-blur md:-mx-8 md:px-8">
                         <button
                             onClick={openPicker}
@@ -195,7 +197,15 @@ function TripPhotosPage() {
                     </div>
                 )}
 
-                {items.length === 0 && uploads.length === 0 ? (
+                {!canUpload && items.length === 0 ? (
+                    <div className="mt-8 flex w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-line bg-subtle px-6 py-20">
+                        <Camera size={32} className="text-ink-400" />
+                        <span className="text-lg font-bold text-ink">No photos yet</span>
+                        <span className="max-w-sm text-center text-sm text-muted">
+                            Photos we take of the car will show up here.
+                        </span>
+                    </div>
+                ) : items.length === 0 && uploads.length === 0 ? (
                     <button
                         onClick={openPicker}
                         className={[

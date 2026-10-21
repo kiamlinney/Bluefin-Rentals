@@ -117,11 +117,13 @@ function PrivacyPolicy() {
                 </Sub>
                 <Sub title="Photos and videos of the car">
                     <p>
-                        Photos and videos you or we upload to a trip, as the record of the car's condition. Photos are
-                        resized in your browser before upload, which removes the hidden data a camera stores in them,
-                        including location. <strong>Videos are uploaded as they are</strong>, and may still contain
-                        the time, the device and the location they were recorded. Only you and we can see a trip's
-                        photos and videos.
+                        {/* Guest uploads are off (db.ts#GUEST_TRIP_MEDIA_UPLOADS_ENABLED). While they were on, this
+                            began "Photos and videos you or we upload to a trip" and went on: "Photos are resized in
+                            your browser before upload, which removes the hidden data a camera stores in them,
+                            including location. <strong>Videos are uploaded as they are</strong>, and may still
+                            contain the time, the device and the location they were recorded." */}
+                        Photos and videos we take of the car and add to your trip, as the record of its condition.
+                        Only you and we can see a trip's photos and videos.
                     </p>
                 </Sub>
                 <Sub title="Reviews">
