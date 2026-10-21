@@ -12,7 +12,7 @@ import {
     captureDeposit, createAdjustmentCharge, decideExtension, ensureDepositHold, refundCharge, releaseDepositHold,
     runPaymentsSweep, startExtension, syncChargeFromIntent, loadCharge, setDepositKeepHolding,
 } from '../src/lib/payments.server'
-import { decideTripExtra, requestTripExtras } from '../src/lib/db'
+import { addTripExtrasForGuest, decideTripExtra, requestTripExtras } from '../src/lib/db'
 
 const NOW = '2026-10-10T17:00:00Z'
 const SOON_START = '2026-10-11T15:00:00Z'   // inside the deposit window
@@ -272,6 +272,121 @@ describe('extensions', () => {
         expect(chargeRow(charge.id).status).toBe('succeeded')
         expect(h.db.find('booking_extensions', ext.id)!.status).toBe('confirmed')
         expect(bookingRow(booking.id).end_time).toBe('2026-10-15T15:00:00Z')
+    })
+})
+
+describe('changes we make for a guest who asked by text', () => {
+    // The trip ends 12:30 Central, half an hour after NOW: inside the last hour,
+    // where a guest's own extension is only a request.
+    const START = '2026-10-08T15:00:00Z'
+    const LAST_HOUR_END = '2026-10-10T17:30:00Z'
+    const extend = (bookingId: string, by: string, callerIsAdmin: boolean) => startExtension(db(), {
+        bookingId, newEndDate: '2026-10-11', newEndTime: '12:30', createdBy: by, callerIsAdmin,
+    })
+
+    it('extends a guest’s trip in its last hour outright, charging the card', async () => {
+        world(NOW)
+        const { booking } = paidTrip({ start: START, end: LAST_HOUR_END, bookedAt: BOOKED })
+
+        const result = await extend(booking.id, ADMIN, true)
+
+        expect(result.extension.mode).toBe('instant')
+        expect(result.extension.status).toBe('confirmed')
+        expect(bookingRow(booking.id).end_time).toBe('2026-10-11T17:30:00.000Z')
+        const charge = h.db.rows('booking_charges').find(c => c.kind === 'extension')!
+        expect(charge.status).toBe('succeeded')
+        expect(charge.initiated_by).toBe('admin')
+        expect(emailsTo(GUEST_EMAIL).some(e => e.subject.includes('extended'))).toBe(true)
+    })
+
+    it('still makes a last-hour extension a request when the guest asks, or an owner on their own trip', async () => {
+        world(NOW)
+        const guests = paidTrip({ start: START, end: LAST_HOUR_END, bookedAt: BOOKED })
+        const owners = paidTrip({ start: START, end: LAST_HOUR_END, bookedAt: BOOKED, userId: ADMIN, carId: 7 })
+        h.db.rows('profiles').find(p => p.id === ADMIN)!.stripe_customer_id = 'cus_admin'
+
+        expect((await extend(guests.booking.id, GUEST, false)).extension.mode).toBe('request')
+        expect((await extend(owners.booking.id, ADMIN, true)).extension.mode).toBe('request')
+        expect(bookingRow(guests.booking.id).end_time).toBe(LAST_HOUR_END)
+    })
+
+    it('charges an extension we make off-session, so a card wanting 3D Secure gets the guest a pay link', async () => {
+        world(NOW)
+        const { booking } = paidTrip({ start: START, end: LAST_HOUR_END, bookedAt: BOOKED })
+        bookingRow(booking.id).payment_method_id = 'pm_3ds'
+
+        const result = await extend(booking.id, ADMIN, true)
+
+        expect(result.needsAction).toBe(false)
+        expect(result.error).toBeTruthy()
+        const charge = h.db.rows('booking_charges').find(c => c.kind === 'extension')!
+        expect(charge.status).toBe('requires_payment')
+        expect(emailsTo(GUEST_EMAIL).some(e => e.text?.includes(`/trips/${booking.id}/pay/${charge.id}`))).toBe(true)
+        expect(bookingRow(booking.id).end_time).toBe(LAST_HOUR_END)
+    })
+
+    it('adds extras straight onto a trip, charged now, even once it has started', async () => {
+        world(NOW)
+        const { booking } = paidTrip({ start: START, end: LATER_END, bookedAt: BOOKED })
+        signIn(ADMIN)
+
+        const result = await addTripExtrasForGuest({ data: { bookingId: booking.id, extraIds: ['child-seat', 'prepaid-refuel'] } })
+
+        expect(result.added).toEqual(['Prepaid refuel', 'Child seat'])
+        const extras = h.db.rows('booking_extras').filter(e => e.booking_id === booking.id)
+        expect(extras.map(e => [e.extra_id, e.status, e.charged])).toEqual([
+            ['prepaid-refuel', 'approved', true],
+            ['child-seat', 'approved', true],
+        ])
+        for (const extra of extras) {
+            const charge = chargeRow(extra.charge_id)
+            expect(charge.initiated_by).toBe('admin')
+            expect(h.stripe.intents.get(charge.stripe_payment_intent_id!)!.status).toBe('succeeded')
+        }
+    })
+
+    it('never charges twice for the same extra, however it is clicked', async () => {
+        world(NOW)
+        const { booking } = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED })
+        signIn(ADMIN)
+
+        const [first, second] = await Promise.allSettled([
+            addTripExtrasForGuest({ data: { bookingId: booking.id, extraIds: ['child-seat'] } }),
+            addTripExtrasForGuest({ data: { bookingId: booking.id, extraIds: ['child-seat'] } }),
+        ])
+        await expect(addTripExtrasForGuest({ data: { bookingId: booking.id, extraIds: ['child-seat'] } })).rejects.toThrow('already on this trip')
+
+        expect([first.status, second.status]).toContain('fulfilled')
+        expect(h.db.rows('booking_charges').filter(c => c.kind === 'extra' && c.status === 'succeeded')).toHaveLength(1)
+    })
+
+    it('refuses unlimited mileage, a trip that is not confirmed, and a guest calling it', async () => {
+        world(NOW)
+        const upcoming = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED })
+        const cancelled = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED, status: 'canceled', carId: 7 })
+
+        signIn(GUEST)
+        await expect(addTripExtrasForGuest({ data: { bookingId: upcoming.booking.id, extraIds: ['child-seat'] } })).rejects.toThrow('Not authorized')
+        signIn(ADMIN)
+        await expect(addTripExtrasForGuest({ data: { bookingId: upcoming.booking.id, extraIds: ['unlimited-mileage'] } })).rejects.toThrow('only be added at checkout')
+        await expect(addTripExtrasForGuest({ data: { bookingId: cancelled.booking.id, extraIds: ['child-seat'] } })).rejects.toThrow('confirmed trip')
+
+        expect(h.db.rows('booking_extras')).toHaveLength(0)
+        expect(h.db.rows('booking_charges')).toHaveLength(0)
+    })
+
+    it('keeps an extra whose card declined on the trip and emails the guest a pay link', async () => {
+        world(NOW)
+        const { booking } = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED })
+        bookingRow(booking.id).payment_method_id = 'pm_decline'
+        signIn(ADMIN)
+
+        const result = await addTripExtrasForGuest({ data: { bookingId: booking.id, extraIds: ['child-seat'] } })
+
+        expect(result.awaitingPayment).toEqual(['Child seat'])
+        const extra = h.db.rows('booking_extras').find(e => e.extra_id === 'child-seat')!
+        expect([extra.status, extra.charged]).toEqual(['approved', false])
+        expect(emailsTo(GUEST_EMAIL).some(e => e.text?.includes(`/trips/${booking.id}/pay/${extra.charge_id}`))).toBe(true)
     })
 })
 

@@ -353,6 +353,12 @@ function TermsOfService() {
                     we decline, the hold is released. A trip can't be extended once it has ended.
                 </p>
                 <p>
+                    You can also ask us by text, phone or email. If you do and we agree, we extend the trip for you:
+                    it's confirmed straight away, even in the last {EXTENSION_REQUEST_CUTOFF_MINUTES} minutes, and
+                    charged to your card on file at the same price. We'll email you the new return time and a
+                    receipt.
+                </p>
+                <p>
                     An extension costs the price of the days it adds, at our current daily prices for those dates
                     (weekend and busy-period prices included), with the length discount for your trip's new total length. Time added within a day you've already
                     paid for costs nothing. Extensions are on the same cancellation terms as your trip, and each added
@@ -372,6 +378,11 @@ function TermsOfService() {
                     for after booking are a request. We place a hold on your card on file for each one, charge it if
                     we approve, and release it if we don't. Unlimited mileage can only be added at checkout, and
                     requests must be made before the trip starts.
+                </p>
+                <p>
+                    You can also ask us by text, phone or email, including once your trip has started. If we agree,
+                    we add the extra for you and charge it to your card on file straight away, and you'll get a
+                    receipt.
                 </p>
             </Section>
 

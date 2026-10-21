@@ -34,6 +34,7 @@ import {
 import { depositStateFor } from './lockbox.server'
 import { isChargeCategory } from './charges'
 import { EXTENSION_REQUEST_CUTOFF_MINUTES } from './extension'
+import { actsAsBusiness } from './booking-status'
 import { storedQuote } from './receipt'
 import { businessDateKey } from './dates'
 import { taxContextFromQuote, type TaxLine } from './tax'
@@ -128,8 +129,11 @@ type ExtensionInput = { bookingId: string; newEndDate: string; newEndTime: strin
 export const quoteTripExtension = createServerFn({ method: 'POST' })
     .inputValidator((input: ExtensionInput) => input)
     .handler(async ({ data }) => {
-        const { supabaseAdmin } = await assertBookingAccess(data.bookingId)
-        return previewExtension(supabaseAdmin, data.bookingId, data.newEndDate, data.newEndTime)
+        const { supabaseAdmin, user, isAdmin, bookingUserId } = await assertBookingAccess(data.bookingId)
+        // Priced as startExtension will charge it: an owner extending a guest's
+        // trip is applied outright, never sent to themselves as a request.
+        const ownerActing = actsAsBusiness(isAdmin, user.id, bookingUserId)
+        return previewExtension(supabaseAdmin, data.bookingId, data.newEndDate, data.newEndTime, new Date(), { ownerActing })
     })
 
 /**

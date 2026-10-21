@@ -33,7 +33,9 @@ function statusNote(extra: TripExtraRow, voice: 'guest' | 'host'): string | null
     // request from before cards were saved, which is settled in person. Said on
     // both sides so the host remembers to collect and the guest expects to pay.
     if (!extra.charged) {
-        if (extra.charge_id) return 'Approved · charging your card'
+        // Also an extra we added whose charge declined: the guest has a pay
+        // link, and Additional charges shows where it stands.
+        if (extra.charge_id) return voice === 'host' ? 'Approved · payment not in yet' : 'Approved · charging your card'
         return voice === 'host' ? 'Approved · collect at pickup' : 'Approved · pay at pickup'
     }
     return null

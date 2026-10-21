@@ -66,7 +66,7 @@ import {
     type LaterCharge,
     type RefundOutcome,
 } from './cancellation-policy.ts'
-import { checkoutPaymentEffect, depositHoldBelongs, holdHasLapsed, ownerChargeAllowed } from './booking-status.ts'
+import { actsAsBusiness, checkoutPaymentEffect, depositHoldBelongs, holdHasLapsed, ownerChargeAllowed } from './booking-status.ts'
 import { assertCarIsAvailable, findCarConflict, PENDING_HOLD_MS } from './availability.server'
 import { loadPricingRules } from './pricing-rules.server'
 import { notifyBookingCanceled } from './cancellation-email'
@@ -1211,12 +1211,16 @@ export async function previewExtension(
     newEndDate: string,
     newEndTime: string,
     now: Date = new Date(),
+    options: { ownerActing?: boolean } = {},
 ): Promise<ExtensionPreview> {
     const { booking } = await loadBillingContext(admin, bookingId)
     if (booking.status !== 'confirmed') throw new Error('Only a confirmed trip can be extended.')
 
     const currentEnd = new Date(booking.end_time)
-    const mode = extensionMode(currentEnd, now)
+    const timing = extensionMode(currentEnd, now)
+    // A last-hour extension is a request so that an owner decides. When an owner
+    // is the one extending, that decision is already made.
+    const mode = timing === 'request' && options.ownerActing ? 'instant' : timing
     if (mode === 'closed') {
         throw new Error('This trip has already ended, so it can’t be extended. If you’re running late, call us.')
     }
@@ -1317,7 +1321,6 @@ export async function startExtension(
     admin: AdminClient,
     input: { bookingId: string; newEndDate: string; newEndTime: string; createdBy: string; callerIsAdmin: boolean },
 ): Promise<ExtensionResult> {
-    const preview = await previewExtension(admin, input.bookingId, input.newEndDate, input.newEndTime)
     const { booking, customerId, paymentMethodId } = await loadBillingContext(admin, input.bookingId)
 
     // Whoever clicked is the one present. The guest is there if they're the one
@@ -1326,7 +1329,12 @@ export async function startExtension(
     // (off-session: no authentication pop-up, pay link if the bank insists).
     // Deciding this from "is an admin" alone sent an owner's own 3D Secure test
     // down the off-session path on 2026-09-29.
-    const guestPresent = !input.callerIsAdmin || booking.user_id === input.createdBy
+    //
+    // That owner is also the one who'd approve a last-hour request, so theirs is
+    // applied outright: the guest asked us, and we said yes.
+    const ownerActing = actsAsBusiness(input.callerIsAdmin, input.createdBy, booking.user_id)
+    const guestPresent = !ownerActing
+    const preview = await previewExtension(admin, input.bookingId, input.newEndDate, input.newEndTime, new Date(), { ownerActing })
 
     await assertCarIsAvailable(booking.car_id, booking.end_time, preview.newEndIso, { excludeBookingId: booking.id })
 
@@ -1533,30 +1541,64 @@ export async function decideExtension(
  */
 export async function holdExtraRequest(
     admin: AdminClient,
-    input: { bookingId: string; extra: { id: string; name: string; amount: number; quantity: number; billing: string }; createdBy: string },
+    input: { bookingId: string; extra: ExtraToCharge; createdBy: string },
 ): Promise<ChargeAttempt> {
     const { booking, customerId, paymentMethodId } = await loadBillingContext(admin, input.bookingId)
     if (!customerId || !paymentMethodId) {
         throw new Error('There’s no card saved on this trip. Update your card first, then request extras.')
     }
-    const tax = calculateTax([{ taxKey: `extra:${input.extra.id}`, amount: input.extra.amount }], taxContextFor(booking))
-    const charge = await insertCharge(admin, {
-        bookingId: input.bookingId,
+    const charge = await insertExtraCharge(admin, booking, input.extra, 'guest', input.createdBy)
+    return chargeSavedCard(admin, charge, { customerId, paymentMethodId, capture: 'manual', offSession: false })
+}
+
+/**
+ * An owner adding an extra the guest asked for by text or call: charged now,
+ * off-session, with no hold and nothing to approve. The caller has already
+ * recorded the extra as approved with this charge on it (`chargeId`), so the
+ * charge's effects find it whether Stripe answers now or through the webhook.
+ *
+ * A decline leaves the charge waiting on the guest, and the pay link goes out,
+ * the same as any other charge we make.
+ */
+export async function chargeExtraForGuest(
+    admin: AdminClient,
+    input: { bookingId: string; extra: ExtraToCharge; createdBy: string; onCharge: (chargeId: string) => Promise<void> },
+): Promise<ChargeAttempt> {
+    const { booking, customerId, paymentMethodId } = await loadBillingContext(admin, input.bookingId)
+    if (!customerId || !paymentMethodId) {
+        throw new Error('This guest has no saved card on this trip, so the extra can’t be charged.')
+    }
+    const charge = await insertExtraCharge(admin, booking, input.extra, 'admin', input.createdBy)
+    await input.onCharge(charge.id)
+    return chargeSavedCard(admin, charge, { customerId, paymentMethodId, capture: 'automatic', offSession: true })
+}
+
+type ExtraToCharge = { id: string; name: string; amount: number; quantity: number; billing: string }
+
+async function insertExtraCharge(
+    admin: AdminClient,
+    booking: { id: string; price_quote: unknown },
+    extra: ExtraToCharge,
+    initiatedBy: ChargeInitiator,
+    createdBy: string,
+): Promise<ChargeRow> {
+    const tax = calculateTax([{ taxKey: `extra:${extra.id}`, amount: extra.amount }], taxContextFor(booking))
+    return insertCharge(admin, {
+        bookingId: booking.id,
         kind: 'extra',
-        category: input.extra.id,
-        description: input.extra.name,
-        amount: input.extra.amount,
+        category: extra.id,
+        description: extra.name,
+        amount: extra.amount,
         taxLines: tax.lines,
         taxAmount: tax.total,
         lineItems: [{
-            label: input.extra.name,
-            detail: input.extra.billing === 'per-day' ? `${input.extra.quantity} days` : undefined,
-            amount: input.extra.amount,
+            label: extra.name,
+            detail: extra.billing === 'per-day' ? `${extra.quantity} days` : undefined,
+            amount: extra.amount,
         }],
-        initiatedBy: 'guest',
-        createdBy: input.createdBy,
+        initiatedBy,
+        createdBy,
     })
-    return chargeSavedCard(admin, charge, { customerId, paymentMethodId, capture: 'manual', offSession: false })
 }
 
 async function applyExtraEffects(admin: AdminClient, charge: ChargeRow): Promise<void> {

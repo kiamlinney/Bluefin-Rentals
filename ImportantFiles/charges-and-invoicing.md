@@ -75,6 +75,21 @@ Decided 2026-09-25: **held at request, charged on approval, released on decline.
   child seat <!-- const:EXTRA_CHILD_SEAT -->$25/trip<!-- /const -->.
 - Requests made before holds existed (sandbox only) are still "collect at pickup".
 
+**Adding extras for a guest** *(Decided 2026-10-20, decisions-log 83)*: when a guest asks
+by text or call, **Add extras** on the reservation page puts them straight on the trip, no
+request and no hold. Each is charged to the saved card **off-session** at once and the
+guest gets a receipt. The dialog shows the total with tax and warns that it charges their
+card without asking them.
+- Any confirmed trip that hasn't ended, **including once it has started** (unlike a guest's
+  request).
+- Unlimited mileage is refused here too (checkout-only).
+- The extra is recorded *before* the charge, so a double click or a second tab can't
+  charge twice (the one-per-trip index refuses the second).
+- A declined card leaves the extra on the trip, "payment not in yet", and the guest is
+  emailed a pay link. If Stripe refuses the request outright, the extra comes back off.
+→ `src/lib/db.ts#addTripExtrasForGuest`, `src/lib/payments.server.ts#chargeExtraForGuest`,
+`src/components/admin/AddExtrasModal.tsx#AddExtrasModal`
+
 ## Receipts
 
 - The **checkout receipt never changes**. A receipt records a transaction, and a disputed

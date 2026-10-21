@@ -45,7 +45,7 @@ export async function assertBookingAccess(bookingId: string) {
     const isAdmin = Boolean(profile?.is_admin)
     if (!isAdmin && booking.user_id !== user.id) throw new Error('Not authorized')
 
-    return { user, isAdmin, supabase, supabaseAdmin }
+    return { user, isAdmin, supabase, supabaseAdmin, bookingUserId: booking.user_id as string }
 }
 
 export async function requireUser() {

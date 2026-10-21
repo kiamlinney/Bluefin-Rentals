@@ -64,6 +64,7 @@ import { TRIP_MESSAGE_EMAIL_SELECT, sendTripMessageEmail } from './trip-message-
 import { guestLockboxCode, lockboxCodeForCar } from './lockbox.server'
 import { findSwapCandidates, performVehicleSwap, withVehicleSwaps } from './vehicle-swap.server'
 import {
+    chargeExtraForGuest,
     completeCancellation,
     confirmPaidCheckout,
     getOrCreateCustomer,
@@ -3310,6 +3311,124 @@ export const decideTripExtra = createServerFn({ method: 'POST' })
         }
 
         return { alreadyDecided: false, status: updated.status }
+    })
+
+/**
+ * An owner adding extras to a guest's trip because the guest asked (by text or
+ * call). No request and no hold: each extra goes straight onto the trip and is
+ * charged to the card on file, off-session. The reservation page warns the
+ * owner before they confirm.
+ *
+ * Admin-only, checked here: server functions are callable directly. Checkout-
+ * only extras (unlimited mileage) are refused for owners too, because they
+ * rewrite how the trip is billed rather than adding something to it. Unlike a
+ * guest's request this works once the trip has started, since an owner can
+ * hand over a child seat or sell a prepaid tank mid-trip.
+ */
+export const addTripExtrasForGuest = createServerFn({ method: 'POST' })
+    .inputValidator((input: { bookingId: string; extraIds: string[] }) => input)
+    .handler(async ({ data }) => {
+        const { user } = await requireAdmin()
+        const supabaseAdmin = getServiceRoleClient()
+
+        const { data: booking, error } = await supabaseAdmin
+            .from('bookings')
+            .select('status, price_quote')
+            .eq('id', data.bookingId)
+            .single()
+        if (error || !booking) throw new Error('Booking not found')
+        if (booking.status !== 'confirmed') {
+            throw new Error('Extras can only be added to a confirmed trip.')
+        }
+
+        const checkoutOnly = new Set(checkoutOnlyExtraIds())
+        if (data.extraIds.some(id => checkoutOnly.has(id))) {
+            throw new Error('That extra can only be added at checkout.')
+        }
+
+        const existing = await loadTripExtras(supabaseAdmin, data.bookingId)
+        const taken = new Set(existing.map(extra => extra.extra_id))
+        const { items } = resolveExtras(
+            data.extraIds.filter(id => !taken.has(id)),
+            storedQuote(booking)?.billableDays ?? 1,
+        )
+        if (items.length === 0) {
+            throw new Error(
+                data.extraIds.some(id => taken.has(id))
+                    ? 'Those extras are already on this trip.'
+                    : 'Choose at least one extra.',
+            )
+        }
+
+        const added: string[] = []
+        const awaitingPayment: string[] = []
+        const errors: string[] = []
+
+        for (const item of items) {
+            // The row goes in first, approved, so the one-per-trip index claims
+            // the extra before any money moves: a double click or a second tab
+            // gets a duplicate-key error here instead of a second charge.
+            const { data: row, error: insertErr } = await supabaseAdmin
+                .from('booking_extras')
+                .insert({
+                    booking_id: data.bookingId,
+                    extra_id: item.id,
+                    name: item.name,
+                    billing: item.billing,
+                    unit_price: item.unitPrice,
+                    quantity: item.quantity,
+                    amount: item.amount,
+                    source: 'post-booking',
+                    status: 'approved',
+                    charged: false,
+                    decided_at: new Date().toISOString(),
+                })
+                .select('id')
+                .single()
+            if (insertErr || !row) {
+                if ((insertErr as any)?.code === '23505') {
+                    errors.push(`${item.name} is already on this trip.`)
+                    continue
+                }
+                throw new Error(insertErr?.message ?? 'Could not add that extra.')
+            }
+
+            // Takes it back off the trip when nothing was charged for it.
+            // Declined rather than deleted, like any other "no", so it can be
+            // added again.
+            const withdraw = () => supabaseAdmin
+                .from('booking_extras')
+                .update({ status: 'declined' })
+                .eq('id', row.id)
+
+            let attempt
+            try {
+                attempt = await chargeExtraForGuest(supabaseAdmin, {
+                    bookingId: data.bookingId,
+                    extra: item,
+                    createdBy: user.id,
+                    onCharge: async (chargeId) => {
+                        await supabaseAdmin.from('booking_extras').update({ charge_id: chargeId }).eq('id', row.id)
+                    },
+                })
+            } catch (err: any) {
+                await withdraw()
+                throw new Error(err?.message || 'Could not charge for that extra.')
+            }
+
+            if (attempt.charge.status === 'failed' || attempt.charge.status === 'canceled') {
+                await withdraw()
+                errors.push(`${item.name}: ${attempt.error ?? 'the card could not be charged'}`)
+            } else if (attempt.charge.status === 'requires_payment') {
+                // Declined off-session: the guest has been emailed a pay link,
+                // and the extra stays on the trip until they pay it.
+                awaitingPayment.push(item.name)
+            } else {
+                added.push(item.name)
+            }
+        }
+
+        return { added, awaitingPayment, errors }
     })
 
 /**

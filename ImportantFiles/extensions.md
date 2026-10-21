@@ -6,11 +6,18 @@ Engine: `src/lib/payments.server.ts#startExtension`.
 ## Who, when, and how
 
 - The guest extends from the trip page (**Extend trip**) any time **before the trip ends**.
-  After the end it's a late return, not an extension. (The server would also let an
-  owner extend a trip for a guest, charging the card without them present, but the
-  reservation page has no button for that yet.) Whoever clicks counts as present if the
-  trip is theirs, so an owner extending **their own** booking gets the guest's flow,
+  After the end it's a late return, not an extension. Whoever clicks counts as present if
+  the trip is theirs, so an owner extending **their own** booking gets the guest's flow,
   authentication pop-up included.
+- **You can extend a guest's trip for them** from the reservation page (**Extend trip**),
+  when they ask by text or call. It's never a request, even in the last hour (you're the
+  one who'd approve it): if the time is free it's charged to their saved card
+  **off-session** and applied at once, and they get the "trip extended" email and a
+  receipt. Same price as theirs. The dialog warns you first that it charges their card
+  without asking them. If the card declines (or wants 3D Secure), the guest is emailed a
+  pay link and the time is held for <!-- const:PENDING_HOLD -->1 hour<!-- /const -->.
+  *(Decided 2026-10-20, decisions-log 83.)*
+  → `src/lib/booking-status.ts#actsAsBusiness`, `src/components/trip/ExtendTripDialog.tsx#ExtendTripDialog`
 - **Automatic** if every added minute is free: charged to the saved card and applied on
   the spot. *(Decided 2026-09-25.)*
 - **A request** if asked within <!-- const:EXTENSION_REQUEST_CUTOFF_MINUTES -->60<!-- /const -->
@@ -78,5 +85,5 @@ The extension follows the trip's refund outcome ([cancellation-and-refunds.md](c
 
 ## Customers are told
 
-`/policies/terms` <!-- const:TERMS_SECTION_EXTENSIONS -->section 13<!-- /const -->; the Extend trip dialog (price and whether it's a request);
+`/policies/terms` <!-- const:TERMS_SECTION_EXTENSIONS -->section 13<!-- /const --> (including that we can extend on request by text, phone or email); the Extend trip dialog (price and whether it's a request);
 the "trip extended" / "couldn't extend" emails.

@@ -234,6 +234,19 @@ The charge is its own ledger row (below, "Charges after checkout"). It deliberat
 touch `total_price` or `price_quote` — writing them into `price_quote` is the obvious-looking
 shortcut and would make the checkout receipt describe money the checkout never took.
 
+**Owners can skip the request** (Liam, 2026-10-20, decisions-log 83): when a guest asks by
+text or call, **Add extras** and **Extend trip** on the reservation page apply the change at
+once and charge the saved card off-session. Each dialog shows `OwnerChargeWarning` first.
+- Extras go through `addTripExtrasForGuest` (admin-only). It inserts the `booking_extras` row
+  as `approved` **before** charging (`chargeExtraForGuest` sets its `charge_id` before Stripe
+  is called), so `applyExtraEffects` finds it and the one-per-trip index stops a double charge.
+  It works mid-trip and refuses checkout-only extras. A decline leaves the row approved and
+  unpaid, and the guest gets the pay link.
+- An extension is never a request when `actsAsBusiness` (`booking-status.ts`, an admin on
+  someone else's trip). `quoteTripExtension` and `startExtension` both pass it to
+  `previewExtension` as `ownerActing`. An owner on their own booking still gets the guest's flow.
+- Terms "Extending your trip" and "Extras" say we may do this. Rehearsal: Test 25.
+
 **Requesting is gated on `start_time`, not `end_time`.** Extras are handed over at pickup, so a
 request made mid-trip has no moment to be fulfilled in.
 
@@ -501,8 +514,8 @@ browser pages import** — type-only imports are fine.
   emails the guest, because the terms promise it; the switch is a conditional update so a
   double click sends once. Capture is partial-allowed, once only.
 - **Extensions** (`startExtension`, pricing in `src/lib/extension.ts`): automatic if free,
-  a held request inside `EXTENSION_REQUEST_CUTOFF_MINUTES` of the end, refused if any added
-  time is taken. The `booking_extensions` row is inserted before charging so the time is held;
+  a held request inside `EXTENSION_REQUEST_CUTOFF_MINUTES` of the end (never when an owner
+  extends a guest's trip), refused if any added time is taken. The `booking_extensions` row is inserted before charging so the time is held;
   `bookings.end_time` only moves in `confirmExtension`, conditional on the end not having moved.
 - **Extended authorization is on (`EXTENDED_AUTHORIZATION_ENABLED`, since 2026-10-15)**,
   Stripe support having approved it on blended pricing. Deposit holds only; nothing else asks.

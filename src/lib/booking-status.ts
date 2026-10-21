@@ -117,6 +117,16 @@ export const TRIP_PHASE_LABEL: Record<TripPhase, string> = {
  * uses for who is present.
  */
 export function cancelsAsBusiness(callerIsAdmin: boolean, callerId: string, bookingUserId: string): boolean {
+    return actsAsBusiness(callerIsAdmin, callerId, bookingUserId)
+}
+
+/**
+ * An owner acting on someone else's trip: extending it or adding extras for the
+ * guest, who asked us by text or call and isn't on the site. The change is made
+ * outright (no request to approve) and the card is charged off-session. Same
+ * rule as cancelsAsBusiness: an owner on their own booking is the guest.
+ */
+export function actsAsBusiness(callerIsAdmin: boolean, callerId: string, bookingUserId: string): boolean {
     return callerIsAdmin && callerId !== bookingUserId
 }
 

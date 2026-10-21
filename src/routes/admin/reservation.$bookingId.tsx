@@ -32,6 +32,8 @@ import {TripExtensionsSection} from "@/components/trip/TripExtensionsSection";
 import {ExtensionRequestModal} from "@/components/admin/ExtensionRequestModal";
 import {SwapVehicleModal} from "@/components/admin/SwapVehicleModal";
 import {CancelTripModal} from "@/components/admin/CancelTripModal";
+import {AddExtrasModal} from "@/components/admin/AddExtrasModal";
+import {ExtendTripDialog} from "@/components/trip/ExtendTripDialog";
 import {TRIP_PHASE_LABEL, tripPhase} from "@/lib/booking-status";
 import {getCustomerFlags} from "@/lib/crm";
 import {CustomerFlags} from "@/components/admin/CustomerFlags";
@@ -185,6 +187,34 @@ function ReservationDetailsPage() {
 
     const [swapping, setSwapping] = useState(false)
     const [cancelling, setCancelling] = useState(false)
+    const [extending, setExtending] = useState(false)
+    const [addingExtras, setAddingExtras] = useState(false)
+    const [notice, setNotice] = useState<string | null>(null)
+
+    // Changes we make for a guest who asked by text or call: no request for
+    // anyone to approve, charged to their card on the spot (the dialogs warn
+    // first). Confirmed trips that haven't ended, the same as the guest's own
+    // Extend button; extras also work mid-trip.
+    const canActForGuest = booking.status === 'confirmed' && phase !== 'ended'
+    const openExtension = payments.extensions.some(e => e.status === 'pending' || e.status === 'requested')
+    const tripActions = canActForGuest && (
+        <>
+            <button
+                onClick={() => setExtending(true)}
+                disabled={openExtension}
+                className="w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+                {openExtension ? 'Extension in progress' : 'Extend trip'}
+            </button>
+            <button
+                onClick={() => setAddingExtras(true)}
+                className="w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+            >
+                Add extras
+            </button>
+            {notice && <p className="text-sm text-gray-700">{notice}</p>}
+        </>
+    )
 
     return (
         <div className="py-8 md:py-16 px-4 md:px-8">
@@ -512,14 +542,18 @@ function ReservationDetailsPage() {
                                     </a>
                                 </div>
                             ) : hasStarted ? (
-                                <p className="text-sm text-gray-700 leading-relaxed">
-                                    This trip ends in <span className="font-semibold">{endsIn}.</span>
-                                </p>
+                                <div className="flex flex-col gap-y-2">
+                                    <p className="text-sm text-gray-700 leading-relaxed">
+                                        This trip ends in <span className="font-semibold">{endsIn}.</span>
+                                    </p>
+                                    {tripActions}
+                                </div>
                             ) : (
                                 <div className="flex flex-col gap-y-2">
                                     <p className="text-sm text-gray-700 leading-relaxed">
                                         This trip starts in <span className="font-semibold">{startsIn}.</span>
                                     </p>
+                                    {tripActions}
                                     {/* Confirmed only: a pending hold isn't a trip
                                         yet, and the server refuses it too. */}
                                     {booking.status === 'confirmed' && (
@@ -561,6 +595,35 @@ function ReservationDetailsPage() {
                                         />
                                     )}
                                 </div>
+                            )}
+
+                            {extending && (
+                                <ExtendTripDialog
+                                    bookingId={booking.id}
+                                    currentEnd={booking.end_time}
+                                    forGuest={{ name: firstName(profile) }}
+                                    onClose={() => setExtending(false)}
+                                    onDone={(message) => {
+                                        setExtending(false)
+                                        setNotice(message)
+                                        router.invalidate()
+                                    }}
+                                />
+                            )}
+                            {addingExtras && (
+                                <AddExtrasModal
+                                    bookingId={booking.id}
+                                    guestName={firstName(profile)}
+                                    ownedExtraIds={extras.map(e => e.extra_id)}
+                                    billableDays={receipt.quote?.billableDays ?? 1}
+                                    taxContext={taxContextFromQuote(receipt.quote)}
+                                    onClose={() => setAddingExtras(false)}
+                                    onDone={(message) => {
+                                        setAddingExtras(false)
+                                        setNotice(message)
+                                        router.invalidate()
+                                    }}
+                                />
                             )}
 
                         </div>

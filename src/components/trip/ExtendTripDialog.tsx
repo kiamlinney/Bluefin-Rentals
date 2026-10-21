@@ -7,6 +7,7 @@ import { EXTENSION_REQUEST_CUTOFF_MINUTES } from '@/lib/extension'
 import { displayTaxLines } from '@/lib/tax'
 import { businessDateKey, formatBusinessDateTime, formatMinutesOfDay } from '@/lib/dates'
 import { DialogError, ModalShell, Money, dialogInputClass, primaryButtonClass, secondaryButtonClass } from './ModalShell'
+import { OwnerChargeWarning } from '@/components/admin/OwnerChargeWarning'
 
 // Extending a trip (ImportantFiles/extensions.md).
 //
@@ -27,11 +28,18 @@ const TIME_OPTIONS: { value: string; label: string }[] = (() => {
 export function ExtendTripDialog({
     bookingId,
     currentEnd,
+    forGuest,
     onClose,
     onDone,
 }: {
     bookingId: string
     currentEnd: string
+    /**
+     * Set when an owner extends a guest's trip from the reservation page. The
+     * server applies it outright (never a last-hour request) and charges the
+     * card off-session, so the dialog warns first.
+     */
+    forGuest?: { name: string }
     onClose: () => void
     onDone: (message: string) => void
 }) {
@@ -84,12 +92,22 @@ export function ExtendTripDialog({
                     throw new Error(actionError.message ?? 'Your bank did not approve the payment.')
                 }
             } else if (result.error) {
+                if (forGuest) {
+                    // Off-session: the guest has already been emailed a pay link.
+                    // The pay page is theirs to use, not ours.
+                    onDone(`${forGuest.name}'s card was declined (${result.error}). They've been emailed a link to pay, and the added time is held for an hour.`)
+                    return
+                }
                 if (extension.charge_id) setPayLinkChargeId(extension.charge_id)
                 throw new Error(result.error)
             }
 
             const newEnd = formatBusinessDateTime(extension.to_end_time)
-            if (extension.status === 'confirmed') {
+            if (forGuest) {
+                onDone(extension.status === 'confirmed'
+                    ? `Extended. The trip now ends ${newEnd}, and ${forGuest.name} has been emailed.`
+                    : 'The extension is being processed. This page will update.')
+            } else if (extension.status === 'confirmed') {
                 onDone(`Your trip now ends ${newEnd}.`)
             } else if (extension.status === 'requested') {
                 onDone(`Request sent. Your card is held for $${Number(extension.amount).toFixed(2)} until Bluefin answers; nothing is charged if they decline.`)
@@ -106,7 +124,7 @@ export function ExtendTripDialog({
 
     return (
         <ModalShell
-            title="Extend your trip"
+            title={forGuest ? `Extend ${forGuest.name}'s trip` : 'Extend your trip'}
             onClose={onClose}
             busy={working}
             footer={
@@ -127,17 +145,24 @@ export function ExtendTripDialog({
                                 : preview.mode === 'request'
                                     ? `Request · hold $${preview.total.toFixed(2)}`
                                     : preview.total > 0
-                                        ? `Extend · pay $${preview.total.toFixed(2)}`
+                                        ? `Extend · ${forGuest ? 'charge' : 'pay'} $${preview.total.toFixed(2)}`
                                         : 'Extend · no charge'}
                     </button>
                 </>
             }
         >
-            <p className="text-sm text-muted">
-                Your trip ends {formatBusinessDateTime(currentEnd)}. Choose a new return time. If the car
-                is free the whole way, the extension is confirmed straight away and charged to your card
-                on file.
-            </p>
+            {forGuest ? (
+                <p className="text-sm text-muted">
+                    The trip ends {formatBusinessDateTime(currentEnd)}. Choose a new return time. If the car
+                    is free the whole way, the trip is extended straight away and {forGuest.name} is emailed.
+                </p>
+            ) : (
+                <p className="text-sm text-muted">
+                    Your trip ends {formatBusinessDateTime(currentEnd)}. Choose a new return time. If the car
+                    is free the whole way, the extension is confirmed straight away and charged to your card
+                    on file.
+                </p>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
                 <label className="block">
@@ -178,8 +203,8 @@ export function ExtendTripDialog({
                     )}
                     {quote.days.length === 0 ? (
                         <p className="text-muted">
-                            The extra time falls inside a day you've already paid for, so there's nothing to
-                            charge.
+                            The extra time falls inside a day {forGuest ? 'that\'s' : 'you\'ve'} already paid
+                            for, so there's nothing to charge.
                         </p>
                     ) : (
                         <>
@@ -198,6 +223,10 @@ export function ExtendTripDialog({
                         </>
                     )}
                 </div>
+            )}
+
+            {forGuest && (!preview || preview.total > 0) && (
+                <OwnerChargeWarning guestName={forGuest.name} amount={preview?.total ?? null} />
             )}
 
             <DialogError message={error} />

@@ -658,6 +658,31 @@ Use a private window for the driver.
 
 **Pass** if all of the above.
 
+#### Test 25: Extending and adding extras for a guest (added 2026-10-20)
+No SQL needed. You need a **non-admin** guest account with an inbox you can read, and an
+owner account in another window.
+
+**Do:**
+1. As the guest, book a trip starting tomorrow with `4242…`.
+2. As an owner, open the reservation. Press **Add extras**, tick Child seat and Prepaid
+   refuel, and confirm.
+3. Press **Extend trip** and add a day.
+4. Move the trip's end to 30 minutes from now (the SQL from Test 23 step 5, setting
+   `end_time` instead, without `status = 'completed'`). Reload and extend it again by a day.
+5. On the guest's trip page, switch the card to `4000 0000 0000 0341`. As the owner, add a
+   one-day extension again.
+
+**Expect:**
+- Steps 2 and 3: each dialog shows an amber warning naming the guest and the amount with tax.
+  Unlimited mileage isn't offered. The extras show on both trip pages with no Approve
+  button; the extension applies at once. In Stripe, each charge is its own succeeded payment.
+  The guest gets a receipt for each, plus "Your trip has been extended".
+- Step 4: applied at once, not sent as a request (no "Extension request" email).
+- Step 5: the dialog says the card was declined and the guest has been emailed a pay link.
+  The guest's email has the link, and the end time hasn't moved.
+
+**Pass** if all of the above.
+
 ### 1c. When you're done
 
 - [ ] Stop the listener (Ctrl+C). Nothing to change back in `.env`.
