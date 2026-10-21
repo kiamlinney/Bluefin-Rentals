@@ -42,12 +42,14 @@ import { sendExtrasRequestedEmail } from './extras-email'
 // that ends up in the owners' inbox.
 const MAX_EXTRAS_MESSAGE = 1000
 import {
+    DEFAULT_PICKUP,
     DELIVERY_RADIUS_MILES,
     findPickupLocation,
     milesFromHomeBase,
     resolvePickup,
     type ResolvedPickup,
 } from './pickup'
+import { exampleTripFor, FEATURED_WINDOW_DAYS } from './homepage'
 import { geocodeAddresses } from './geocode'
 import {
     MIN_LEAD_TIME_HOURS,
@@ -252,13 +254,21 @@ async function loadUnavailabilityRows(
 }
 
 const FEATURED_CAR_COUNT = 3
-const FEATURED_WINDOW_DAYS = 7
 
-// The homepage's featured cars: the ones that could be picked up on the most of
-// the next FEATURED_WINDOW_DAYS days (ties go to the cheaper car), then shown
-// cheapest first. Availability goes through loadUnavailabilityRows and the
-// calendar's own availability map, so a car featured as open is open on the car
-// page too — holds, Turo trips, admin blocks and turnaround all included.
+// The homepage's featured cars, each with a real EXAMPLE_TRIP_DAYS trip it can
+// take this week, priced in full. Only cars with such a trip qualify; of those,
+// the ones that could be picked up on the most of the next FEATURED_WINDOW_DAYS
+// days are featured (ties go to the cheaper car), then shown cheapest trip
+// first. Availability goes through loadUnavailabilityRows and the calendar's
+// own availability map, so a car featured as open is open on the car page too —
+// holds, Turo trips, admin blocks and turnaround all included.
+//
+// The total is calculateTripPrice with exactly the car page's inputs for those
+// dates and times before the guest changes anything: the home base (no fee, its
+// tax), the default rate, no extras, the car's overrides and the pricing rules.
+// The card links there with those dates, so the car page opens on the same
+// figure. If the rules or overrides can't be read, nothing is featured: a price
+// we can't stand behind is worse than an empty section.
 export const getFeaturedCars = createServerFn({ method: 'GET' })
     .handler(async () => {
         const supabase = getSupabaseServerClient()
@@ -275,7 +285,7 @@ export const getFeaturedCars = createServerFn({ method: 'GET' })
         const now = new Date()
         const todayKey = todayInBusinessTz(now)
         const price = (car: (typeof cars)[number]) => Number(car.price_per_day)
-        // id breaks price ties. 
+        // id breaks price ties.
         const cheaper = (a: (typeof cars)[number], b: (typeof cars)[number]) =>
             price(a) - price(b) || a.id - b.id
 
@@ -283,17 +293,84 @@ export const getFeaturedCars = createServerFn({ method: 'GET' })
             cars.map(async car => {
                 const rows = await loadUnavailabilityRows(supabase, supabaseAdmin, car.id, viewerId)
                 const map = buildAvailabilityMap(toOccupiedSpans(rows))
-                return { car, openDays: startableDayCount(map, todayKey, FEATURED_WINDOW_DAYS, now) }
+                return {
+                    car,
+                    trip: exampleTripFor(map, now),
+                    openDays: startableDayCount(map, todayKey, FEATURED_WINDOW_DAYS, now),
+                }
             }),
         )
 
-        return ranked
-            .filter(r => r.openDays > 0)
+        const featured = ranked
+            .flatMap(r => (r.trip ? [{ ...r, trip: r.trip }] : []))
             .sort((a, b) => b.openDays - a.openDays || cheaper(a.car, b.car))
             .slice(0, FEATURED_CAR_COUNT)
-            .map(r => r.car)
-            .sort(cheaper)
+        if (featured.length === 0) return []
+
+        const quotes = await quoteCarPageTrips(supabaseAdmin, featured, todayKey)
+        if (!quotes) return []
+        return featured
+            .flatMap(({ car, trip }) => {
+                const quote = quotes.get(car.id)
+                return quote ? [{ car, trip: { ...trip, ...quote } }] : []
+            })
+            .sort((a, b) => a.trip.total - b.trip.total || a.car.id - b.car.id)
     });
+
+type TripTimes = { start: string; end: string; startTime: string; endTime: string }
+export type TripTotal = { billableDays: number; total: number }
+
+// What each car's page quotes for a trip when it opens on those dates and times,
+// before the guest changes anything: calculateTripPrice with the home base (no
+// fee, its tax), the default rate, no extras, the car's overrides and the
+// pricing rules. The homepage's featured cars and /fleet's search both show
+// it, and both link to the car page with the same trip, so the card and the car
+// page show one figure. Change what the car page opens on and this changes with
+// it. Null if the rules or overrides can't be read: callers then show no total
+// rather than a price we can't stand behind.
+async function quoteCarPageTrips(
+    supabaseAdmin: ReturnType<typeof getServiceRoleClient>,
+    items: { car: { id: number; price_per_day: number | string }; trip: TripTimes }[],
+    todayKey: string,
+): Promise<Map<number, TripTotal> | null> {
+    let pricingRules
+    try {
+        pricingRules = await loadPricingRules(supabaseAdmin)
+    } catch (err) {
+        console.error('quoteCarPageTrips: pricing rules unavailable:', err)
+        return null
+    }
+    const { data: overrideRows, error: overrideErr } = await supabaseAdmin
+        .from('car_price_overrides')
+        .select('car_id, date, price')
+        .in('car_id', items.map(i => i.car.id))
+        .gte('date', todayKey)
+    if (overrideErr) {
+        console.error('quoteCarPageTrips: price overrides unavailable:', overrideErr)
+        return null
+    }
+
+    const home = resolvePickup(DEFAULT_PICKUP)
+    const result = new Map<number, TripTotal>()
+    for (const { car, trip } of items) {
+        const quote = calculateTripPrice({
+            startDate: trip.start,
+            startTime: trip.startTime,
+            endDate: trip.end,
+            endTime: trip.endTime,
+            basePricePerDay: Number(car.price_per_day),
+            overrides: buildOverrideMap((overrideRows ?? []).filter(o => o.car_id === car.id)),
+            pricingRules,
+            today: todayKey,
+            pickupFee: home.fee,
+            pickupFeeLabel: home.feeLabel,
+            taxJurisdiction: home.taxJurisdiction,
+        })
+        // An empty quote (a trip that doesn't price) is no total, not $0.
+        if (quote.total > 0) result.set(car.id, { billableDays: quote.billableDays, total: quote.total })
+    }
+    return result
+}
 
 // Per-day price overrides for one car, used by the booking widget to quote a
 // trip. Like getBookedDates this endpoint is public, and car_price_overrides is
@@ -2143,7 +2220,22 @@ export const getAvailableCars = createServerFn({ method: 'GET' })
                     return searchRangeIsBookable(data.start!, data.startTime, data.end!, data.endTime, map, now)
                 }),
             )
-            return (cars ?? []).filter((_, i) => free[i])
+            const available = (cars ?? []).filter((_, i) => free[i])
+
+            // With both times the trip is fully described, so each card can
+            // show what its car page will quote for it (quoteCarPageTrips).
+            // Dates alone can't be priced: the times decide the billable days.
+            if (!data.startTime || !data.endTime || available.length === 0) return available
+            const trip = { start: data.start, end: data.end, startTime: data.startTime, endTime: data.endTime }
+            const quotes = await quoteCarPageTrips(
+                supabaseAdmin,
+                available.map(car => ({ car, trip })),
+                todayInBusinessTz(now),
+            )
+            return available.map(car => {
+                const quote = quotes?.get(car.id)
+                return quote ? { ...car, trip: { ...trip, ...quote } } : car
+            })
         }
 
         const { data: rows, error } = await supabase

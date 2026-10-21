@@ -59,6 +59,63 @@ shows up there; `tests/emails.test.ts` holds the ones no other suite sends. It f
 bug on 2026-10-19: `notifyAdminBookingConfirmed` never passed `isTest: false`, so every real
 "trip is booked" email to the owners had gone out subject "TEST: …".
 
+### Browser tests (Playwright, since 2026-10-21)
+
+```bash
+npm run test:smoke       # read-only pages: desktop Chrome + 390×664 WebKit (Safari)
+npm run test:e2e         # a real checkout, paid in the e2e Stripe sandbox (laptop only)
+npm run test:smoke:live  # the smoke suite against https://rentbluefin.com
+```
+
+Vitest calls server functions directly; these drive a real browser against the **built** site,
+which is where the `--static` unstyled site, the checkout `key` remount and the `initKey`
+"Stripe charged the previous total" bugs lived. `playwright.config.ts`, specs in `e2e/`.
+- **They never touch the dev setup.** `e2e/server.ts` builds and serves the production build
+  on **:4173** (never :5173) with every variable set explicitly by `e2e/env.ts#serverEnv`.
+  Real environment variables beat Vite's and srvx's `.env` loading, so nothing in `.env`
+  leaks in. Gmail is blank, so no email is sent. `assertSafe` refuses a non-local database
+  or a non-test Stripe key.
+- **The build lands in `dist/`**, like `npm run build`. Run `npm run build` again before
+  `npm run start`.
+- **Database: a local Supabase in Docker**, `e2e/supabase/` (its own `config.toml`; the real
+  `supabase/` folder is untouched). Start it with `npx supabase start --workdir e2e`, with
+  Docker Desktop running.
+  - Its migrations are a dump of the live public schema (2026-10-21) plus the `auth.users`
+    triggers, which a public-schema dump leaves out. `seed.sql` adds the Civic (car 1) and
+    the `pricing_settings` row.
+  - **A new migration run on live must also be copied into `e2e/supabase/migrations`.**
+    `assertSchemaMatchesTypes` compares the local schema with `src/lib/database.types.ts`
+    and stops every run until it matches. Don't build the test database from
+    `supabase/schema.sql`: it is stale (6 of 23 tables).
+- **Stripe: a separate "e2e" sandbox**, its test keys in git-ignored `.env.e2e` (see
+  `.env.e2e.example`). Not the dev sandbox, whose event destination forwards to
+  rentbluefin.com. `e2e/server.ts` runs `stripe listen` for it, so the webhook runs too.
+  Without `.env.e2e`, placeholders stand in: the smoke suite runs, and the checkout suite
+  refuses to start.
+- **`checkout.spec.ts` resets the local database** at the start of each run, then:
+  1. creates an ID-verified guest (service role);
+  2. books from the car page, signing in at checkout;
+  3. adds prepaid refuel;
+  4. pays with `4242…`, then with the 3D Secure card;
+  5. checks `price_quote.total` and the PaymentIntent amount against the "Book trip · $"
+     button.
+
+  First passed 2026-10-21. It was checked by putting the `initKey` bug back (extras dropped
+  from the key); the test failed on "total after adding an extra". Stripe's iframes share
+  titles and some are hidden, so the spec finds them by content (`findFrame`), not by
+  attributes. The Book button stays disabled until the terms box is ticked, so it's never
+  the "payment form ready" signal.
+- A bare `/checkout/$carId` with no trip params answers 500: `checkoutSearchSchema` requires
+  them. Tests use `e2e/trip.ts#checkoutUrl`, which is what the car page's Continue produces.
+
+### CI (`.github/workflows/ci.yml`, since 2026-10-21)
+
+Every push and PR to `main` runs two jobs. **test** runs `npm ci`, `npm test` and
+`npm run build`. **smoke** starts the local database and runs `npm run test:smoke`. Neither
+needs a secret. With Railway's **Wait for CI** on (service → Settings → Source), a failing
+commit isn't deployed. The checkout browser test isn't in CI yet; it needs the e2e sandbox
+keys as GitHub secrets.
+
 `eslint.config.js` exists but `eslint` is not installed (missing from `package.json`/`node_modules`), so linting is currently non-functional — don't rely on `npm run lint`.
 
 **Impeccable** (design skill, `/impeccable`) is installed on Liam's machine only and
@@ -135,7 +192,7 @@ Two different Supabase clients are used, and picking the right one matters:
 - **Trip times start empty.** `startTime`/`endTime` are `""` ("Select Time") until the customer picks one, and everything that prices or validates the trip waits on `tripComplete` (both dates and both times set). `timeToMinutes("")` returns 0 (midnight) rather than failing, so an unguarded empty time silently disables slots or skews pricing. If a date change makes a chosen time unavailable, the time is cleared, never snapped to another slot: every time must be one the customer chose.
 - **Choosing a start time opens the end-time dropdown**, the same hand-off as the date calendars. `TimeDropdown` is controlled for this (`isOpen`/`onOpenChange`, with one `openTime` state in the page). It centres the selected option by setting `scrollTop` on its own list. Don't use `scrollIntoView` there: it also scrolls the window and made the page jump.
 - `createCheckoutSession` creates a Stripe `PaymentIntent` and a `bookings` row with `status: 'pending'`, reusing an existing pending booking/intent if one already matches (car, user, time range) to avoid duplicates on retry.
-- **Cards only, and every card is saved.** `PAYMENT_METHOD_TYPES` in `db.ts` is `['card']` (Apple Pay / Google Pay are cards; Stripe adds `link` itself). The "Other payment options" (Cash App / Affirm / Klarna / Amazon Pay) were removed on 2026-09-25 because the deposit hold and every later charge need a saved card, and Affirm can't be saved at all. Every checkout intent is created with the guest's Stripe Customer and `setup_future_usage: 'off_session'` (`checkoutIntentParams`); `intentForBooking` rebuilds any older intent that lacks either, so no booking can be paid without its card being kept. The checkout consent line in `PaymentStep.tsx` is the guest's authorization for that — change it only together with `/policies/terms`.
+- **Cards only, and every card is saved.** `PAYMENT_METHOD_TYPES` in `db.ts` is `['card']` (Apple Pay / Google Pay are cards). **No Link** (Liam, 2026-10-21). Stripe adds `link` to card intents by itself, and Link brings a "Bank" option. Every `PaymentElement` takes `paymentElementOptions` (`src/lib/stripe-client.ts`, `wallets.link: 'never'`), and Link should be off in each Stripe account's Dashboard too. The e2e sandbox deliberately keeps Link on, so `checkout.spec.ts#expectCardsOnly` fails if the code stops hiding it. The "Other payment options" (Cash App / Affirm / Klarna / Amazon Pay) were removed on 2026-09-25 because the deposit hold and every later charge need a saved card, and Affirm can't be saved at all. Every checkout intent is created with the guest's Stripe Customer and `setup_future_usage: 'off_session'` (`checkoutIntentParams`); `intentForBooking` rebuilds any older intent that lacks either, so no booking can be paid without its card being kept. The checkout consent line in `PaymentStep.tsx` is the guest's authorization for that — change it only together with `/policies/terms`.
 - **Every payment method must settle inside `PENDING_HOLD_MS`.** `us_bank_account` (ACH) was removed and must not come back without first changing how a booking holds a car: ACH sits in `processing` for ~4 business days, so the 1-hour hold lapses, the sweep marks the row `expired`, someone else books those dates, and when the debit finally clears the webhook's `payment_intent.succeeded` — which matches on `stripe_payment_intent_id` with no status filter — revives the expired row to `confirmed`. Two paid bookings, one car. (Reviving `expired` rows is correct for a late *card* payment; see below.) ACH can also bounce after the guest has driven off. Anything enabled in the Stripe dashboard is irrelevant unless it is also in that list.
 - `src/routes/api/stripe-webhook.ts` is the source of truth for confirming payment: it verifies the Stripe signature against the **raw request body** (must call `request.text()` before any JSON parsing) and flips bookings to `confirmed` on `payment_intent.succeeded` / `charge.succeeded` (handled as a backup path since event ordering isn't guaranteed). `confirmBooking` in `db.ts` is a client-driven fallback that checks the PaymentIntent status directly.
   - **Which statuses a succeeded checkout payment may confirm is `checkoutPaymentEffect`** (`src/lib/booking-status.ts`): `pending`/`expired`/`failed` confirm, `canceled`/`completed` never do. The webhook and `confirmBooking` both use it. **`confirmBooking` had no status filter until 2026-10-07** — it's callable directly, so a guest could cancel inside the free window, keep the full refund, call it with their succeeded intent and get the trip back (hold, welcome email, lockbox code). Any new confirmation path takes the same rule.
@@ -1005,6 +1062,10 @@ Fuel taxability is the likeliest placeholder to be wrong (fuel is generally sale
 - **The car page shows the trip's `total`, tax included** (since 2026-10-20, decisions-log
   row 81, terms "Taxes" section). That's the default rate with no extras, the figure checkout
   opens on. `PriceBreakdown` lists `displayTaxLines`. Only the daily rate is before tax.
+  - **The daily rate is shown only until a trip is priced** (`tripPriced`, 2026-10-21). Then
+    the trip box replaces it at the top of the desktop widget, as the phone bar already did.
+    The base rate sitting above a total with weekend days and tax read as two prices that
+    disagree.
   - A length discount is a green pill inside the trip box ("3-day discount −$11.50"). The
     box opens the price details, so there's no separate link. It used to be a struck-through
     `quote.subtotal`, which leaves out the pickup fee and so could be *lower* than the price.
@@ -1074,6 +1135,9 @@ Schema for both: `supabase/migrations/20261012120000_turo_swaps_and_overlap_aler
   npx supabase gen types typescript --linked --schema public > /tmp/db.types.ts \
     && mv /tmp/db.types.ts src/lib/database.types.ts
   ```
+
+  After regenerating, copy the migration into `e2e/supabase/migrations` too, or every browser
+  test run stops at the schema check (see "Browser tests").
 
   The temp-file-plus-`&&` form is deliberate. A bare `> src/lib/database.types.ts` truncates the target *before* running the command, so a failed generate leaves an empty file behind — which is exactly how this file sat at 0 bytes, committed, with every type in `src/types.ts` silently resolving to nothing.
 
@@ -1159,6 +1223,49 @@ Schema for both: `supabase/migrations/20261012120000_turo_swaps_and_overlap_aler
   `PendingCheckoutCard`, `TripHistoryRow`, `NoTripsIllustration`. These replaced a single
   `BookingCard` that tried to be all three.
 
+### Homepage below the hero (`src/routes/index.tsx`, `src/lib/homepage.ts`)
+
+Rebuilt 2026-10-21 after an `/impeccable critique` (decisions-log 86). The sections are, in order:
+available cars, the hosts with reviews, how it works, what you'll pay, and a closing "Pick
+your dates" band.
+
+- **Each featured car shows a real trip, not "$53 / day"** (Liam's idea). The trip is
+  `EXAMPLE_TRIP_DAYS` (3, Liam's pick) long, from 10 AM to 10 AM, and is the earliest one
+  starting tomorrow through `FEATURED_WINDOW_DAYS` that `findTripConflict` accepts
+  (`exampleTripFor`).
+  - It never starts today, because a same-day start adds the surcharge.
+  - **A car with no such trip is left out** (Liam), rather than shown with a shorter one.
+- **The total is the car page's own quote for that trip** (`quoteCarPageTrips` in `db.ts`):
+  `calculateTripPrice` with the home base, the default rate, no extras, the car's overrides and
+  the pricing rules. The card links to the car page with those dates and times, so the two
+  figures must match. **`/fleet` uses the same function** when a search has dates and both
+  times (`getAvailableCars` adds `trip` to each car). With dates only it shows the daily rate,
+  because the times decide the billable days.
+  - Change what the car page opens on (its default pickup, rate or extras), and
+    `getFeaturedCars` must change with it.
+  - If the rules or overrides can't be read, nothing is featured.
+  - `tests/homepage.test.ts` pins all of this, mutation-checked.
+- **Every number in the copy comes from a constant**: discount tiers (`discountSummary`), lead
+  time, same-day surcharge, deposit amount and timing, fees and minimum age. Never type one.
+- **The hosts section is not the about page.** It shows the 11KB thumbnail, the text link, the
+  rating summary and up to three quotes (`featuredReviews`: newest, 4+ stars, 40+ characters),
+  then links to `/about` for the story. Don't copy the founding story or the large photo onto
+  the homepage.
+- **On phones the sheet starts 96px up into the hero** so the first heading shows above the
+  fold, but only while the search bar is closed: its time lists drop into that space and the
+  sheet (z-10) would cover them. Never from `sm` up, for the desktop calendar's sake.
+- **The sheet's corners are set by the scroll effect, not only the class.** They go from 22px
+  to 0 over the last `SHEET_DOCK_PX` before docking under the navbar. Rounded corners at the
+  docked position (where "Learn more" lands) showed the dark video through two notches.
+- **"Pick your dates" opens the search bar only once the scroll reaches the top.** It's
+  watched frame by frame, since Safari has no `scrollend`, with a 2-second fallback.
+- **Car cards** (`CarCard`, shared with `/fleet`) show make and model with no trim, the year
+  and the car's rating (`ratingsByCar`, from the same reviews as every page), the dates, and
+  the price bottom right. `/fleet` loads the reviews too, and a failed read drops only the
+  ratings.
+- Copy in the sheet inherits `text-pretty`, so no line ends on one stranded word. Check new
+  copy at 390, 768, 1024, 1280 and 1440 before calling it done.
+
 ### Car photos (`src/lib/car-images.ts`)
 
 **Never hand-build a storage URL.** `carMainImageUrl(carId)` covers the single photo most
@@ -1222,7 +1329,7 @@ others, so spreading it across all five puts the LCP image back in a five-way co
 
 The site is live at **https://rentbluefin.com** (and `www.`), served from **Railway**,
 Hobby plan, one service deploying `main` from `github.com/kiamlinney/Bluefin-Rentals` on
-every push. Railway was chosen over Vercel/Netlify because the app needs a real Node
+every push, gated by GitHub Actions once **Wait for CI** is on (see "CI" under Commands). Railway was chosen over Vercel/Netlify because the app needs a real Node
 runtime (`googleapis` in `turo-sync.server.ts` and `email.ts`, `node:crypto` in the cron
 route) and an always-on process with no request cap — the Turo cron job budgets up to 60s
 per call, and Netlify's free tier caps synchronous functions at 10s. Vercel's Hobby tier

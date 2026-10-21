@@ -50,6 +50,7 @@ import { TERMS_SECTIONS, termsSection } from '../src/lib/policy-sections.ts'
 import { PET_HAIR_FEE_MINIMUM, SMOKING_FEE_MINIMUM } from '../src/lib/charges.ts'
 import { MIN_DRIVER_AGE_YEARS } from '../src/lib/additional-drivers.ts'
 import { SHORT_LAST_DAY_HOURS } from '../src/lib/trip-length-hint.ts'
+import { EXAMPLE_TRIP_DAYS } from '../src/lib/homepage.ts'
 
 const ROOT = new URL('..', import.meta.url).pathname
 const DOCS = join(ROOT, 'ImportantFiles')
@@ -81,6 +82,7 @@ const EXPECTED: Record<string, string> = {
     EXTENSION_REQUEST_CUTOFF_MINUTES: String(EXTENSION_REQUEST_CUTOFF_MINUTES),
     PENDING_HOLD: readPendingHoldHours(),
     SHORT_LAST_DAY_HOURS: String(SHORT_LAST_DAY_HOURS),
+    EXAMPLE_TRIP_DAYS: String(EXAMPLE_TRIP_DAYS),
     SHORT_TERM_MAX_DAYS: String(SHORT_TERM_MAX_DAYS),
     MN_STATE_SALES_TAX: pct(MN_STATE_SALES_TAX.rate),
     MN_RENTAL_MOTOR_VEHICLE_TAX: pct(MN_RENTAL_MOTOR_VEHICLE_TAX.rate),

@@ -180,7 +180,9 @@ everything underneath, and green-tinted inks.
 
 ### Primary
 - **Deep Pine** (`deep-pine`): the brand. It fills primary buttons, the booking button, the
-  signed-in avatar and the active rating bars. It's almost black, so it carries weight without
+  signed-in avatar, the active rating bars, the homepage's step numbers and its closing
+  "Pick your dates" band (the one large Deep Pine surface; secondary text on it is Birch
+  Paper at 75%). It's almost black, so it carries weight without
   shouting.
 - **Night Pine** (`night-pine`): hover for the filled brand pill.
 - **Pine Hover** (`pine-hover`): hover for most other Deep Pine fills (the booking button, the
@@ -293,8 +295,14 @@ label and wordmark.
   sticky widget, and an open delivery panel makes it taller than a laptop screen. Phones get
   the sticky bottom bar instead.
 - **The homepage is a sheet over a pinned video:** the hero video stays fixed while the content
-  sheet, in Birch Paper with a rounded top edge, slides up over it. The navbar is transparent
-  over the video and turns solid when the sheet reaches it.
+  sheet, in Birch Paper with a 22px rounded top edge, slides up over it. The corners flatten
+  over the last 160px before it docks under the navbar, so no video shows through them there.
+  The navbar is transparent over the video and turns solid when the sheet reaches it. On
+  phones the sheet starts 96px up into the hero, so its first line shows above the fold,
+  until the search bar opens. It opens with three key facts (an icon in a Birch Shade circle,
+  a bold line and a muted line) above a Birch Line rule. Then: the cars, the hosts beside their reviews, four numbered steps, a
+  two- or three-column list of costs (sections divided by a Birch Line rule), and a closing
+  Deep Pine band with a Birch Paper pill.
 - **Admin pages** are denser, with their own sidebar shell, and use 16px inputs on phones so
   iOS doesn't zoom.
 
@@ -359,8 +367,14 @@ Soft and confident: one filled pill for the main action and an outline for the a
 - **Background:** Surface White on Birch Paper.
 - **Shadow Strategy:** none at rest, with Hover lift on interactive cards.
 - **Border:** 1px Birch Line.
-- **Internal Padding:** 16px. A car card is a 16:10 photo on a Birch Shade placeholder, then
-  the car name at 20px and the price per day in Moss Muted.
+- **Internal Padding:** 16px. A car card (fleet and homepage, `CarCard`, 2026-10-21, after a
+  Turo card Liam liked) is a 16:10 photo on a Birch Shade placeholder, then:
+  - make and model at 20px bold (no trim);
+  - "2015 · 5.0 ★ (3)": the year, then the car's rating with a Deep Pine star;
+  - a calendar icon and "Oct 22 – 25 · 10 AM" when there are dates;
+  - the price bottom right, in bold. The homepage shows "$191.18 total" underlined after a
+    muted "tax included". The fleet shows "$53 / day" after a muted "before tax".
+  On phones the homepage cards are a sideways row, each 82% wide so the next one peeks in.
 
 ### Inputs / Fields
 - **Style:** 36px tall, transparent background, 1px Birch Line border, rounded 8px, 16px text
