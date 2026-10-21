@@ -314,9 +314,8 @@ function LocalContent() {
                 <div className="rounded-2xl border border-line bg-surface p-6">
                     <h3 className="text-lg font-semibold mb-2">Pick up locally, or we deliver</h3>
                     <p className="text-muted text-sm leading-relaxed">
-                        Collect from our Saint Paul home base for free, or from MSP airport, the
-                        Grand Hotel Minneapolis or the MSP light rail station for a flat ${LISTED_PICKUP_FEE}.
-                        Prefer the car brought to you? We deliver within {DELIVERY_RADIUS_MILES} miles
+                        Collect from our Saint Paul home base for free, or from MSP airport, and other locations
+                        for a flat ${LISTED_PICKUP_FEE}. Prefer the car brought to you? We deliver within {DELIVERY_RADIUS_MILES} miles
                         of Saint Paul for a flat ${DELIVERY_FEE}.
                     </p>
                 </div>

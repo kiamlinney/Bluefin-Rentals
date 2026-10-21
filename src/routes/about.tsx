@@ -42,7 +42,7 @@ function About() {
                                 texted him, they figured out pickup, he got the car, and that was it.
                                 No line, no counter, no drama. He remembers thinking, "Why isn't every
                                 rental like this?" That idea was stuck in his head for a while. Eventually Jed
-                                Nick bought their first car and here we are today.
+                                and Nick bought their first car and here we are today.
                             </p>
                         </div>
                     </div>
@@ -118,7 +118,7 @@ function OwnersPhoto() {
     return (
         <img
             src="/owners.jpg"
-            alt="Jade and Nick, the owners of Bluefin Rentals."
+            alt="Jed and Nick, the owners of Bluefin Rentals."
             width={1200}
             height={1600}
             className="aspect-[4/4] w-full rounded-md object-cover object-[center_35%]"
