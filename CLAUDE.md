@@ -85,7 +85,13 @@ which is where the `--static` unstyled site, the checkout `key` remount and the 
     the `pricing_settings` row.
   - **A new migration run on live must also be copied into `e2e/supabase/migrations`.**
     `assertSchemaMatchesTypes` compares the local schema with `src/lib/database.types.ts`
-    (every table and view column, every enum value) and stops every run until it matches.
+    and stops every run until it matches. It compares:
+    - every table and view column, with its TypeScript type and nullability;
+    - every enum value;
+    - every non-trigger function's arguments and return type.
+
+    Triggers, policies, constraints and function bodies aren't in the types, so it can't
+    see a migration that changes only those.
     It asks the running database container via `docker exec … psql` on purpose, not
     `supabase gen types`. That command starts an extra `postgres-meta` container, whose
     image download GitHub's shared runners get refused ("toomanyrequests: Data limit

@@ -68,8 +68,11 @@ export function e2eStripe(): E2eStripe {
 // live database, so comparing the two catches a migration that was run on live
 // but never added here.
 //
-// It compares names: every table and view column, and every enum value. That's
-// what a forgotten migration changes. It asks the running database container
+// It compares every table and view column with its type and whether it can be
+// null, every enum value, and every function the API exposes with its arguments
+// and return type: the parts of a schema the generated types describe. (Triggers,
+// policies, constraints and function bodies aren't in the types, so no check
+// built on them can see those.) It asks the running database container
 // directly rather than running `supabase gen types`, which starts one more
 // container (postgres-meta) and so one more image download. GitHub's runners
 // share IP addresses, the image registry refuses them when they've downloaded
@@ -100,36 +103,86 @@ function psql(sql: string): string[][] {
     return out.split('\n').filter(Boolean).map(line => line.split('\t'))
 }
 
+// How `supabase gen types` writes a Postgres type in TypeScript. A type not
+// listed comes out as `unknown` there too.
+const TS_TYPE: Record<string, string> = {
+    bool: 'boolean',
+    int2: 'number', int4: 'number', int8: 'number', float4: 'number', float8: 'number', numeric: 'number',
+    text: 'string', varchar: 'string', bpchar: 'string', citext: 'string', uuid: 'string', bytea: 'string',
+    date: 'string', time: 'string', timetz: 'string', timestamp: 'string', timestamptz: 'string',
+    json: 'Json', jsonb: 'Json',
+    void: 'undefined',
+}
+
+// typname is pg_type's name (`int8`, `_text` for text[]); isEnum when it's one
+// of our enums, which the types refer to by name.
+function tsTypeFor(typname: string, isEnum: boolean): string {
+    if (isEnum) return `Database["public"]["Enums"]["${typname}"]`
+    if (typname.startsWith('_')) return `${tsTypeFor(typname.slice(1), false)}[]`
+    return TS_TYPE[typname] ?? 'unknown'
+}
+
 function localDatabaseSchema(): Set<string> {
-    const columns = psql(
-        "select table_name, column_name from information_schema.columns where table_schema = 'public'",
-    )
+    const columns = psql(`
+        select c.table_name, c.column_name, c.udt_name, c.data_type = 'USER-DEFINED', c.is_nullable = 'YES'
+        from information_schema.columns c
+        where c.table_schema = 'public'`)
     const enums = psql(`
         select t.typname, e.enumlabel
         from pg_type t
         join pg_enum e on e.enumtypid = t.oid
         join pg_namespace n on n.oid = t.typnamespace
         where n.nspname = 'public'`)
+    // Trigger functions aren't callable through the API, so the types leave
+    // them out. A function returning rows (setof / table) is described as
+    // "rows": its row shape is checked by the tables it reads, not here.
+    const functions = psql(`
+        select p.proname,
+               coalesce((
+                   select string_agg(a.name || ': ' || t.typname || ':' || (t.typtype = 'e'), ',' order by a.name)
+                   from unnest(p.proargtypes::oid[], p.proargnames[1:p.pronargs]) as a(type_oid, name)
+                   join pg_type t on t.oid = a.type_oid
+               ), ''),
+               case when p.proretset or r.typname = 'record' then 'rows' else r.typname end,
+               r.typtype = 'e'
+        from pg_proc p
+        join pg_namespace n on n.oid = p.pronamespace
+        join pg_type r on r.oid = p.prorettype
+        where n.nspname = 'public' and r.typname <> 'trigger'`)
     return new Set([
-        ...columns.map(([table, column]) => `column ${table}.${column}`),
+        ...columns.map(([table, column, udt, isEnum, nullable]) =>
+            `column ${table}.${column}: ${tsTypeFor(udt!, isEnum === 't')}${nullable === 't' ? ' | null' : ''}`),
         ...enums.map(([type, value]) => `enum ${type}.${value}`),
+        ...functions.map(([name, args, returns, returnsEnum]) => {
+            const argList = args!.split(',').filter(Boolean).map(arg => {
+                const [argName, typname, isEnum] = arg.split(':').map(part => part.trim())
+                return `${argName}: ${tsTypeFor(typname!, isEnum === 'true')}`
+            })
+            const returnType = returns === 'rows' ? 'rows' : tsTypeFor(returns!, returnsEnum === 't')
+            return `function ${name}(${argList.join(', ')}): ${returnType}`
+        }),
     ])
 }
 
-// The same names, read out of the generated types: Database.public.Tables and
-// .Views (each one's Row), and .Enums (each one's string literals).
+// The same descriptions, read out of the generated types: Database.public
+// .Tables and .Views (each one's Row), .Enums (each one's string literals) and
+// .Functions (each one's Args and Returns).
 function typesFileSchema(source: string): Set<string> {
     const file = ts.createSourceFile('database.types.ts', source, ts.ScriptTarget.Latest)
     const database = file.statements.find(
         (s): s is ts.TypeAliasDeclaration => ts.isTypeAliasDeclaration(s) && s.name.text === 'Database',
     )
     if (!database) throw new Error('No `Database` type in src/lib/database.types.ts')
+    // A type as written, whitespace and a leading `|` dropped, so the
+    // generator's line breaks don't matter.
+    const text = (node: ts.TypeNode | undefined) =>
+        (node?.getText(file) ?? 'unknown').replace(/\s+/g, ' ').replace(/^\| /, '').trim()
     const pub = members(members(database.type).get('public'))
     const names = new Set<string>()
     for (const section of ['Tables', 'Views']) {
         for (const [table, shape] of members(pub.get(section))) {
-            for (const column of members(members(shape).get('Row')).keys()) {
-                names.add(`column ${table}.${column}`)
+            for (const [column, type] of members(members(shape).get('Row'))) {
+                names.add(`column ${table}.${column}: ${text(type)}`)
             }
         }
     }
@@ -140,6 +193,17 @@ function typesFileSchema(source: string): Set<string> {
                 names.add(`enum ${type}.${literal.literal.text}`)
             }
         }
+    }
+    for (const [name, shape] of members(pub.get('Functions'))) {
+        const fn = members(shape)
+        const args = [...members(fn.get('Args'))]
+            .map(([argName, type]) => `${argName}: ${text(type)}`)
+            .sort()
+        const returns = fn.get('Returns')
+        const returnType = returns && ts.isArrayTypeNode(returns) && ts.isTypeLiteralNode(returns.elementType)
+            ? 'rows'
+            : text(returns)
+        names.add(`function ${name}(${args.join(', ')}): ${returnType}`)
     }
     return names
 }

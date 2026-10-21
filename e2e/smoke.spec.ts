@@ -12,13 +12,22 @@
 import { expect, test, type Page } from '@playwright/test'
 import { checkoutUrl, testTrip } from './trip.ts'
 
+// A preconnect is the browser warming up a connection it might use later; when
+// it fails, the browser connects normally when it does. Playwright's Linux WebKit
+// (GitHub's CI machines) rejects api.stripe.com's certificate for Stripe.js's
+// preconnect, "Unacceptable TLS certificate", which Safari and Chrome don't.
+// A real failure to load Stripe.js shows up as its own error.
+const HARMLESS_CONSOLE_ERRORS = [/^Failed to preconnect to /]
+
 // Collects what went wrong while a page loaded: console errors, uncaught
 // exceptions, and same-origin requests that failed.
 function watchForErrors(page: Page) {
     const problems: string[] = []
     const origin = new URL(test.info().project.use.baseURL!).origin
     page.on('console', msg => {
-        if (msg.type() === 'error') problems.push(`console: ${msg.text()}`)
+        if (msg.type() !== 'error') return
+        if (HARMLESS_CONSOLE_ERRORS.some(pattern => pattern.test(msg.text()))) return
+        problems.push(`console: ${msg.text()}`)
     })
     page.on('pageerror', err => problems.push(`uncaught: ${err.message}`))
     page.on('response', res => {
