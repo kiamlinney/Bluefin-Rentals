@@ -68,10 +68,19 @@ export function e2eStripe(): E2eStripe {
 // but never added here. Generator versions differ in parentheses, whitespace and
 // one header block, so those are ignored.
 export function assertSchemaMatchesTypes() {
-    const local = execFileSync(
-        'npx', ['supabase', 'gen', 'types', 'typescript', '--local', '--workdir', 'e2e', '--schema', 'public'],
-        { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
-    )
+    let local: string
+    try {
+        // --debug changes nothing on stdout; it's the only way the CLI says
+        // why it failed (without it, stderr is just "Connecting to db 5432").
+        local = execFileSync(
+            'npx',
+            ['supabase', 'gen', 'types', 'typescript', '--local', '--workdir', 'e2e', '--schema', 'public', '--debug'],
+            { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+        )
+    } catch (error) {
+        const stderr = (error as { stderr?: string }).stderr?.trim().split('\n').slice(-20).join('\n')
+        throw new Error(`Couldn't generate types from the local test database:\n${stderr || String(error)}`)
+    }
     const committed = readFileSync(`${ROOT}src/lib/database.types.ts`, 'utf8')
     const normalize = (types: string) => types
         .replace(/\/\/.*$/gm, '')
