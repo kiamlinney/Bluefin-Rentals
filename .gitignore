@@ -18,6 +18,11 @@ email-previews
 supabase/.temp
 supabase/.branches
 
+# Impeccable design skill: installed per machine (`npx impeccable install`), not shared
+.claude/skills/impeccable
+.claude/agents/impeccable-*
+.impeccable
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

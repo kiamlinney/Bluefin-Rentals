@@ -61,6 +61,19 @@ bug on 2026-10-19: `notifyAdminBookingConfirmed` never passed `isTest: false`, s
 
 `eslint.config.js` exists but `eslint` is not installed (missing from `package.json`/`node_modules`), so linting is currently non-functional — don't rely on `npm run lint`.
 
+**Impeccable** (design skill, `/impeccable`) is installed on Liam's machine only and
+git-ignored (`.claude/skills/impeccable`, `.claude/agents/impeccable-*`, `.impeccable`).
+**Its hooks are deliberately off** (removed with `impeccable hooks reset`, 2026-10-19): Liam
+wants it to run only on design work, not after every edit and at the end of every turn.
+Without them the skill asks for one detector run at the end of design work, which is enough.
+Don't run `/impeccable hooks on`, and if `/impeccable doctor` offers to reinstall the hook,
+say no. `PRODUCT.md` (repo root, from `/impeccable init`, 2026-10-19) is its record of who the
+users are, the positioning and the voice. `DESIGN.md` (same day, `/impeccable document`) records
+the visual system as built: "North Woods Field Guide", the Deep Pine / Birch Paper token names,
+type roles, radii, the float-only shadow rule, and what the site must never look like. Its
+frontmatter mirrors `src/index.css`. When a token changes there, update DESIGN.md too, or
+re-run `/impeccable document`.
+
 ## Architecture
 
 ### TanStack Start structure
