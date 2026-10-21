@@ -140,6 +140,18 @@ Full detail in [pricing-rules.md](pricing-rules.md).
 | 72 | Change history | Every change from the Vehicles and Pricing pages is logged with who and when; a lockbox code change is logged without the code. | Decided (Liam) |
 | 73 | Trip counts | A car's trip count is lifetime trips, Turo and Bluefin together, shown as "4.9 ★ (89 trips)". Liam enters each car's Turo count once in Supabase (`cars.turo_trip_count`, with the moment as `turo_trip_count_at`). The site then adds every Turo trip the email sync sees end after that moment, and every completed Bluefin trip. Until a car's Turo count is entered, it shows Bluefin trips only. → `src/lib/fleet-view.ts#tripCount` | Decided (Liam, 2026-10-14) |
 
+## 2026-10-20: Who may drive, smoking and pet fees
+
+| # | Topic | Decision | Status |
+|---|---|---|---|
+| 75 | Minimum age | Every driver, the renter and each additional driver, must be at least <!-- const:MIN_DRIVER_AGE_YEARS -->25<!-- /const --> on the day the trip starts. Checkout refuses a younger renter, judged by the verified licence's date of birth when we kept it, otherwise the profile's. A paid booking is never refused afterwards. → `src/lib/eligibility.server.ts#assertMeetsMinimumAge` | Decided (Liam: "It is 25", "25 for everyone") |
+| 76 | Additional drivers verify their licence | Adding a driver emails them an invite. They sign in or create an account and verify their own licence through Stripe Identity before the trip starts. Until they're verified they may not drive. The rental agreement for drivers comes later. → `src/lib/driver-invites.server.ts#acceptInvite` | Decided (Liam: "The new driver needs to verify their driver's license as well") |
+| 77 | Smoking fee | No smoking or vaping. A car returned smelling of smoke, or with ash or burns, is charged at least <!-- const:SMOKING_FEE_MINIMUM -->$250<!-- /const -->, more if the cleaning costs more. Taxed as cleaning. → `src/lib/charges.ts#CHARGE_CATEGORIES` | Decided (Liam: "a smoking fee of $250 or more") |
+| 78 | Pets and pet hair | Pets are allowed. Excessive animal hair is charged at least <!-- const:PET_HAIR_FEE_MINIMUM -->$250<!-- /const -->, more if the cleaning costs more. Taxed as cleaning. → `src/lib/charges.ts#CHARGE_CATEGORIES` | Decided (Liam: "Pets allowed, $250 if excess hair") |
+| 84 | No floor on the smoking and pet-hair fees | The $250 is what the terms tell guests and what **Charge guest** starts at. An owner can charge any amount, less included. A floor was built at first and then removed. → `src/lib/charges.ts#chargeCategoryDefaultAmount` | Decided (Liam: "Us admins should have complete freedom") |
+| 79 | Tax on pickup-location fees | The $100 airport, hotel and train-station fee stays taxed as a delivery charge until the accountant answers (tax-todo.md item 4). Minnesota counts delivery charges in the taxable price of a taxable rental, and it taxes some labor, car cleaning among it, so "labor isn't taxed" doesn't hold here. → `src/lib/tax.ts#TAXABILITY` | Decided (Liam, 2026-10-20: keep taxing, ask the accountant) |
+| 80 | No guest "Invoices" section | Removed from the trip page: it only opened the receipt, which "View detailed receipt" already does. Turo's host invoices are covered by **Charge guest**, which charges the saved card and emails a pay link if that fails. | Decided (Liam, 2026-10-20) |
+
 ## 2026-10-20: Car page price display
 
 | # | Topic | Decision | Status |

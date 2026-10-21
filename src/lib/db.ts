@@ -16,6 +16,7 @@ import { assignTuroTripCar as assignTuroTripCarOnServer, turoSwapOptions } from 
 import { assertBookingAccess, getServiceRoleClient, requireAdmin, requireUser } from './access.server'
 import { assertCarIsAvailable, assertCarIsListed, extensionHoldRows, findCarConflict, PENDING_HOLD_MS } from './availability.server'
 import { assertNotBlocked } from './blocks.server'
+import { assertMeetsMinimumAge } from './eligibility.server'
 import { loadPricingRules } from './pricing-rules.server'
 import { distanceFeeForTrip } from './distance'
 import { recordVerifiedIdentity } from './identity.server'
@@ -26,7 +27,14 @@ import { cancelDecisionFor, laterChargesRefundTotal, refundForCancellation } fro
 // bundle. It owns the one narrowing of a stored price_quote.
 import { storedQuote } from './receipt'
 import { checkoutOnlyExtraIds, resolveExtras } from './extras'
-import { MAX_ADDITIONAL_DRIVERS, validateDriver } from './additional-drivers'
+import { DRIVER_COLUMNS, MAX_ADDITIONAL_DRIVERS, validateDriver, type TripDriver } from './additional-drivers'
+import {
+    acceptInvite,
+    INVITE_RESEND_COOLDOWN_MS,
+    issueDriverInvite,
+    loadDriverInvite,
+    withDriverStatuses,
+} from './driver-invites.server'
 import { notifyAdminDriverAdded } from './additional-driver-email'
 import { sendExtrasRequestedEmail } from './extras-email'
 
@@ -751,6 +759,11 @@ export const createCheckoutSession = createServerFn({ method: 'POST' })
         // customer the client secret of a checkout they started earlier.
         await assertNotBlocked(supabaseAdmin, user.id)
 
+        // Every renter must be MIN_DRIVER_AGE_YEARS on the day the trip starts.
+        // Before the resume paths for the same reason as the block check; the
+        // bookingId path checks again against its own row's start.
+        await assertMeetsMinimumAge(supabaseAdmin, user.id, data.startTime)
+
         // An unlisted car's page still loads from an old link, so checkout is
         // where it's actually refused. Before the resume paths for the same
         // reason as the block check. (The bookingId path checks its own row's
@@ -780,6 +793,7 @@ export const createCheckoutSession = createServerFn({ method: 'POST' })
                 // The row's own times, not data.startTime — those arrive through an
                 // editable URL and needn't describe the booking being resumed.
                 assertStartIsBookable(existing.start_time)
+                await assertMeetsMinimumAge(supabaseAdmin, user.id, existing.start_time)
                 await assertCarIsListed(supabaseAdmin, existing.car_id)
                 await assertCarIsAvailable(
                     existing.car_id,
@@ -2782,10 +2796,11 @@ export const adminImportReview = createServerFn({ method: 'POST' })
     })
 // ── Additional drivers ───────────────────────────────────────────────────────
 //
-// A second person allowed to drive on a booking. Captured, shown to both sides
-// and emailed to the owners — deliberately NOT verified: there is no invite
-// flow and no Stripe Identity check for these, so the licence is checked in
-// person at pickup. validateDriver's age floor is the only automatic gate.
+// A second person allowed to drive on a booking. The renter adds them (name,
+// email, date of birth); the driver is emailed an invite, signs in or creates an
+// account, and verifies their own licence through Stripe Identity
+// (src/lib/driver-invites.server.ts). Until they're verified they may not
+// drive. The licence is still checked in person at pickup.
 //
 // Each function does its own access check rather than leaning on the route, the
 // same rule every other privileged function here follows: server functions are
@@ -2793,17 +2808,21 @@ export const adminImportReview = createServerFn({ method: 'POST' })
 
 export const getAdditionalDrivers = createServerFn({ method: 'GET' })
     .inputValidator((bookingId: string) => bookingId)
-    .handler(async ({ data: bookingId }) => {
+    .handler(async ({ data: bookingId }): Promise<TripDriver[]> => {
         const { supabaseAdmin } = await assertBookingAccess(bookingId)
 
-        const { data, error } = await supabaseAdmin
-            .from('booking_additional_drivers')
-            .select('id, booking_id, full_name, email, date_of_birth, created_at')
-            .eq('booking_id', bookingId)
-            .order('created_at', { ascending: true })
+        const [{ data, error }, { data: booking, error: bookingErr }] = await Promise.all([
+            supabaseAdmin
+                .from('booking_additional_drivers')
+                .select(`${DRIVER_COLUMNS}, user_id`)
+                .eq('booking_id', bookingId)
+                .order('created_at', { ascending: true }),
+            supabaseAdmin.from('bookings').select('start_time').eq('id', bookingId).single(),
+        ])
 
         if (error) throw new Error(error.message)
-        return data ?? []
+        if (bookingErr || !booking) throw new Error('Booking not found')
+        return withDriverStatuses(supabaseAdmin, data ?? [], booking.start_time)
     })
 
 export const addAdditionalDriver = createServerFn({ method: 'POST' })
@@ -2841,7 +2860,7 @@ export const addAdditionalDriver = createServerFn({ method: 'POST' })
             fullName: data.fullName,
             email: data.email,
             dateOfBirth: data.dateOfBirth,
-        })
+        }, booking.start_time)
         if (!validation.ok) throw new Error(validation.error)
 
         // Counted rather than enforced by the database, so the guest gets a
@@ -2865,7 +2884,7 @@ export const addAdditionalDriver = createServerFn({ method: 'POST' })
                 date_of_birth: validation.value.dateOfBirth,
                 created_by: user.id,
             })
-            .select('id, booking_id, full_name, email, date_of_birth, created_at')
+            .select(DRIVER_COLUMNS)
             .single()
 
         // 23505 is the unique index on (booking_id, lower(email)) — the same
@@ -2882,7 +2901,60 @@ export const addAdditionalDriver = createServerFn({ method: 'POST' })
         // swallows its own errors.
         await notifyAdminDriverAdded(supabaseAdmin, data.bookingId, validation.value)
 
-        return inserted
+        // The driver's invite. Like the owners' email, never fails the insert:
+        // "Resend invite" on the trip page covers a send that didn't go.
+        const inviteSent = await issueDriverInvite(supabaseAdmin, inserted.id)
+
+        return { ...inserted, status: 'invited' as const, inviteSent }
+    })
+
+// The renter (or an owner) sends the driver a fresh invite. The old link stops
+// working, because the token rotates.
+export const resendDriverInvite = createServerFn({ method: 'POST' })
+    .inputValidator((input: { driverId: string }) => input)
+    .handler(async ({ data }) => {
+        const supabaseAdmin = getServiceRoleClient()
+
+        // Read the row first to find its booking, then authorize against that,
+        // for the same reason as removeAdditionalDriver.
+        const { data: driver, error: readErr } = await supabaseAdmin
+            .from('booking_additional_drivers')
+            .select('id, booking_id, user_id, invite_sent_at')
+            .eq('id', data.driverId)
+            .single()
+        if (readErr || !driver) throw new Error('Driver not found')
+
+        const { isAdmin } = await assertBookingAccess(driver.booking_id)
+
+        const { data: booking } = await supabaseAdmin
+            .from('bookings').select('status, start_time').eq('id', driver.booking_id).single()
+        if (!booking || booking.status !== 'confirmed') throw new Error('Invites can only be sent for a confirmed trip.')
+        if (!isAdmin && new Date(booking.start_time) <= new Date()) {
+            throw new Error('Invites can only be sent before the trip starts.')
+        }
+        if (driver.user_id) throw new Error('This driver has already accepted their invite.')
+        if (driver.invite_sent_at && Date.now() - new Date(driver.invite_sent_at).getTime() < INVITE_RESEND_COOLDOWN_MS) {
+            throw new Error('An invite was just sent. Wait a minute before sending another.')
+        }
+
+        const sent = await issueDriverInvite(supabaseAdmin, driver.id)
+        if (!sent) throw new Error("The invite couldn't be sent. Try again in a few minutes.")
+        return { sent }
+    })
+
+// What the invite page shows the signed-in visitor holding the link.
+export const getDriverInvite = createServerFn({ method: 'GET' })
+    .inputValidator((token: string) => token)
+    .handler(async ({ data: token }) => {
+        const { user } = await requireUser()
+        return loadDriverInvite(getServiceRoleClient(), token, user.id)
+    })
+
+export const acceptDriverInvite = createServerFn({ method: 'POST' })
+    .inputValidator((input: { token: string }) => input)
+    .handler(async ({ data }) => {
+        const { user } = await requireUser()
+        return acceptInvite(getServiceRoleClient(), data.token, user.id)
     })
 
 export const removeAdditionalDriver = createServerFn({ method: 'POST' })

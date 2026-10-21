@@ -122,6 +122,19 @@ const UNIQUES: Unique[] = [
     { table: 'customer_identities', name: 'customer_identities_pkey', key: r => r.user_id ?? null },
     { table: 'car_secrets', name: 'car_secrets_pkey', key: r => (r.car_id == null ? null : String(r.car_id)) },
     { table: 'customer_tags', name: 'customer_tags_pkey', key: r => `${r.user_id}:${r.tag}` },
+    // Additional drivers: once per email per trip (20260922120000), and the
+    // invites (20261020120000): one row per token, one per account per trip.
+    {
+        table: 'booking_additional_drivers',
+        name: 'booking_additional_drivers_email_idx',
+        key: r => (r.email == null ? null : `${r.booking_id}:${String(r.email).toLowerCase()}`),
+    },
+    { table: 'booking_additional_drivers', name: 'booking_additional_drivers_invite_token_idx', key: r => r.invite_token_hash ?? null },
+    {
+        table: 'booking_additional_drivers',
+        name: 'booking_additional_drivers_user_idx',
+        key: r => (r.user_id != null ? `${r.booking_id}:${r.user_id}` : null),
+    },
 ]
 
 /** The bookings status trigger, mirrored from the 2026-10-07 migration. */

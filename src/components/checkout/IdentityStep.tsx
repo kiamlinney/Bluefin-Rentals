@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { createIdentitySession, finalizeIdentitySession, getProfile } from '@/lib/db'
-import type { CheckoutSearch } from '@/lib/checkout-search.ts'
 
+// Used by checkout and by the driver invite page (/drivers/$token), which is
+// why it takes the path to come back to rather than building a checkout URL.
 export function IdentityStep({
-    carId,
-    search,
+    returnPath,
     onComplete,
+    description = "Required once for all future bookings. You'll need your driver's license and a quick selfie. Powered by Stripe Identity.",
 }: {
-    carId: string
-    search: CheckoutSearch
+    /** Where Stripe sends the guest back to, with its query string, e.g. "/checkout/5?startDate=…". */
+    returnPath: string
     onComplete: () => void
+    description?: string
 }) {
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState<string | null>(null)
@@ -20,17 +22,11 @@ export function IdentityStep({
         setLoading(true)
         setError(null)
         try {
-            // Build the return URL with all current search params preserved so
-            // the user lands back on the same checkout state after the scan.
             // verificationReturn=true signals to the useEffect below that we've
             // come back from Stripe and should begin polling for the result.
-            const params = new URLSearchParams(
-                Object.fromEntries(
-                    Object.entries(search).map(([k, v]) => [k, String(v)])
-                )
-            )
-            params.set('verificationReturn', 'true')
-            const returnUrl = `${window.location.origin}/checkout/${carId}?${params.toString()}`
+            const url = new URL(returnPath, window.location.origin)
+            url.searchParams.set('verificationReturn', 'true')
+            const returnUrl = url.toString()
 
             const result = await createIdentitySession({ data: { returnUrl } })
 
@@ -142,10 +138,7 @@ export function IdentityStep({
     return (
         <div>
             <h2 className="text-2xl font-bold text-ink">Verify your identity</h2>
-            <p className="text-muted text-sm mt-1 mb-6">
-                Required once for all future bookings. You'll need your driver's license and a
-                quick selfie. Powered by Stripe Identity.
-            </p>
+            <p className="text-muted text-sm mt-1 mb-6">{description}</p>
 
             <div className="bg-surface border border-line rounded-2xl p-6 shadow-sm">
                 <div className="space-y-4">

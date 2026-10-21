@@ -63,16 +63,29 @@ export type ChargeInitiator = 'guest' | 'admin' | 'system'
  * guest was shown when booking; the owner still confirms it.
  *
  * `taxKey` is the line type src/lib/tax.ts decides taxability for.
+ *
+ * The smoking and pet-hair fees have a `defaultAmount`: the "at least $250" the
+ * terms state (Liam, 2026-10-20). It only pre-fills the form. The owner can
+ * charge any amount, more or less: owners have complete freedom over what they
+ * charge (Liam), so nothing here enforces a floor. Both pay for cleaning the
+ * car, so they're taxed as cleaning.
  */
+export const SMOKING_FEE_MINIMUM = 250
+export const PET_HAIR_FEE_MINIMUM = 250
+
+type ChargeCategoryDefinition = { id: string; label: string; taxKey: string; defaultAmount?: number }
+
 export const CHARGE_CATEGORIES = [
     { id: 'damage', label: 'Damage', taxKey: 'damage' },
     { id: 'mileage', label: 'Mileage overage', taxKey: 'mileage' },
     { id: 'fuel', label: 'Fuel', taxKey: 'fuel' },
     { id: 'tolls', label: 'Tolls', taxKey: 'tolls' },
     { id: 'cleaning', label: 'Cleaning', taxKey: 'cleaning' },
+    { id: 'smoking', label: 'Smoking', taxKey: 'cleaning', defaultAmount: SMOKING_FEE_MINIMUM },
+    { id: 'pet-hair', label: 'Excess pet hair', taxKey: 'cleaning', defaultAmount: PET_HAIR_FEE_MINIMUM },
     { id: 'late-return', label: 'Late return', taxKey: 'late-return' },
     { id: 'other', label: 'Other', taxKey: 'other' },
-] as const
+] as const satisfies readonly ChargeCategoryDefinition[]
 
 export type ChargeCategory = (typeof CHARGE_CATEGORIES)[number]['id']
 
@@ -82,6 +95,17 @@ export function isChargeCategory(value: unknown): value is ChargeCategory {
 
 export function chargeCategoryLabel(id: string | null | undefined): string | null {
     return CHARGE_CATEGORIES.find(c => c.id === id)?.label ?? null
+}
+
+/** The TAXABILITY key a category is taxed under. Not its id: smoking and pet hair are taxed as cleaning. */
+export function chargeCategoryTaxKey(id: string | null | undefined): string {
+    return CHARGE_CATEGORIES.find(c => c.id === id)?.taxKey ?? 'other'
+}
+
+/** The amount the charge form starts a category at, or null when it starts empty. Never a limit. */
+export function chargeCategoryDefaultAmount(id: string | null | undefined): number | null {
+    const category: ChargeCategoryDefinition | undefined = CHARGE_CATEGORIES.find(c => c.id === id)
+    return category?.defaultAmount ?? null
 }
 
 /** A line inside a charge's snapshot, e.g. one added day of an extension. */

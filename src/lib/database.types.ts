@@ -46,6 +46,7 @@ export type Database = {
       }
       booking_additional_drivers: {
         Row: {
+          accepted_at: string | null
           booking_id: string
           created_at: string
           created_by: string | null
@@ -53,8 +54,12 @@ export type Database = {
           email: string
           full_name: string
           id: string
+          invite_sent_at: string | null
+          invite_token_hash: string | null
+          user_id: string | null
         }
         Insert: {
+          accepted_at?: string | null
           booking_id: string
           created_at?: string
           created_by?: string | null
@@ -62,8 +67,12 @@ export type Database = {
           email: string
           full_name: string
           id?: string
+          invite_sent_at?: string | null
+          invite_token_hash?: string | null
+          user_id?: string | null
         }
         Update: {
+          accepted_at?: string | null
           booking_id?: string
           created_at?: string
           created_by?: string | null
@@ -71,6 +80,9 @@ export type Database = {
           email?: string
           full_name?: string
           id?: string
+          invite_sent_at?: string | null
+          invite_token_hash?: string | null
+          user_id?: string | null
         }
         Relationships: [
           {

@@ -34,10 +34,13 @@ function Field({
 
 export function AddDriverDialog({
     bookingId,
+    tripStart,
     onClose,
     onAdded,
 }: {
     bookingId: string
+    /** The age is measured on this day, as the server measures it. */
+    tripStart: string
     onClose: () => void
     onAdded: () => void
 }) {
@@ -73,7 +76,7 @@ export function AddDriverDialog({
         // Validated here purely so an obvious mistake doesn't cost a round trip.
         // The server runs the same function and its answer is the one that
         // counts — this copy can be skipped entirely and nothing changes.
-        const validation = validateDriver({ fullName, email, dateOfBirth })
+        const validation = validateDriver({ fullName, email, dateOfBirth }, tripStart)
         if (!validation.ok) {
             setError(validation.error)
             return
@@ -122,8 +125,9 @@ export function AddDriverDialog({
 
                 <div className="p-5 overflow-y-auto space-y-4">
                     <p className="text-sm text-muted">
-                        They can drive on this trip once approved, but can't pick the car up or drop
-                        it off without you. You must be present for pickup and drop-off.
+                        We'll email them a link to verify their own driver's licence. They can drive once
+                        they've done that, before the trip starts, but can't pick the car up or drop it off
+                        without you. You must be present for pickup and drop-off.
                     </p>
 
                     <Field label="Full name">
@@ -156,11 +160,10 @@ export function AddDriverDialog({
                         />
                     </Field>
 
-                    {/* Said plainly rather than discovered on rejection: the age
-                        floor is the only automatic gate on who may be added. */}
+                    {/* Said plainly rather than discovered on rejection. */}
                     <p className="text-sm text-muted">
-                        Drivers must be at least {MIN_DRIVER_AGE_YEARS}. Bring their licence to
-                        pickup — we check it in person.
+                        Drivers must be at least {MIN_DRIVER_AGE_YEARS} on the day the trip starts. Use the
+                        email they'll check: the link goes there.
                     </p>
 
                     {error && (

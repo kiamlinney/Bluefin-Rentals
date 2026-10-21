@@ -26,13 +26,10 @@ Those are numbered sections that interpolate the constants
 
 | ID | Page, section | The question | What exists today | Suggested default |
 |---|---|---|---|---|
-| `OD-MIN-AGE` | Terms, Who can rent | Minimum age of the main renter. | Additional drivers must be at least `src/lib/additional-drivers.ts#MIN_DRIVER_AGE_YEARS` (21). Nothing checks the renter's age. The licence DOB is now captured (`customer_identities.dob`), so it could be enforced at checkout. | 21, the same as additional drivers; enforce it in `createCheckoutSession` once decided. |
 | `OD-LICENSE-RULES` | Terms, Who can rent | Minimum years licensed? Foreign licences, and whether an International Driving Permit is needed? Disqualifying driving records? | Stripe Identity accepts a driver's licence only (decided 2026-10-13, see Resolved). Nothing checks years licensed or the issuing country. | 1+ year licensed (the licence's issue date is in the CRM); foreign licences accepted with an IDP if not in English. |
 | `OD-REFUSED-HANDOVER` | Terms, Who can rent | When we refuse to hand over a car (no licence, mismatch), what is refunded? | No code path. An owner would cancel from the reservation page, which refunds in full as a business cancellation. | Treat as the guest cancelling (cancellation policy applies), so a no-show with a bad licence isn't a free cancel. |
 | `OD-LATE-RETURN` | Terms, Pickup and return | Grace period and late rate. | `late-return` is a charge category (`src/lib/charges.ts#CHARGE_CATEGORIES`); the amount is typed by an owner each time. | 30 minutes' grace, then the hourly share of the trip's daily rate, capped at one day per day late. |
 | `OD-RIDESHARE` | Terms, Using the car | Uber/Lyft/DoorDash driving allowed? | Nothing. Personal auto policies usually exclude it. | Not allowed. |
-| `OD-SMOKING` | Terms, Using the car | Smoking/vaping rule, and the cleaning charge. | `cleaning` charge category, owner-typed amount. | Not allowed; actual cleaning cost, minimum $[owner's number]. |
-| `OD-PETS` | Terms, Using the car | Pets allowed? | Nothing. | Allowed in a carrier, or not at all; cleaning charged at cost if needed. Service animals are always allowed. |
 | `OD-TRAVEL-AREA` | Terms, Using the car | Where can the car go? Out of state, Canada? | Nothing. | The continental US; no Canada or Mexico without written permission. |
 | `OD-FUEL-CHARGE` | Terms, Mileage and fuel | How refueling is charged when not prepaid. | The Prepaid refuel extra (`src/lib/extras.ts#EXTRAS`) says it skips "the refueling fee", so a fee is implied but not defined; `fuel` charge category, owner-typed. | Cost of the fuel at the local price plus a flat service fee. |
 | `OD-ADMIN-FEE` | Terms, Tolls and tickets | Fee for handling a toll or ticket? | Nothing. | $[owner's number] per item, or none. |
@@ -101,4 +98,7 @@ The policy is only true while these hold. Change one and the page changes with i
 
 | ID | Date | Decision |
 |---|---|---|
+| `OD-MIN-AGE` | 2026-10-20 | Every driver, the renter and each additional driver, must be at least <!-- const:MIN_DRIVER_AGE_YEARS -->25<!-- /const --> on the day the trip starts (Liam: "It is 25", "25 for everyone"). Enforced at checkout on the verified licence's date of birth when we kept it, otherwise the one on the profile, and when a driver is added or accepts. → `src/lib/eligibility.server.ts#assertMeetsMinimumAge`, `src/lib/additional-drivers.ts#ageRefusal` |
+| `OD-SMOKING` | 2026-10-20 | No smoking or vaping of anything. A car returned smelling of smoke, or with ash or burns, is charged a smoking fee of at least <!-- const:SMOKING_FEE_MINIMUM -->$250<!-- /const -->, more if cleaning costs more (Liam: "a smoking fee of $250 or more"). → `src/lib/charges.ts#CHARGE_CATEGORIES` |
+| `OD-PETS` | 2026-10-20 | Pets are allowed. A car returned with excessive animal hair is charged at least <!-- const:PET_HAIR_FEE_MINIMUM -->$250<!-- /const -->, more if cleaning costs more (Liam: "Pets allowed, $250 if excess hair"). Service animals always welcome. → `src/lib/charges.ts#CHARGE_CATEGORIES` |
 | Part of `OD-LICENSE-RULES` | 2026-10-13 | Only a driver's licence is accepted for ID verification; ID cards and passports aren't (Liam: "yes, only accept driver's licenses"). Stated in the terms, Who can rent. → `src/lib/db.ts#IDENTITY_DOCUMENT_TYPES` |

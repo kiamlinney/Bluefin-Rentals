@@ -4,7 +4,9 @@ import { createTripCharge, refundTripCharge } from '@/lib/payments'
 import { calculateTax, displayTaxLines, type TaxContext } from '@/lib/tax'
 import {
     CHARGE_CATEGORIES,
+    chargeCategoryDefaultAmount,
     chargeCategoryLabel,
+    chargeCategoryTaxKey,
     chargeKindLabel,
     chargeStatusLabel,
     chargeTotal,
@@ -201,15 +203,21 @@ function NewChargeDialog({
             setDescription(suggestedMileage.description)
             setAmount(suggestedMileage.amount.toFixed(2))
         }
+        // The smoking and pet-hair fees start at the amount the terms state, if
+        // nothing is typed yet. Only a starting point: any amount can be charged.
+        const defaultAmount = chargeCategoryDefaultAmount(id)
+        if (defaultAmount !== null && !amount.trim()) setAmount(defaultAmount.toFixed(2))
     }
 
     const value = Number(amount)
+    const defaultAmount = chargeCategoryDefaultAmount(category)
     const valid = Boolean(category) && description.trim().length > 0 && Number.isFinite(value) && value > 0
 
     // The same calculation createAdjustmentCharge makes on the server, so the
     // figure confirmed here is the figure charged.
-    const taxKey = CHARGE_CATEGORIES.find(c => c.id === category)?.taxKey ?? 'other'
-    const tax = valid && taxContext ? calculateTax([{ taxKey, amount: value }], taxContext) : { lines: [], total: 0 }
+    const tax = valid && taxContext
+        ? calculateTax([{ taxKey: chargeCategoryTaxKey(category), amount: value }], taxContext)
+        : { lines: [], total: 0 }
     const chargeTotalWithTax = Math.round((value + tax.total) * 100) / 100
 
     const submit = async () => {
@@ -311,6 +319,11 @@ function NewChargeDialog({
                             onChange={(e) => setAmount(e.target.value)}
                             placeholder="0.00"
                         />
+                        {defaultAmount !== null && (
+                            <span className="block text-xs text-muted mt-1">
+                                The terms state ${defaultAmount}, or more if the cleaning cost more. You can charge any amount.
+                            </span>
+                        )}
                     </label>
                 </>
             )}

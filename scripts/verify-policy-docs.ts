@@ -47,6 +47,8 @@ import { EXTRAS } from '../src/lib/extras.ts'
 import { DISCOUNT_TIERS, LONG_DURATION_DISCOUNT, MULTIPLIER_MAX, MULTIPLIER_MIN, SAME_DAY_SURCHARGE } from '../src/lib/pricing.ts'
 import { PENDING_HOLD_MS } from '../src/lib/availability.ts'
 import { TERMS_SECTIONS, termsSection } from '../src/lib/policy-sections.ts'
+import { PET_HAIR_FEE_MINIMUM, SMOKING_FEE_MINIMUM } from '../src/lib/charges.ts'
+import { MIN_DRIVER_AGE_YEARS } from '../src/lib/additional-drivers.ts'
 import { SHORT_LAST_DAY_HOURS } from '../src/lib/trip-length-hint.ts'
 
 const ROOT = new URL('..', import.meta.url).pathname
@@ -105,6 +107,9 @@ const EXPECTED: Record<string, string> = {
     EXTRA_PREPAID_REFUEL: extra('prepaid-refuel'),
     EXTRA_UNLIMITED_MILEAGE: extra('unlimited-mileage'),
     EXTRA_CHILD_SEAT: extra('child-seat'),
+    SMOKING_FEE_MINIMUM: dollars(SMOKING_FEE_MINIMUM),
+    PET_HAIR_FEE_MINIMUM: dollars(PET_HAIR_FEE_MINIMUM),
+    MIN_DRIVER_AGE_YEARS: String(MIN_DRIVER_AGE_YEARS),
     // Where the terms of service say something: <!-- const:TERMS_SECTION_DEPOSIT -->section 6<!-- /const -->.
     // Reordering the terms (src/lib/policy-sections.ts) fails every document still quoting the old number.
     ...Object.fromEntries(TERMS_SECTIONS.map(s => [

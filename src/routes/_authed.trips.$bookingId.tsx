@@ -213,23 +213,6 @@ function TripPage() {
                             </p>
                         </TripSection>
 
-                        <TripSection
-                            title="Invoices"
-                            action={
-                                <Link
-                                    to="/trips/$bookingId/receipt"
-                                    params={{ bookingId: booking.id }}
-                                    className="text-sm font-semibold text-pine-500 hover:underline"
-                                >
-                                    View
-                                </Link>
-                            }
-                        >
-                            <p className="text-sm text-muted">
-                                A full itemised breakdown of what this trip cost.
-                            </p>
-                        </TripSection>
-
                         <TripSection title="Total cost">
                             <p className="text-lg text-ink">${totalPaid.toFixed(2)}</p>
                             {paidSinceCheckout > 0 && (
@@ -337,6 +320,7 @@ function TripPage() {
                             drivers={drivers}
                             voice="guest"
                             canManage={canManageDrivers}
+                            tripStart={booking.start_time}
                         />
 
                         {/* Only once the trip is paid for — the message carries

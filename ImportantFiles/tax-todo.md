@@ -124,13 +124,14 @@ For each charge below: is it part of the taxable sales price, for sales tax **an
 |---|---|---|---|
 | [ ] | Same-day booking surcharge (5%) | Yes | — |
 | [ ] | Refundable-rate premium (10% for free cancellation) | Yes | Is it rental price, or a separate optional service? |
-| [ ] | Pickup-location fee ($100) and delivery fee ($120) | Yes | Optional for the customer, since home-base pickup is free |
+| [ ] | Pickup-location fee ($100) and delivery fee ($120) | Yes | Optional for the customer, since home-base pickup is free. The $100 fee pays for us driving the car to the airport, a hotel or the light-rail station. Is that a taxable delivery charge (our reading), or is it untaxed labor? And if it is taxable, does the 9.2% rental tax apply to it as well as sales tax? |
 | [ ] | Prepaid refuel ($70/trip) | Yes | **Motor fuel is generally exempt from sales tax** |
 | [ ] | Fuel charge after the trip | Yes | Same as above |
 | [ ] | Unlimited mileage ($80/day) | Yes | — |
 | [ ] | Mileage overage (per mile) | Yes | — |
 | [ ] | Child seat ($25/trip) | Yes | — |
 | [ ] | Cleaning fee after the trip | Yes | — |
+| [ ] | Smoking fee and excess pet hair fee (at least $250 each) | Yes, as cleaning | Both pay for cleaning the car, so we tax them the way we tax cleaning. Or are they a penalty, and not a sale at all? |
 | [ ] | Late return fee | Yes | — |
 | [ ] | Tolls passed on to the customer | No | — |
 | [ ] | Damage repair charged to the customer | No | — |

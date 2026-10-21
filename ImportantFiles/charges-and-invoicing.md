@@ -1,6 +1,6 @@
 # Charges after checkout & invoicing
 
-*Last checked against the code: 2026-09-29.* Vocabulary: `src/lib/charges.ts#CHARGE_CATEGORIES`.
+*Last checked against the code: 2026-10-20.* Vocabulary: `src/lib/charges.ts#CHARGE_CATEGORIES`.
 Engine: `src/lib/payments.server.ts#createAdjustmentCharge`.
 
 Decided 2026-09-25: **charge the saved card directly; if it can't be charged, email the
@@ -10,8 +10,15 @@ invoice and would split receipts between Stripe and the site).
 ## What an owner can charge for
 
 **Proposed (2026-09-25), awaiting your review:** damage, mileage overage, fuel, tolls,
-cleaning, late return, other. **There are no preset fees.** You enter every amount for
-the specific trip. The one pre-filled figure is **mileage overage**, calculated from
+cleaning, smoking, excess pet hair, late return, other. **The only preset fees are the
+smoking fee and the excess pet hair fee** (decided 2026-10-20): each is at least
+<!-- const:SMOKING_FEE_MINIMUM -->$250<!-- /const --> and
+<!-- const:PET_HAIR_FEE_MINIMUM -->$250<!-- /const --> respectively, and more when the cleaning
+costs more. That figure only pre-fills the form: **you can charge any amount, less
+included** (Liam, 2026-10-20: owners have complete freedom over what they charge). Both are
+taxed as cleaning (tax-todo.md item 4). The terms state both, in "Using the car".
+→ `src/lib/charges.ts#chargeCategoryDefaultAmount`. You enter every other amount for the
+specific trip. The one pre-filled figure is **mileage overage**, calculated from
 `bookings.miles_driven` at the per-mile rate the guest was shown when booking; you still
 confirm it. **Nothing on the site records miles driven yet**: it's entered by hand in
 Supabase until an odometer form exists, so without it there's no pre-fill.

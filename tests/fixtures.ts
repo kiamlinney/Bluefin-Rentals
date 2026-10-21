@@ -24,9 +24,11 @@ export function world(now: string) {
             { id: 7, make: 'Toyota', model: 'Camry', year: 2020, trim: null, image_url: null, price_per_day: 55, is_available: true },
         ],
         profiles: [
-            { id: GUEST, full_name: 'Gina Guest', email: GUEST_EMAIL, phone: null, num_trips: 1, is_admin: false, stripe_customer_id: 'cus_test' },
-            { id: OTHER_GUEST, full_name: 'Otto Other', email: 'otto@test.bluefin', phone: null, num_trips: 0, is_admin: false, stripe_customer_id: 'cus_other' },
-            { id: ADMIN, full_name: 'Olive Owner', email: ADMIN_EMAIL, phone: null, num_trips: 0, is_admin: true, stripe_customer_id: null },
+            // Everyone is well over MIN_DRIVER_AGE_YEARS, so checkout's age
+            // check passes unless a test says otherwise (tests/drivers.test.ts).
+            { id: GUEST, full_name: 'Gina Guest', email: GUEST_EMAIL, phone: null, date_of_birth: '1990-04-02', num_trips: 1, is_admin: false, stripe_customer_id: 'cus_test' },
+            { id: OTHER_GUEST, full_name: 'Otto Other', email: 'otto@test.bluefin', phone: null, date_of_birth: '1988-07-15', num_trips: 0, is_admin: false, stripe_customer_id: 'cus_other' },
+            { id: ADMIN, full_name: 'Olive Owner', email: ADMIN_EMAIL, phone: null, date_of_birth: '1980-01-20', num_trips: 0, is_admin: true, stripe_customer_id: null },
         ],
         // Neutral rules, so every other test prices trips at the base rate as
         // it always has. tests/pricing-rules.test.ts sets real ones.

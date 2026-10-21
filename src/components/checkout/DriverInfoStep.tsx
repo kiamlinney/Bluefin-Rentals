@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Info } from 'lucide-react'
 import { getProfile, saveDriverInfo } from '@/lib/db'
 import { BirthdayPicker } from '@/components/BirthdayPicker.tsx'
+import { ageRefusal } from '@/lib/additional-drivers'
 import { cn } from '@/lib/utils.ts'
 
 type FormField =
@@ -58,6 +59,7 @@ export function DriverInfoStep({
     description = 'Required once — future bookings reuse it.',
     submitLabel = 'Continue to ID verification',
     showIdVerificationNote = true,
+    tripStart,
 }: {
     existingProfile: Awaited<ReturnType<typeof getProfile>>
     onComplete: () => void
@@ -65,6 +67,8 @@ export function DriverInfoStep({
     description?: string
     submitLabel?: string
     showIdVerificationNote?: boolean
+    /** At checkout: the trip's start, so the minimum age is checked before the ID step. */
+    tripStart?: string
 }) {
     const [form, setForm] = useState({
         fullName:    existingProfile?.full_name     ?? '',
@@ -102,6 +106,12 @@ export function DriverInfoStep({
         const nextErrors: Partial<Record<FormField, string>> = {}
         for (const { field, message } of REQUIRED) {
             if (!form[field]?.trim()) nextErrors[field] = message
+        }
+        // The same rule createCheckoutSession enforces; saying it here spares
+        // an under-age renter the ID check before they're refused.
+        if (tripStart && !nextErrors.dateOfBirth) {
+            const tooYoung = ageRefusal(form.dateOfBirth, tripStart, 'you')
+            if (tooYoung) nextErrors.dateOfBirth = tooYoung
         }
 
         if (Object.keys(nextErrors).length > 0) {

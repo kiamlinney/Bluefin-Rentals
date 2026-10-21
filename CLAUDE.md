@@ -269,17 +269,43 @@ above went unnoticed.
 
 ### Additional drivers
 
-`booking_additional_drivers`, one row per extra driver. Name, email and date of birth, captured
-by the guest and **deliberately unverified** — no invite flow and no Stripe Identity check, so
-the licence is checked in person at pickup. `validateDriver`'s age floor is the only automatic
-gate. Same write posture as `reviews`: no policies, service-role writes behind each server
+`booking_additional_drivers`, one row per extra driver. The renter types name, email and date
+of birth. Same write posture as `reviews`: no policies, service-role writes behind each server
 function's own `assertBookingAccess`.
 
-Pages use `TripDriver` from `src/lib/additional-drivers.ts`, not the generated Row type — it
-leaves out `created_by`, which no page displays. Same reasoning as `BOOKING_PROFILE_COLUMNS`.
+**Every driver verifies their own licence** (Liam, 2026-10-20; `src/lib/driver-invites.server.ts`).
+- Adding a driver emails them `/drivers/$token` (`sendDriverInvite`). Only the token's sha256
+  is stored (`invite_token_hash`). **Resend invite** rotates it, conditional on the hash it read,
+  so the old link dies and two sends racing email one link. Resends inside a minute are refused.
+- The driver signs in or signs up (the page is under `_authed`), then accepts. `acceptInvite`:
+  - refuses the renter, a blocked account, a closed trip and an under-age account;
+  - claims with `.is('user_id', null)`, so two accounts can't both win.
+- Then the driver runs the ordinary `IdentityStep` on their own account (it now takes a
+  `returnPath`). Licence-match blocking and the CRM copy therefore work for drivers unchanged.
+- **Status is never stored.** `driverStatus` (pure) works it out on each load from the accepting
+  account: `invited` → `needs-licence` → `verified`, or `too-young` / `blocked`.
+  `withDriverStatuses` feeds both trip pages.
+- `user_id` is a **plain uuid, no FK to profiles**, for the PGRST201 reason.
+- The rental agreement for drivers is still to come.
 
-`removeAdditionalDriver` reads the row to find its booking *before* authorizing, because a
-driver id alone must not be enough to delete someone off another guest's trip.
+Pages use `TripDriver` from `src/lib/additional-drivers.ts`, not the generated Row type — it
+leaves out `created_by` and `user_id`, which no page displays. Same reasoning as
+`BOOKING_PROFILE_COLUMNS`.
+
+`removeAdditionalDriver` and `resendDriverInvite` read the row to find its booking *before*
+authorizing, because a driver id alone must not be enough to act on another guest's trip.
+
+**Minimum age: `MIN_DRIVER_AGE_YEARS` (25), for the renter and every driver** (Liam,
+2026-10-20).
+- It's measured on the trip start's date **at the lot** (`ageOnTripStart` via
+  `businessDateKey`). An 11 PM pickup is the next day in UTC.
+- `assertMeetsMinimumAge` (`eligibility.server.ts`) runs in `createCheckoutSession` before
+  both resume paths, and again on the bookingId path with the row's own start.
+- It uses the verified licence DOB (`customer_identities.dob`) when we kept one, otherwise
+  the profile's. Like blocks, it's **never on a confirmation path or pay link**.
+- `DriverInfoStep` shows the same refusal before the ID step.
+- Test fixtures give every account an adult `date_of_birth`. A new account in a checkout test
+  needs one too.
 
 ### Vehicle swaps (`src/lib/vehicle-swap.server.ts`, `src/lib/vehicle-swap.ts`)
 
@@ -492,7 +518,15 @@ browser pages import** — type-only imports are fine.
   request", alerts the owners and gives the guest a neutral message. It never runs the
   guest-facing decline emails for it.
 - **Owner charges** (`createAdjustmentCharge`): off-session; a decline or 3DS leaves the row
-  `requires_payment` and emails the guest `/trips/$bookingId/pay/$chargeId`. **They open at
+  `requires_payment` and emails the guest `/trips/$bookingId/pay/$chargeId`. This is our
+  equivalent of Turo's host "Invoices", so there's no separate invoice feature. The guest trip
+  page's "Invoices" section was removed (2026-10-20) because it only opened the receipt.
+  **Smoking and Excess pet hair have a `defaultAmount`** (`SMOKING_FEE_MINIMUM` /
+  `PET_HAIR_FEE_MINIMUM`, the "at least $250" in the terms). It only pre-fills the form.
+  **Owners have complete freedom over what they charge** (Liam, 2026-10-20). A floor was built
+  and removed at his request: never refuse an owner's amount, and don't add limits on owner
+  actions he didn't ask for. **A category is taxed by its `taxKey`, not its id** (`chargeCategoryTaxKey`).
+  Both fees are taxed as `cleaning`, and the server used to pass the id. **They open at
   pickup**: `ownerChargeBlockedReason` (`charges.ts`) adds a start-time rule on top of
   `ownerChargeAllowed`'s status rule, and the reservation page shows its reason in place of
   the button. **The deposit hold and saved-card charges are independent.** The card is
@@ -875,6 +909,9 @@ entered the same day (verified live), and the types were regenerated.
   `update cars set turo_trip_count = N, turo_trip_count_at = now() where id = X`.
 - **Setting only the number is refused** (`cars_turo_trip_count_pair_chk`). That's what
   happened on Liam's first attempt, and nothing was saved.
+
+`20261020120000_driver_invites.sql` (driver invites) was run 2026-10-20, and its check printed
+OK. The regenerated types matched the hand-added columns exactly. Rehearsal: Test 24.
 
 **Sign-ups were broken from 2026-09-27 to 2026-10-08** ("Database error saving new user"; no
 account created in between). `profiles_guard_server_columns` refused a new profile whose

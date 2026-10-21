@@ -347,6 +347,7 @@ function CheckoutFlow() {
                     {step === 'driver-info' && (
                         <DriverInfoStep
                             existingProfile={currentProfile}
+                            tripStart={buildDateTime(search.startDate, search.startTime)}
                             onComplete={() => {
                                 // Optimistically update local state so getInitialStep()
                                 // sees a full_name and doesn't restart from step 1
@@ -358,8 +359,11 @@ function CheckoutFlow() {
 
                     {step === 'identity' && (
                         <IdentityStep
-                            carId={carId}
-                            search={search}
+                            // Every current search param, so the guest lands back
+                            // on the same checkout state after the scan.
+                            returnPath={`/checkout/${carId}?${new URLSearchParams(
+                                Object.entries(search).map(([k, v]) => [k, String(v)]),
+                            ).toString()}`}
                             onComplete={() => {
                                 // Optimistically mark verified so the hard guard
                                 // (useEffect above) doesn't kick us back to identity

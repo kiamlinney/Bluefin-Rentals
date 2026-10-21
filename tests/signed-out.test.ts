@@ -14,11 +14,12 @@ import { Route as TripReceipt } from '../src/routes/_authed.trips.$bookingId_.re
 import { Route as Profile } from '../src/routes/_authed.profile'
 import { Route as ProfileEdit } from '../src/routes/_authed.profile_.edit'
 import { Route as Trips } from '../src/routes/_authed.trips.index'
+import { Route as DriverInvite } from '../src/routes/_authed.drivers.$token'
 
-const pages = { Trip, TripExtras, TripPay, TripPhotos, TripReceipt, Profile, ProfileEdit, Trips }
+const pages = { Trip, TripExtras, TripPay, TripPhotos, TripReceipt, Profile, ProfileEdit, Trips, DriverInvite }
 const load = (route: unknown, isLoggedIn: boolean, bookingId = 'b') =>
     (route as any).options.loader({
-        params: { bookingId, chargeId: 'c' },
+        params: { bookingId, chargeId: 'c', token: 't' },
         context: { isLoggedIn, user: null },
         deps: {},
     })

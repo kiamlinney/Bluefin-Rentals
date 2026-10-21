@@ -14,7 +14,8 @@ import { DraftBanner, LegalReview, OwnerDecision, PlainSection as Section } from
 //   - accounts and profiles      src/lib/auth.ts, profiles, DriverInfoStep
 //   - ID verification            src/lib/identity.server.ts, customer_identities
 //   - payments                   Stripe; bookings, booking_charges
-//   - trips, drivers, media      bookings, booking_additional_drivers, trip_media
+//   - trips, drivers, media      bookings, booking_additional_drivers, trip_media,
+//                                src/lib/driver-invites.server.ts (drivers verify on their own account)
 //   - geocoding                  src/lib/geocode.ts (Mapbox)
 //   - email                      src/lib/email.ts (Gmail), src/lib/contact.ts
 //   - owners' records            customer_notes, customer_tags, customer_blocks
@@ -107,7 +108,11 @@ function PrivacyPolicy() {
                 <Sub title="Additional drivers">
                     <p>
                         If you add a driver to a trip, their name, email address and date of birth. Only add someone
-                        who has agreed to you giving us these.
+                        who has agreed to you giving us these. We email them an invite to verify their own driver's
+                        license. To do that they sign in to or create a {BUSINESS.name} account, which links their
+                        account to your trip, and go through the same identity verification you did (
+                        <a href="#identity" className="underline text-pine-500">section 3</a>). We keep the same
+                        details from their license as from yours.
                     </p>
                 </Sub>
                 <Sub title="Photos and videos of the car">

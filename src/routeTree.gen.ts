@@ -49,6 +49,7 @@ import { Route as AdminBusinessRatingsReviewsRouteImport } from './routes/admin/
 import { Route as AdminBusinessEarningsRouteImport } from './routes/admin/business/earnings'
 import { Route as AuthedTripsBookingIdRouteImport } from './routes/_authed.trips.$bookingId'
 import { Route as AuthedProfileEditRouteImport } from './routes/_authed.profile_.edit'
+import { Route as AuthedDriversTokenRouteImport } from './routes/_authed.drivers.$token'
 import { Route as AuthedCheckoutCarIdRouteImport } from './routes/_authed.checkout.$carId'
 import { Route as AuthedTripsBookingIdReceiptRouteImport } from './routes/_authed.trips.$bookingId_.receipt'
 import { Route as AuthedTripsBookingIdPhotosRouteImport } from './routes/_authed.trips.$bookingId_.photos'
@@ -257,6 +258,11 @@ const AuthedProfileEditRoute = AuthedProfileEditRouteImport.update({
   path: '/profile/edit',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedDriversTokenRoute = AuthedDriversTokenRouteImport.update({
+  id: '/drivers/$token',
+  path: '/drivers/$token',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedCheckoutCarIdRoute = AuthedCheckoutCarIdRouteImport.update({
   id: '/checkout/$carId',
   path: '/checkout/$carId',
@@ -312,6 +318,7 @@ export interface FileRoutesByFullPath {
   '/admin/': typeof AdminIndexRoute
   '/fleet/': typeof FleetIndexRoute
   '/checkout/$carId': typeof AuthedCheckoutCarIdRoute
+  '/drivers/$token': typeof AuthedDriversTokenRoute
   '/profile/edit': typeof AuthedProfileEditRoute
   '/trips/$bookingId': typeof AuthedTripsBookingIdRoute
   '/admin/business/earnings': typeof AdminBusinessEarningsRoute
@@ -357,6 +364,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminIndexRoute
   '/fleet': typeof FleetIndexRoute
   '/checkout/$carId': typeof AuthedCheckoutCarIdRoute
+  '/drivers/$token': typeof AuthedDriversTokenRoute
   '/profile/edit': typeof AuthedProfileEditRoute
   '/trips/$bookingId': typeof AuthedTripsBookingIdRoute
   '/admin/business/earnings': typeof AdminBusinessEarningsRoute
@@ -405,6 +413,7 @@ export interface FileRoutesById {
   '/admin/': typeof AdminIndexRoute
   '/fleet/': typeof FleetIndexRoute
   '/_authed/checkout/$carId': typeof AuthedCheckoutCarIdRoute
+  '/_authed/drivers/$token': typeof AuthedDriversTokenRoute
   '/_authed/profile_/edit': typeof AuthedProfileEditRoute
   '/_authed/trips/$bookingId': typeof AuthedTripsBookingIdRoute
   '/admin/business/earnings': typeof AdminBusinessEarningsRoute
@@ -453,6 +462,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/fleet/'
     | '/checkout/$carId'
+    | '/drivers/$token'
     | '/profile/edit'
     | '/trips/$bookingId'
     | '/admin/business/earnings'
@@ -498,6 +508,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/fleet'
     | '/checkout/$carId'
+    | '/drivers/$token'
     | '/profile/edit'
     | '/trips/$bookingId'
     | '/admin/business/earnings'
@@ -545,6 +556,7 @@ export interface FileRouteTypes {
     | '/admin/'
     | '/fleet/'
     | '/_authed/checkout/$carId'
+    | '/_authed/drivers/$token'
     | '/_authed/profile_/edit'
     | '/_authed/trips/$bookingId'
     | '/admin/business/earnings'
@@ -871,6 +883,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedProfileEditRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/drivers/$token': {
+      id: '/_authed/drivers/$token'
+      path: '/drivers/$token'
+      fullPath: '/drivers/$token'
+      preLoaderRoute: typeof AuthedDriversTokenRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/checkout/$carId': {
       id: '/_authed/checkout/$carId'
       path: '/checkout/$carId'
@@ -912,6 +931,7 @@ declare module '@tanstack/react-router' {
 interface AuthedRouteChildren {
   AuthedProfileRoute: typeof AuthedProfileRoute
   AuthedCheckoutCarIdRoute: typeof AuthedCheckoutCarIdRoute
+  AuthedDriversTokenRoute: typeof AuthedDriversTokenRoute
   AuthedProfileEditRoute: typeof AuthedProfileEditRoute
   AuthedTripsBookingIdRoute: typeof AuthedTripsBookingIdRoute
   AuthedTripsIndexRoute: typeof AuthedTripsIndexRoute
@@ -924,6 +944,7 @@ interface AuthedRouteChildren {
 const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedProfileRoute: AuthedProfileRoute,
   AuthedCheckoutCarIdRoute: AuthedCheckoutCarIdRoute,
+  AuthedDriversTokenRoute: AuthedDriversTokenRoute,
   AuthedProfileEditRoute: AuthedProfileEditRoute,
   AuthedTripsBookingIdRoute: AuthedTripsBookingIdRoute,
   AuthedTripsIndexRoute: AuthedTripsIndexRoute,

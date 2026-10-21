@@ -27,6 +27,7 @@ import { notifyGuestTripMessage } from './trip-message-email'
 import { POST_TRIP_MESSAGE_WINDOW_DAYS, tripMessageDue } from './trip-messages.ts'
 import {
     CHARGE_SELECT,
+    chargeCategoryTaxKey,
     ownerChargeBlockedReason,
     toChargeRow,
     type ChargeInitiator,
@@ -852,7 +853,7 @@ export async function createAdjustmentCharge(
         throw new Error('This guest has no saved card on this trip. Send them a payment link instead.')
     }
 
-    const tax = calculateTax([{ taxKey: input.category, amount: input.amount }], taxContextFor(booking))
+    const tax = calculateTax([{ taxKey: chargeCategoryTaxKey(input.category), amount: input.amount }], taxContextFor(booking))
     const charge = await insertCharge(admin, {
         bookingId: input.bookingId,
         kind: 'adjustment',

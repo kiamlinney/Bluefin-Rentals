@@ -9,7 +9,7 @@ import {
 import { EXTENSION_REQUEST_CUTOFF_MINUTES } from '@/lib/extension'
 import { MIN_LEAD_TIME_HOURS, PENDING_HOLD_MS } from '@/lib/availability'
 import { MILES_INCLUDED_PER_DAY } from '@/lib/distance'
-import { CHARGE_CATEGORIES } from '@/lib/charges'
+import { CHARGE_CATEGORIES, PET_HAIR_FEE_MINIMUM, SMOKING_FEE_MINIMUM } from '@/lib/charges'
 import { MN_RENTAL_MOTOR_VEHICLE_TAX, SHORT_TERM_MAX_DAYS } from '@/lib/tax'
 import { DELIVERY_FEE, DELIVERY_RADIUS_MILES, LISTED_PICKUP_FEE } from '@/lib/pickup'
 import { EXTRAS, extraPriceLabel } from '@/lib/extras'
@@ -91,10 +91,9 @@ function TermsOfService() {
 
             <Section id="eligibility">
                 <p>
-                    To rent a car you must be at least <OwnerDecision id="OD-MIN-AGE">minimum renter age</OwnerDecision>{' '}
-                    years old and hold a valid, unexpired driver's license that lets you drive the car in
-                    Minnesota. Every additional driver must be at least {MIN_DRIVER_AGE_YEARS} years old and hold a
-                    valid license too. <OwnerDecision id="OD-LICENSE-RULES">whether a license must have been held
+                    To rent a car you must be at least {MIN_DRIVER_AGE_YEARS} years old on the day your trip starts
+                    and hold a valid, unexpired driver's license that lets you drive the car in Minnesota. The same
+                    applies to every additional driver. <OwnerDecision id="OD-LICENSE-RULES">whether a license must have been held
                     for a minimum time, whether foreign licenses need an International Driving Permit, and whether
                     driving-record problems disqualify a renter</OwnerDecision>.
                 </p>
@@ -106,9 +105,14 @@ function TermsOfService() {
                     privacy policy.
                 </p>
                 <p>
+                    Additional drivers are verified the same way. When you add a driver to your trip, we email them
+                    a link. They sign in or create a {BUSINESS.name} account and verify their own driver's license
+                    through Stripe Identity before the trip starts. A driver who hasn't been verified may not drive
+                    the car.
+                </p>
+                <p>
                     At pickup we may check the license of whoever is collecting the car against the verified one.
-                    Additional drivers aren't verified online; we check their licenses in person. If a license is
-                    missing, expired, or doesn't match, we may refuse to hand over the car.{' '}
+                    If a license is missing, expired, or doesn't match, we may refuse to hand over the car.{' '}
                     <OwnerDecision id="OD-REFUSED-HANDOVER">what is refunded when we refuse to hand over the car
                     for that reason: treated as the guest cancelling, or something else</OwnerDecision>
                 </p>
@@ -246,10 +250,20 @@ function TermsOfService() {
                             carry passengers or goods for pay, or drive for a rideshare or delivery app:{' '}
                             <OwnerDecision id="OD-RIDESHARE">whether rideshare and delivery driving is allowed</OwnerDecision>;
                         </li>
-                        <li>smoke or vape in the car: <OwnerDecision id="OD-SMOKING">smoking rule, and the cleaning charge if broken</OwnerDecision>;</li>
-                        <li>bring an animal in the car: <OwnerDecision id="OD-PETS">pet rule (service animals are always allowed)</OwnerDecision>.</li>
+                        <li>smoke or vape anything in the car, including tobacco and cannabis.</li>
                     </ul>
                 </LegalReview>
+                <p>
+                    If the car comes back smelling of smoke, or with ash or burns in it, we charge a smoking fee of
+                    at least {money(SMOKING_FEE_MINIMUM)}, and more if cleaning the car and removing the smell costs
+                    more than that.
+                </p>
+                <p>
+                    Pets are welcome. Please return the car without excessive animal hair: if it needs extra
+                    cleaning for pet hair, we charge a fee of at least {money(PET_HAIR_FEE_MINIMUM)}, and more if the
+                    cleaning costs more than that. Service animals are always welcome, and the same applies to
+                    them.
+                </p>
                 <p>
                     Where the car may go: <OwnerDecision id="OD-TRAVEL-AREA">travel area: Minnesota only, the
                     neighbouring states, anywhere in the US; and whether Canada is allowed</OwnerDecision>.
@@ -361,8 +375,10 @@ function TermsOfService() {
             <Section id="costs">
                 <p>
                     We may charge your card on file for costs your trip causes, including {categoryList}. Mileage
-                    beyond your trip's allowance is charged at the per-mile rate shown when you booked. Other amounts
-                    reflect the actual cost to us, and we'll tell you what each charge is for. We only make these
+                    beyond your trip's allowance is charged at the per-mile rate shown when you booked. The smoking
+                    and pet hair fees are at least the amounts in{' '}
+                    <SectionLink to="use">{termsSection('use')}</SectionLink>. Other amounts reflect the actual cost
+                    to us, and we'll tell you what each charge is for. We only make these
                     charges once your trip has started. You'll receive a receipt for every charge.
                 </p>
                 <p>

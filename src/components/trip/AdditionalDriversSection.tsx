@@ -1,8 +1,15 @@
 import { useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { UserPlus, X } from 'lucide-react'
-import { removeAdditionalDriver } from '@/lib/db'
-import { MAX_ADDITIONAL_DRIVERS, type TripDriver } from '@/lib/additional-drivers.ts'
+import { removeAdditionalDriver, resendDriverInvite } from '@/lib/db'
+import {
+    DRIVER_STATUS_LABEL,
+    MAX_ADDITIONAL_DRIVERS,
+    type DriverStatus,
+    type TripDriver,
+} from '@/lib/additional-drivers.ts'
+import { formatBusinessDateTime } from '@/lib/dates'
+import { cn } from '@/lib/utils'
 import { TripSection } from './TripSection'
 import { AddDriverDialog } from './AddDriverDialog'
 
@@ -12,26 +19,47 @@ import { AddDriverDialog } from './AddDriverDialog'
 // their driver may do, the host is told what to check at pickup. One component
 // so the two views cannot disagree about who is on a trip.
 
+const STATUS_TONE: Record<DriverStatus, string> = {
+    verified: 'bg-pine-50 text-pine-700 border-pine-500/30',
+    invited: 'bg-subtle text-muted border-line',
+    'needs-licence': 'bg-amber-50 text-amber-800 border-amber-200',
+    'too-young': 'bg-red-50 text-red-800 border-red-200',
+    blocked: 'bg-red-50 text-red-800 border-red-200',
+}
+
+function StatusChip({ status }: { status: DriverStatus }) {
+    return (
+        <span className={cn('inline-block mt-1 text-xs font-semibold border rounded-full px-2 py-0.5', STATUS_TONE[status])}>
+            {DRIVER_STATUS_LABEL[status]}
+        </span>
+    )
+}
+
 export function AdditionalDriversSection({
     bookingId,
     drivers,
     voice,
     canManage,
+    tripStart,
 }: {
     bookingId: string
     drivers: TripDriver[]
     voice: 'guest' | 'host'
     /** False once the trip has started, or for a trip that isn't confirmed. */
     canManage: boolean
+    tripStart: string
 }) {
     const router = useRouter()
     const [adding, setAdding] = useState(false)
     const [removingId, setRemovingId] = useState<string | null>(null)
+    const [resendingId, setResendingId] = useState<string | null>(null)
+    const [notice, setNotice] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
 
     const remove = async (driverId: string) => {
         setRemovingId(driverId)
         setError(null)
+        setNotice(null)
         try {
             await removeAdditionalDriver({ data: { driverId } })
             // invalidate() rather than a reload: the loader refetches and the
@@ -41,6 +69,21 @@ export function AdditionalDriversSection({
             setError(e instanceof Error ? e.message : 'Could not remove that driver.')
         } finally {
             setRemovingId(null)
+        }
+    }
+
+    const resend = async (driver: TripDriver) => {
+        setResendingId(driver.id)
+        setError(null)
+        setNotice(null)
+        try {
+            await resendDriverInvite({ data: { driverId: driver.id } })
+            setNotice(`A new invite is on its way to ${driver.email}. The old link no longer works.`)
+            await router.invalidate()
+        } catch (e: unknown) {
+            setError(e instanceof Error ? e.message : 'Could not send the invite.')
+        } finally {
+            setResendingId(null)
         }
     }
 
@@ -64,8 +107,8 @@ export function AdditionalDriversSection({
         >
             <p className="text-sm text-muted">
                 {voice === 'guest'
-                    ? "They can drive on this trip once approved, but can't pick the car up or drop it off without you. You must be present for pickup and drop-off."
-                    : 'Check each licence at pickup. Nothing about these drivers has been verified online.'}
+                    ? "Each driver verifies their own licence from the link we email them, before the trip starts. Until then they can't drive. They can't pick the car up or drop it off without you: you must be present for pickup and drop-off."
+                    : "Only a driver marked Licence verified may drive. Check each licence at pickup against the name and date of birth here."}
             </p>
 
             {drivers.length === 0 ? (
@@ -84,6 +127,27 @@ export function AdditionalDriversSection({
                                     typed it and doesn't need it read back. */}
                                 {voice === 'host' && (
                                     <p className="text-sm text-muted">Born {driver.date_of_birth}</p>
+                                )}
+                                <StatusChip status={driver.status} />
+                                {driver.status === 'invited' && (
+                                    <p className="text-xs text-muted mt-1">
+                                        {driver.invite_sent_at
+                                            ? `Invite emailed ${formatBusinessDateTime(driver.invite_sent_at)}.`
+                                            : "The invite email didn't go out. Send it again."}
+                                        {canManage && (
+                                            <>
+                                                {' '}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => resend(driver)}
+                                                    disabled={resendingId === driver.id}
+                                                    className="font-semibold text-pine-500 hover:underline cursor-pointer disabled:opacity-50"
+                                                >
+                                                    {resendingId === driver.id ? 'Sending…' : 'Resend invite'}
+                                                </button>
+                                            </>
+                                        )}
+                                    </p>
                                 )}
                             </div>
 
@@ -109,11 +173,13 @@ export function AdditionalDriversSection({
                 </p>
             )}
 
+            {notice && <p className="text-sm text-muted">{notice}</p>}
             {error && <p className="text-sm text-red-700">{error}</p>}
 
             {adding && (
                 <AddDriverDialog
                     bookingId={bookingId}
+                    tripStart={tripStart}
                     onClose={() => setAdding(false)}
                     onAdded={() => {
                         setAdding(false)

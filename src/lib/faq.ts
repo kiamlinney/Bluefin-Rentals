@@ -6,6 +6,8 @@ import { DELIVERY_FEE, DELIVERY_RADIUS_MILES, LISTED_PICKUP_FEE } from './pickup
 import { MIN_LEAD_TIME_HOURS } from './availability'
 import { BUSINESS, DAILY_HOURS } from './business'
 import { DEPOSIT_PLACE_BEFORE_HOURS, DEPOSIT_RELEASE_AFTER_HOURS, formatDepositAmount } from './deposit'
+import { MAX_ADDITIONAL_DRIVERS, MIN_DRIVER_AGE_YEARS } from './additional-drivers'
+import { PET_HAIR_FEE_MINIMUM, SMOKING_FEE_MINIMUM } from './charges'
 
 export type FaqItem = { question: string; answer: string }
 
@@ -43,6 +45,21 @@ export const FAQS: FaqItem[] = [
         answer:
             "A valid driver's license and a credit or debit card. Your license is verified through Stripe Identity during checkout — you'll photograph the front and back and take a selfie, and it's usually confirmed within a minute.",
     },
+    {
+        question: 'What is the minimum age to rent?',
+        answer:
+            `${MIN_DRIVER_AGE_YEARS}. You, and every additional driver, must be at least ${MIN_DRIVER_AGE_YEARS} years old on the day the trip starts.`,
+    },
+    {
+        question: 'Can I add a second driver?',
+        answer:
+            `Yes, up to ${MAX_ADDITIONAL_DRIVERS} per trip, from your trip page before the trip starts. We email each driver a link to verify their own driver's license, the same way you did. They need to finish that before the trip starts, and they must be at least ${MIN_DRIVER_AGE_YEARS} too.`,
+    },
+    {
+        question: 'Are pets or smoking allowed in the car?',
+        answer:
+            `Pets are welcome, but if the car comes back with excessive animal hair we charge a cleaning fee of at least $${PET_HAIR_FEE_MINIMUM}. Smoking and vaping aren't allowed. A car returned smelling of smoke, or with ash or burns, is charged a smoking fee of at least $${SMOKING_FEE_MINIMUM}. Either fee can be more if the cleaning costs more.`,
+    },
     // Card saving and the deposit: ImportantFiles/payments-overview.md and
     // deposit.md, and the payment and deposit sections of /policies/terms.
     {
@@ -62,13 +79,10 @@ export const FAQS: FaqItem[] = [
 // on the page. Move an entry into FAQS above once its answer is confirmed;
 // don't guess, since these are the terms customers will hold you to.
 export const PENDING_FAQS: string[] = [
-    'What is the minimum age to rent?',
     'Do I need my own insurance, or is coverage included?',
     'Is there a mileage limit?',
     'What is the cancellation policy?',
     'What is the fuel policy?',
-    'Can I add a second driver?',
-    'Are pets or smoking allowed in the car?',
 ]
 
 export function faqJsonLd() {

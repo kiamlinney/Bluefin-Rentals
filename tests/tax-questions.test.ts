@@ -35,7 +35,7 @@ describe('accountant questions from tax-todo.md', () => {
     it("turns item 4's table into questions, one per charge", () => {
         const item4 = topics.find(t => t.number === 4)!
         const rows = item4.questions.filter(q => q.text.includes(': is it taxable?'))
-        expect(rows).toHaveLength(14)
+        expect(rows).toHaveLength(15)
         expect(rows.find(q => q.text.includes('Prepaid refuel'))!.text)
             .toBe('Prepaid refuel ($70/trip): is it taxable? We charge tax: Yes. Doubt: Motor fuel is generally exempt from sales tax')
         expect(rows.find(q => q.text.includes('Child seat'))!.text).toBe('Child seat ($25/trip): is it taxable? We charge tax: Yes.')

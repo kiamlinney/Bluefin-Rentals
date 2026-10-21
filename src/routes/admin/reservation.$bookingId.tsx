@@ -436,6 +436,7 @@ function ReservationDetailsPage() {
                             drivers={drivers}
                             voice="host"
                             canManage={false}
+                            tripStart={booking.start_time}
                         />
 
                         {/* The exact messages the guest was sent, lockbox code

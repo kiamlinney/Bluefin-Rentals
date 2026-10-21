@@ -623,6 +623,41 @@ Needs `supabase/migrations/20261019120000_trip_messages.sql` run first (its chec
 
 **Pass** if all of the above.
 
+#### Test 24: Minimum age, driver invites, and the smoking fee (added 2026-10-20)
+Needs `supabase/migrations/20261020120000_driver_invites.sql` run first (its check should
+print "OK"). You need two **non-admin** accounts: "the guest" and "the driver", each with an
+inbox you can read (Gmail plus-addressing works: `you+guest@gmail.com`, `you+driver@gmail.com`).
+Use a private window for the driver.
+
+**Do:**
+1. As the guest, on **Profile → Edit**, set your date of birth so you turn 25 a week after a
+   trip's start. Start a checkout for that trip.
+2. Fix the date of birth to an adult one and book the trip with `4242…`.
+3. On the trip page, **Add a driver**: the driver's name and email, born 2005-01-01. Then
+   again with an adult date of birth.
+4. In the private window, open the invite email's **Verify your licence** link. Sign up as the
+   driver, accept, and run the Stripe Identity check (the sandbox passes any test document).
+5. Back on the guest's trip page, press **Resend invite** on a second driver you add, then
+   open the *first* email's link for that driver.
+6. As an owner, move the trip's start into the past (the SQL from Test 23 step 5, without
+   `status = 'completed'`). Open **Charge guest**, choose **Smoking**, change the amount to
+   $100 and charge it.
+
+**Expect:**
+- Step 1: the driver form refuses before the ID step: "You must be at least 25 years old on
+  the day your trip starts". No booking row is created.
+- Step 3: the 2005 driver is refused ("at least 25 on the day the trip starts"); the adult one
+  is added and shows **Invite sent**. An "added you as a driver" email reaches the driver.
+  The owners' "added a driver" email still arrives.
+- Step 4: the invite page names the car and dates, with no lockbox code. After the check, it
+  reads "Your licence is verified", and both trip pages (guest and admin) show **Licence
+  verified** for that driver.
+- Step 5: the old link says "This link no longer works"; the new one works.
+- Step 6: Smoking pre-fills $250.00. The $100 charge goes through, with tax as cleaning is
+  taxed.
+
+**Pass** if all of the above.
+
 ### 1c. When you're done
 
 - [ ] Stop the listener (Ctrl+C). Nothing to change back in `.env`.
