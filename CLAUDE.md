@@ -542,7 +542,10 @@ browser pages import** — type-only imports are fine.
   Both fees are taxed as `cleaning`, and the server used to pass the id. **They open at
   pickup**: `ownerChargeBlockedReason` (`charges.ts`) adds a start-time rule on top of
   `ownerChargeAllowed`'s status rule, and the reservation page shows its reason in place of
-  the button. **The deposit hold and saved-card charges are independent.** The card is
+  the button. **The trip card's charge buttons open that same dialog**: "Charge guest"
+  mid-trip and "Charge for incidentals" once it has ended. It's one instance, through
+  `TripChargesSection`'s `charging`/`onChargingChange`, never a second form. Until
+  2026-10-20 the ended-trip button only scrolled down to "Charge guest". **The deposit hold and saved-card charges are independent.** The card is
   chargeable from checkout on, and the hold only guarantees funds for damage. Before
   2026-10-07, Charge guest worked days before a trip (on a trip with no hold yet), which
   looked like a deposit bug but was this missing rule.

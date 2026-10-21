@@ -40,6 +40,8 @@ export function TripChargesSection({
     hasCard = false,
     suggestedMileage = null,
     taxContext,
+    charging,
+    onChargingChange,
     onChanged,
 }: {
     bookingId: string
@@ -52,9 +54,18 @@ export function TripChargesSection({
     suggestedMileage?: { amount: number; description: string } | null
     /** Host only: how this trip is taxed, so the form shows the tax it will add. */
     taxContext?: TaxContext
+    /**
+     * Host only: whether the "Charge guest" dialog is open, for a page that opens
+     * it from somewhere else too (the reservation page's "Charge for incidentals").
+     * Left out, the section keeps its own state.
+     */
+    charging?: boolean
+    onChargingChange?: (open: boolean) => void
     onChanged: () => void
 }) {
-    const [newCharge, setNewCharge] = useState(false)
+    const [ownNewCharge, setOwnNewCharge] = useState(false)
+    const newCharge = charging ?? ownNewCharge
+    const setNewCharge = onChargingChange ?? setOwnNewCharge
     const [refunding, setRefunding] = useState<ChargeRow | null>(null)
 
     // A guest doesn't need to see a request an owner declined, or an extension
@@ -139,7 +150,7 @@ export function TripChargesSection({
                 </ul>
             )}
 
-            {newCharge && (
+            {canCharge && newCharge && (
                 <NewChargeDialog
                     bookingId={bookingId}
                     hasCard={hasCard}

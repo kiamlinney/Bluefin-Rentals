@@ -190,6 +190,10 @@ function ReservationDetailsPage() {
     const [extending, setExtending] = useState(false)
     const [addingExtras, setAddingExtras] = useState(false)
     const [notice, setNotice] = useState<string | null>(null)
+    // One "Charge guest" dialog, opened from the Additional charges section, the
+    // trip card's "Charge guest" mid-trip, or "Charge for incidentals" once it ends.
+    const [charging, setCharging] = useState(false)
+    const chargeBlockedReason = ownerChargeBlockedReason(booking, now)
 
     // Changes we make for a guest who asked by text or call: no request for
     // anyone to approve, charged to their card on the spot (the dialogs warn
@@ -387,27 +391,27 @@ function ReservationDetailsPage() {
                             onChanged={() => router.invalidate()}
                         />
 
-                        <div id="additional-charges">
-                            <TripChargesSection
-                                bookingId={booking.id}
-                                charges={payments.charges}
-                                voice="host"
-                                // The server's rule: confirmed, completed, or
-                                // cancelled once the guest already had the car,
-                                // and only from pickup on.
-                                chargeBlockedReason={ownerChargeBlockedReason(booking, now)}
-                                hasCard={payments.hasCard}
-                                // The one pre-filled amount: the overage at the per-mile
-                                // rate the guest was shown when booking. The owner still
-                                // confirms it.
-                                suggestedMileage={overage.amount > 0 ? {
-                                    amount: overage.amount,
-                                    description: `${formatMiles(overage.milesOver)} miles over the ${formatMiles(totalMilesIncluded)}-mile allowance, at $${perMileFee.toFixed(2)} per mile`,
-                                } : null}
-                                taxContext={taxContextFromQuote(receipt.quote)}
-                                onChanged={() => router.invalidate()}
-                            />
-                        </div>
+                        <TripChargesSection
+                            bookingId={booking.id}
+                            charges={payments.charges}
+                            voice="host"
+                            // The server's rule: confirmed, completed, or
+                            // cancelled once the guest already had the car,
+                            // and only from pickup on.
+                            chargeBlockedReason={chargeBlockedReason}
+                            hasCard={payments.hasCard}
+                            // The one pre-filled amount: the overage at the per-mile
+                            // rate the guest was shown when booking. The owner still
+                            // confirms it.
+                            suggestedMileage={overage.amount > 0 ? {
+                                amount: overage.amount,
+                                description: `${formatMiles(overage.milesOver)} miles over the ${formatMiles(totalMilesIncluded)}-mile allowance, at $${perMileFee.toFixed(2)} per mile`,
+                            } : null}
+                            taxContext={taxContextFromQuote(receipt.quote)}
+                            charging={charging}
+                            onChargingChange={setCharging}
+                            onChanged={() => router.invalidate()}
+                        />
 
                         <section className="space-y-1">
                             <h3 className="text-xs font-bold uppercase tracking-wider text-black">Cancellation Policy</h3>
@@ -534,12 +538,15 @@ function ReservationDetailsPage() {
                                         This trip ended{' '}
                                         <span className="font-semibold">{formatBusinessDateTime(endDate)}</span>.
                                     </p>
-                                    <a
-                                        href="#additional-charges"
-                                        className="block text-center w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
-                                    >
-                                        Charge for incidentals
-                                    </a>
+                                    {!chargeBlockedReason && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setCharging(true)}
+                                            className="w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+                                        >
+                                            Charge for incidentals
+                                        </button>
+                                    )}
                                 </div>
                             ) : hasStarted ? (
                                 <div className="flex flex-col gap-y-2">
@@ -547,6 +554,17 @@ function ReservationDetailsPage() {
                                         This trip ends in <span className="font-semibold">{endsIn}.</span>
                                     </p>
                                     {tripActions}
+                                    {/* Charges open at pickup, so a cost that
+                                        comes up mid-trip can be billed now. */}
+                                    {!chargeBlockedReason && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setCharging(true)}
+                                            className="w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+                                        >
+                                            Charge guest
+                                        </button>
+                                    )}
                                 </div>
                             ) : (
                                 <div className="flex flex-col gap-y-2">

@@ -430,7 +430,8 @@ future (the second guest's booking from Test 19 works).
 ```sql
 update public.bookings set start_time = now() - interval '1 day' where id = 'BOOKING_ID';
 ```
-- Admin: "This trip ends in …". **No** Swap vehicle, **no** Cancel trip.
+- Admin: "This trip ends in …", **Charge guest** (opens the same dialog as the one under
+  Additional charges). **No** Swap vehicle, **no** Cancel trip.
 - Guest: "Your trip ends in …", **Extend trip** and **Cancel trip** (open the cancel dialog:
   it should say you **won't be refunded**; then close it). **No** Request extras.
 
