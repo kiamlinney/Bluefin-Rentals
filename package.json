@@ -12,6 +12,9 @@
     "start": "srvx serve --prod --entry dist/server/server.js --static ../client",
     "test": "tsc --noEmit -p tests/tsconfig.json && vitest run",
     "test:watch": "vitest",
+    "test:smoke": "playwright test --project=smoke-desktop --project=smoke-phone",
+    "test:smoke:live": "E2E_BASE_URL=https://rentbluefin.com playwright test --project=smoke-desktop --project=smoke-phone",
+    "test:e2e": "playwright test --project=checkout",
     "emails": "node scripts/email-previews.mjs",
     "gen:types": "supabase gen types typescript --linked --schema public > /tmp/db.types.ts && mv /tmp/db.types.ts src/lib/database.types.ts"
   },
@@ -41,6 +44,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@types/react": "^19.2.8",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^4.3.4",

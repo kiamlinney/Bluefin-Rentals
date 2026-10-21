@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { finishChargePayment, getChargePayLink } from '@/lib/payments'
 import { SIGNED_OUT } from '@/lib/signed-out'
-import { stripeAppearance, stripePromise } from '@/lib/stripe-client'
+import { paymentElementOptions, stripeAppearance, stripePromise } from '@/lib/stripe-client'
 import { chargeKindLabel, chargeTotal } from '@/lib/charges'
 import { formatBusinessDateTime } from '@/lib/dates'
 import { displayTaxLines } from '@/lib/tax'
@@ -141,7 +141,7 @@ function PayForm({
 
     return (
         <div className="bg-surface border border-line rounded-2xl p-6 space-y-4">
-            <PaymentElement options={{ wallets: { applePay: 'auto', googlePay: 'auto' } }} />
+            <PaymentElement options={paymentElementOptions} />
             <p className="text-xs text-muted">
                 The card you pay with is saved to this trip and used as your{' '}
                 <Link to="/policies/terms" target="_blank" className="underline">terms of service</Link> describe.

@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 .env
+.env.e2e
+
+# Playwright output
+test-results
+playwright-report
 
 ClaudeFiles
 email-previews

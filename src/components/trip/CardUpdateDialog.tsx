@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { finishChargePayment, finishTripCardUpdate, startTripCardUpdate } from '@/lib/payments'
-import { stripeAppearance, stripePromise } from '@/lib/stripe-client'
+import { paymentElementOptions, stripeAppearance, stripePromise } from '@/lib/stripe-client'
 import { DEPOSIT_PLACE_BEFORE_HOURS, formatDepositAmount } from '@/lib/deposit'
 import { DialogError, ModalShell, primaryButtonClass, secondaryButtonClass } from './ModalShell'
 
@@ -155,7 +155,7 @@ function CardForm({
 
     return (
         <div className="space-y-4">
-            <PaymentElement options={{ wallets: { applePay: 'auto', googlePay: 'auto' } }} />
+            <PaymentElement options={paymentElementOptions} />
             <DialogError message={error} />
             <div className="flex gap-3 justify-end">
                 <button type="button" onClick={onClose} disabled={working} className={secondaryButtonClass}>

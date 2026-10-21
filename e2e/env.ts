@@ -1,0 +1,134 @@
+// The environment the browser tests run the site with. Shared by the server
+// script (e2e/server.ts), the Playwright config and the specs, so all three
+// agree on which database and which Stripe account they're talking to.
+//
+// Nothing here comes from `.env`. That file holds the dev setup (shared
+// database, real Gmail), and a test run must never reach either.
+//
+// - Supabase: the local stack in e2e/supabase, read from `supabase status`.
+//   Its keys are the CLI's public demo keys, the same on every machine.
+// - Stripe: `.env.e2e` (git-ignored), holding the e2e sandbox's test keys.
+//   Without it, placeholders stand in: the smoke suite never reaches Stripe,
+//   and the checkout suite refuses to run.
+
+import { execFileSync } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { parse } from 'dotenv'
+
+export const ROOT = fileURLToPath(new URL('..', import.meta.url))
+export const E2E_PORT = 4173
+export const E2E_ORIGIN = `http://localhost:${E2E_PORT}`
+
+const PLACEHOLDER_SECRET = 'sk_test_placeholder'
+const PLACEHOLDER_PUBLISHABLE = 'pk_test_placeholder'
+
+export type LocalSupabase = { url: string; anonKey: string; serviceRoleKey: string }
+
+export function localSupabase(): LocalSupabase {
+    let out: string
+    try {
+        out = execFileSync('npx', ['supabase', 'status', '--workdir', 'e2e', '-o', 'env'], {
+            cwd: ROOT,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'ignore'],
+        })
+    } catch {
+        throw new Error(
+            'The local test database is not running. Start Docker, then run: npx supabase start --workdir e2e',
+        )
+    }
+    const status = parse(out)
+    const url = status.API_URL
+    const anonKey = status.ANON_KEY
+    const serviceRoleKey = status.SERVICE_ROLE_KEY
+    if (!url || !anonKey || !serviceRoleKey) {
+        throw new Error('`supabase status` gave no API_URL / ANON_KEY / SERVICE_ROLE_KEY')
+    }
+    return { url, anonKey, serviceRoleKey }
+}
+
+export type E2eStripe = { secretKey: string; publishableKey: string; real: boolean }
+
+export function e2eStripe(): E2eStripe {
+    const file = `${ROOT}.env.e2e`
+    const values = existsSync(file) ? parse(readFileSync(file)) : {}
+    const secretKey = values.E2E_STRIPE_SECRET_KEY || PLACEHOLDER_SECRET
+    const publishableKey = values.E2E_STRIPE_PUBLISHABLE_KEY || PLACEHOLDER_PUBLISHABLE
+    return {
+        secretKey,
+        publishableKey,
+        real: secretKey !== PLACEHOLDER_SECRET && publishableKey !== PLACEHOLDER_PUBLISHABLE,
+    }
+}
+
+// The local database must have the live schema. It's built from
+// e2e/supabase/migrations, and src/lib/database.types.ts is generated from the
+// live database, so comparing the two catches a migration that was run on live
+// but never added here. Generator versions differ in parentheses, whitespace and
+// one header block, so those are ignored.
+export function assertSchemaMatchesTypes() {
+    const local = execFileSync(
+        'npx', ['supabase', 'gen', 'types', 'typescript', '--local', '--workdir', 'e2e', '--schema', 'public'],
+        { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+    )
+    const committed = readFileSync(`${ROOT}src/lib/database.types.ts`, 'utf8')
+    const normalize = (types: string) => types
+        .replace(/\/\/.*$/gm, '')
+        .replace(/__InternalSupabase:\s*\{[^}]*\}/, '')
+        .replace(/[\s()]/g, '')
+    if (normalize(local) !== normalize(committed)) {
+        throw new Error(
+            'The local test database no longer matches src/lib/database.types.ts. Copy the new ' +
+            'migration into e2e/supabase/migrations, then run: npx supabase db reset --local --workdir e2e',
+        )
+    }
+}
+
+// Refuses anything that could touch production: a database that isn't on this
+// machine, or a Stripe key that isn't a test key.
+export function assertSafe(supabase: LocalSupabase, stripe: E2eStripe) {
+    const host = new URL(supabase.url).hostname
+    if (host !== '127.0.0.1' && host !== 'localhost') {
+        throw new Error(`Refusing to run browser tests against a non-local database: ${supabase.url}`)
+    }
+    if (!stripe.secretKey.startsWith('sk_test_') && !stripe.secretKey.startsWith('rk_test_')) {
+        throw new Error('Refusing to run browser tests: E2E_STRIPE_SECRET_KEY is not a test key')
+    }
+    if (!stripe.publishableKey.startsWith('pk_test_')) {
+        throw new Error('Refusing to run browser tests: E2E_STRIPE_PUBLISHABLE_KEY is not a test key')
+    }
+}
+
+// Every variable the app reads (CLAUDE.md, "Environment variables"), set
+// explicitly. Real environment variables beat both Vite's `.env` loading at
+// build time and srvx's at run time, so nothing from `.env` leaks in.
+export function serverEnv(
+    supabase: LocalSupabase,
+    stripe: E2eStripe,
+    webhookSecret: string,
+): Record<string, string> {
+    return {
+        VITE_SUPABASE_URL: supabase.url,
+        VITE_SUPABASE_ANON_KEY: supabase.anonKey,
+        SUPABASE_URL: supabase.url,
+        SUPABASE_SERVICE_ROLE_KEY: supabase.serviceRoleKey,
+        VITE_STRIPE_PUBLISHABLE_KEY: stripe.publishableKey,
+        STRIPE_SECRET_KEY: stripe.secretKey,
+        STRIPE_WEBHOOK_SECRET: webhookSecret,
+        STRIPE_IDENTITY_RESTRICTED_KEY: '',
+        // Empty, so sendEmail throws and every email is skipped. The notify
+        // functions never throw, so a checkout carries on without them.
+        GMAIL_CLIENT_ID: '',
+        GMAIL_CLIENT_SECRET: '',
+        GMAIL_REFRESH_TOKEN: '',
+        MAPBOX_TOKEN: '',
+        ADMIN_NOTIFICATION_EMAIL: 'owners@e2e.invalid',
+        SITE_URL: E2E_ORIGIN,
+        VITE_SITE_URL: E2E_ORIGIN,
+        CRON_SECRET: 'e2e-cron-secret',
+        VITE_ALLOW_INDEXING: 'false',
+        VITE_BOOKINGS_PAUSED: 'false',
+        PORT: String(E2E_PORT),
+    }
+}

@@ -1,0 +1,60 @@
+# Runs on every push and pull request to main. With Railway's "Wait for CI"
+# switched on, Railway deploys a commit only once both jobs pass.
+#
+# Neither job needs a secret. The unit tests fake Stripe and Supabase
+# (tests/setup.ts), and the smoke suite runs against a local database with
+# placeholder Stripe keys. The checkout browser test (npm run test:e2e) needs
+# real sandbox keys, so it runs on Liam's machine only for now.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Type-check, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # The production build, as Railway runs it. No VITE_ variables are set,
+      # so nothing real can be baked into this bundle.
+      - run: npm run build
+
+  smoke:
+    name: Browser smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Start the local test database
+        run: npx supabase start --workdir e2e
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:smoke
+      - name: Keep the report when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
