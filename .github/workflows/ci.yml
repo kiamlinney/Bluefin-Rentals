@@ -38,6 +38,16 @@ jobs:
     name: Browser smoke tests
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    env:
+      # The Supabase CLI downloads its images from Amazon's public registry
+      # (public.ecr.aws) by default, which refuses GitHub's shared runners once
+      # they've downloaded too much ("toomanyrequests: Data limit exceeded").
+      # Supabase publishes the same images to GitHub's registry, which this
+      # switches to.
+      SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,10 +55,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # The images come from a public registry that sometimes refuses GitHub's
-      # shared runners ("toomanyrequests: Data limit exceeded"). The CLI retries
-      # each download a few times; this retries the whole start after a pause.
+      # Signed-in downloads from ghcr.io, with the token GitHub gives every run.
+      - name: Sign in to GitHub's image registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      # A download can still fail or hang, so: the CLI retries each image, this
+      # retries the whole start, and the step gives up after 10 minutes rather
+      # than using the job's 20.
       - name: Start the local test database
+        timeout-minutes: 10
         run: |
           for attempt in 1 2 3; do
             npx supabase start --workdir e2e && exit 0

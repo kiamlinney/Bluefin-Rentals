@@ -95,8 +95,13 @@ which is where the `--static` unstyled site, the checkout `key` remount and the 
     It asks the running database container via `docker exec … psql` on purpose, not
     `supabase gen types`. That command starts an extra `postgres-meta` container, whose
     image download GitHub's shared runners get refused ("toomanyrequests: Data limit
-    exceeded"), and it doesn't retry. That was CI's first failure, 2026-10-21. CI's
-    `supabase start` is wrapped in a 3-try loop for the same registry limit. Don't build the test database from
+    exceeded"), and it doesn't retry. That was CI's first failure, 2026-10-21.
+  - **CI downloads Supabase's images from `ghcr.io`, not Amazon's `public.ecr.aws`.**
+    `SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io` sets this, and the job signs in with the
+    run's `GITHUB_TOKEN`. In the first green run, 2026-10-21, Amazon refused every image.
+    The CLI fell back to `ghcr.io` by itself after 4s and 8s retries, but the setting skips
+    Amazon entirely. `supabase start` is also wrapped in a 3-try loop with a 10-minute step
+    limit. Don't build the test database from
     `supabase/schema.sql`: it is stale (6 of 23 tables).
 - **Stripe: a separate "e2e" sandbox**, its test keys in git-ignored `.env.e2e` (see
   `.env.e2e.example`). Not the dev sandbox, whose event destination forwards to
