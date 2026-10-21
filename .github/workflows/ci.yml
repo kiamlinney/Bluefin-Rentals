@@ -45,8 +45,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The images come from a public registry that sometimes refuses GitHub's
+      # shared runners ("toomanyrequests: Data limit exceeded"). The CLI retries
+      # each download a few times; this retries the whole start after a pause.
       - name: Start the local test database
-        run: npx supabase start --workdir e2e
+        run: |
+          for attempt in 1 2 3; do
+            npx supabase start --workdir e2e && exit 0
+            echo "supabase start failed (attempt $attempt of 3)"
+            npx supabase stop --workdir e2e --no-backup || true
+            sleep 60
+          done
+          exit 1
       - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:smoke
       - name: Keep the report when something fails

@@ -15,6 +15,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'dotenv'
+import ts from 'typescript'
 
 export const ROOT = fileURLToPath(new URL('..', import.meta.url))
 export const E2E_PORT = 4173
@@ -65,33 +66,95 @@ export function e2eStripe(): E2eStripe {
 // The local database must have the live schema. It's built from
 // e2e/supabase/migrations, and src/lib/database.types.ts is generated from the
 // live database, so comparing the two catches a migration that was run on live
-// but never added here. Generator versions differ in parentheses, whitespace and
-// one header block, so those are ignored.
+// but never added here.
+//
+// It compares names: every table and view column, and every enum value. That's
+// what a forgotten migration changes. It asks the running database container
+// directly rather than running `supabase gen types`, which starts one more
+// container (postgres-meta) and so one more image download. GitHub's runners
+// share IP addresses, the image registry refuses them when they've downloaded
+// too much ("toomanyrequests"), and `gen types` doesn't retry.
+const DB_CONTAINER = 'supabase_db_bluefin-e2e' // supabase_db_<project_id in config.toml>
+
 export function assertSchemaMatchesTypes() {
-    let local: string
-    try {
-        // --debug changes nothing on stdout; it's the only way the CLI says
-        // why it failed (without it, stderr is just "Connecting to db 5432").
-        local = execFileSync(
-            'npx',
-            ['supabase', 'gen', 'types', 'typescript', '--local', '--workdir', 'e2e', '--schema', 'public', '--debug'],
-            { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-        )
-    } catch (error) {
-        const stderr = (error as { stderr?: string }).stderr?.trim().split('\n').slice(-20).join('\n')
-        throw new Error(`Couldn't generate types from the local test database:\n${stderr || String(error)}`)
+    const live = typesFileSchema(readFileSync(`${ROOT}src/lib/database.types.ts`, 'utf8'))
+    const local = localDatabaseSchema()
+    const missing = [...live].filter(name => !local.has(name))
+    const extra = [...local].filter(name => !live.has(name))
+    if (missing.length || extra.length) {
+        throw new Error([
+            'The local test database no longer matches src/lib/database.types.ts.',
+            ...missing.map(name => `  in the types, not the test database: ${name}`),
+            ...extra.map(name => `  in the test database, not the types: ${name}`),
+            'Copy the new migration into e2e/supabase/migrations, then run:',
+            '  npx supabase db reset --local --workdir e2e',
+        ].join('\n'))
     }
-    const committed = readFileSync(`${ROOT}src/lib/database.types.ts`, 'utf8')
-    const normalize = (types: string) => types
-        .replace(/\/\/.*$/gm, '')
-        .replace(/__InternalSupabase:\s*\{[^}]*\}/, '')
-        .replace(/[\s()]/g, '')
-    if (normalize(local) !== normalize(committed)) {
-        throw new Error(
-            'The local test database no longer matches src/lib/database.types.ts. Copy the new ' +
-            'migration into e2e/supabase/migrations, then run: npx supabase db reset --local --workdir e2e',
-        )
+}
+
+function psql(sql: string): string[][] {
+    const out = execFileSync(
+        'docker', ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-At', '-F', '\t', '-c', sql],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    )
+    return out.split('\n').filter(Boolean).map(line => line.split('\t'))
+}
+
+function localDatabaseSchema(): Set<string> {
+    const columns = psql(
+        "select table_name, column_name from information_schema.columns where table_schema = 'public'",
+    )
+    const enums = psql(`
+        select t.typname, e.enumlabel
+        from pg_type t
+        join pg_enum e on e.enumtypid = t.oid
+        join pg_namespace n on n.oid = t.typnamespace
+        where n.nspname = 'public'`)
+    return new Set([
+        ...columns.map(([table, column]) => `column ${table}.${column}`),
+        ...enums.map(([type, value]) => `enum ${type}.${value}`),
+    ])
+}
+
+// The same names, read out of the generated types: Database.public.Tables and
+// .Views (each one's Row), and .Enums (each one's string literals).
+function typesFileSchema(source: string): Set<string> {
+    const file = ts.createSourceFile('database.types.ts', source, ts.ScriptTarget.Latest)
+    const database = file.statements.find(
+        (s): s is ts.TypeAliasDeclaration => ts.isTypeAliasDeclaration(s) && s.name.text === 'Database',
+    )
+    if (!database) throw new Error('No `Database` type in src/lib/database.types.ts')
+    const pub = members(members(database.type).get('public'))
+    const names = new Set<string>()
+    for (const section of ['Tables', 'Views']) {
+        for (const [table, shape] of members(pub.get(section))) {
+            for (const column of members(members(shape).get('Row')).keys()) {
+                names.add(`column ${table}.${column}`)
+            }
+        }
     }
+    for (const [type, union] of members(pub.get('Enums'))) {
+        const literals = union && ts.isUnionTypeNode(union) ? union.types : union ? [union] : []
+        for (const literal of literals) {
+            if (ts.isLiteralTypeNode(literal) && ts.isStringLiteral(literal.literal)) {
+                names.add(`enum ${type}.${literal.literal.text}`)
+            }
+        }
+    }
+    return names
+}
+
+// A type literal's properties by name. Anything else (`[_ in never]: never` for
+// an empty section) has none.
+function members(node: ts.TypeNode | undefined): Map<string, ts.TypeNode | undefined> {
+    const result = new Map<string, ts.TypeNode | undefined>()
+    if (!node || !ts.isTypeLiteralNode(node)) return result
+    for (const member of node.members) {
+        if (ts.isPropertySignature(member) && member.name && (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))) {
+            result.set(member.name.text, member.type)
+        }
+    }
+    return result
 }
 
 // Refuses anything that could touch production: a database that isn't on this

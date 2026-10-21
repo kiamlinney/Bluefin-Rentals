@@ -85,7 +85,12 @@ which is where the `--static` unstyled site, the checkout `key` remount and the 
     the `pricing_settings` row.
   - **A new migration run on live must also be copied into `e2e/supabase/migrations`.**
     `assertSchemaMatchesTypes` compares the local schema with `src/lib/database.types.ts`
-    and stops every run until it matches. Don't build the test database from
+    (every table and view column, every enum value) and stops every run until it matches.
+    It asks the running database container via `docker exec … psql` on purpose, not
+    `supabase gen types`. That command starts an extra `postgres-meta` container, whose
+    image download GitHub's shared runners get refused ("toomanyrequests: Data limit
+    exceeded"), and it doesn't retry. That was CI's first failure, 2026-10-21. CI's
+    `supabase start` is wrapped in a 3-try loop for the same registry limit. Don't build the test database from
     `supabase/schema.sql`: it is stale (6 of 23 tables).
 - **Stripe: a separate "e2e" sandbox**, its test keys in git-ignored `.env.e2e` (see
   `.env.e2e.example`). Not the dev sandbox, whose event destination forwards to
