@@ -43,7 +43,7 @@ function DailyRate({ car }: { car: Car }) {
     return (
         <p className="flex items-baseline gap-2">
             <span className="text-sm text-muted">before tax</span>
-            <span className="text-lg font-bold">${car.price_per_day} / day</span>
+            <span className="text-lg font-semibold">${car.price_per_day} / day</span>
         </p>
     );
 }
@@ -89,7 +89,7 @@ const CarCard = ({ car, search, trip, rating, className }: CarCardProps) => {
             </div>
 
             <div className="px-4 pt-3 pb-4 flex flex-1 flex-col">
-                <h3 className="text-xl font-bold tracking-tight">{car.make} {car.model}</h3>
+                <h3 className="text-xl font-semibold tracking-tight">{car.make} {car.model}</h3>
                 {/* With no dates there's no date line, so the daily rate sits on
                     the year's line instead of a row of its own: the card is
                     two lines of text, not three with a gap. */}

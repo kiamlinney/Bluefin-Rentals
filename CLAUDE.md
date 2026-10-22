@@ -129,7 +129,13 @@ which is where the `--static` unstyled site, the checkout `key` remount and the 
 Every push and PR to `main` runs two jobs. **test** runs `npm ci`, `npm test` and
 `npm run build`. **smoke** starts the local database and runs `npm run test:smoke`. Neither
 needs a secret. With Railway's **Wait for CI** on (service → Settings → Source), a failing
-commit isn't deployed. The checkout browser test isn't in CI yet; it needs the e2e sandbox
+commit isn't deployed. **Wait for CI also holds a deploy of a commit that has no CI run at
+all**: a commit from before `.github/workflows/ci.yml` existed on `main`, or a
+variables-only redeploy of one. On 2026-10-22 the key-rotation deploy sat on "Waiting for
+CI" because the workflow was only on the PR branch, then went on to build. Whether Railway
+gives up waiting by itself, and after how long, isn't confirmed. Switch Wait for CI on once
+`main` has a green CI run; if a deploy of an old commit sits waiting, switch it off for that
+deploy. The checkout browser test isn't in CI yet; it needs the e2e sandbox
 keys as GitHub secrets.
 
 `eslint.config.js` exists but `eslint` is not installed (missing from `package.json`/`node_modules`), so linting is currently non-functional — don't rely on `npm run lint`.
@@ -1175,7 +1181,10 @@ Schema for both: `supabase/migrations/20261012120000_turo_swaps_and_overlap_aler
   `--color-ink` outline, offset 2px (2026-10-20). Before that, every control fell back to a
   1px half-transparent outline that disappeared on the cream. Don't add per-component
   outlines; a component that draws its own ring uses `outline-none` plus
-  `focus-visible:ring-*`, which wins because utilities beat base.
+  `focus-visible:ring-*`, which wins because utilities beat base. **The components layer
+  beats base too**: `.primary-button`/`.secondary-button` carried `focus:outline-none
+  focus:ring-1 focus:ring-brand` until 2026-10-22, which hid the global outline on every
+  such button, and on the Deep Pine pill the pine ring showed nothing at all.
 - The homepage navbar is transparent over the hero video and turns solid when the element marked `data-nav-solid-from` reaches it (`Navbar.tsx`); every other route gets the solid navbar.
   - **Chrome that depends on the page reads the rendered route (`useMatches`), not `useLocation()`.** TanStack updates the location the moment a navigation starts but swaps the page in only once its loader finishes, so `useLocation` made the navbar change colour (and, in `__root.tsx`, vanish on the way to checkout) over the *old* page for as long as the loader took (~600ms to the homepage).
   - The `<nav>` is keyed on hero/non-hero so a route change remounts it and the colour switch is instant; `transition-colors` then only animates the scroll-past-hero change. Without the key the bar faded for 300ms while the page swapped instantly.
@@ -1281,6 +1290,31 @@ your dates" band.
   ratings.
 - Copy in the sheet inherits `text-pretty`, so no line ends on one stranded word. Check new
   copy at 390, 768, 1024, 1280 and 1440 before calling it done.
+
+### About page (`src/routes/about.tsx`)
+
+Rebuilt 2026-10-22 after an `/impeccable critique`. The founding story is the owners' wording,
+left as written. "Why book direct" is three short reasons, and the pickup reason reads
+`HOME_BASE`, `LISTED_PICKUP_FEE`, `DELIVERY_FEE` and `DELIVERY_RADIUS_MILES`. Turo appears
+there only as a fee comparison ("its fees came on top of our price"), never as a place to
+book (Liam's choice).
+- **The photo under the story is the Ford Fusion Hybrid (car 4), the owners' first car**, still
+  in the fleet (`FIRST_CAR`, linked to its page). The MR2 sat there first and read as the first
+  car, which it isn't. It now sits beside the ending, as something to see at the bottom.
+- **No review rating on this page** (Liam, 2026-10-22). All the reviews are imported from Turo,
+  and the homepage and `/reviews` already show them. A testimonial is the proof for this page.
+- **The featured testimonial** sits between "Why book direct" and the ending, with a rule
+  under it. It was checked with a sample quote at 390 and 1440, since `TESTIMONIALS` is empty.
+- The ending is "All set?" with "Browse the fleet" and an outlined "Contact us" (to
+  `/contact`), the same height. The phone number stays in the line above them.
+- **The MR2 has no caption** (Liam commented it out) until the owners tell the story behind
+  the BLUEFIN plate. The only copy of `mr2.jpg` is 851px wide, so it's shown no wider than
+  `max-w-md`.
+- **The owners' photo is captioned "Jed (left) and Nick (right), the owners."** (confirmed by
+  Liam), because guests text one or the other. The alt text says the same.
+- **No pets section, for now** (Liam, 2026-10-22). If it's ever added, keep it small, near the
+  owners, and say the pets stay out of the cars only if that's true. Guests with allergies,
+  and the pet-hair fee, make it a cleanliness question.
 
 ### Car photos (`src/lib/car-images.ts`)
 

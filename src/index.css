@@ -118,12 +118,12 @@
 @layer components {
     /* Outlined button. */
     .primary-button {
-        @apply text-ink border border-ink hover:bg-subtle hover:scale-103 focus:ring-1 focus:outline-none focus:ring-brand font-medium rounded-lg text-sm px-5 py-2.5 text-center me-2 mb-2 cursor-pointer transition;
+        @apply text-ink border border-ink hover:bg-subtle hover:scale-103 font-medium rounded-lg text-sm px-5 py-2.5 text-center me-2 mb-2 cursor-pointer transition;
     }
 
     /* Filled, pill-shaped brand button. */
     .secondary-button {
-        @apply bg-brand text-on-brand border border-brand hover:bg-pine-950 hover:scale-103 focus:ring-1 focus:outline-none focus:ring-brand font-medium rounded-full px-5 py-2.5 text-center me-2 mb-2 cursor-pointer transition;
+        @apply bg-brand text-on-brand border border-brand hover:bg-pine-950 hover:scale-103 font-medium rounded-full px-5 py-2.5 text-center me-2 mb-2 cursor-pointer transition;
     }
 }
 

@@ -303,6 +303,13 @@ label and wordmark.
   a bold line and a muted line) above a Birch Line rule. Then: the cars, the hosts beside their reviews, four numbered steps, a
   two- or three-column list of costs (sections divided by a Birch Line rule), and a closing
   Deep Pine band with a Birch Paper pill.
+- **The about page is one Birch Paper surface** (2026-10-22). It used to put the story on a
+  Birch Shade band, which split the page into a dark half and a light half. Now the story and
+  a photo of the first car sit beside the owners' photo, which is sticky from `lg` up and
+  comes first on phones. Birch Shade is used once, for the "Why book direct" panel. A
+  testimonial, when there is one, follows it above a Birch Line rule. The page ends on "All
+  set?" with a matching filled and outlined pill, beside the MR2 photo. No Deep Pine band;
+  that stays the homepage's.
 - **Admin pages** are denser, with their own sidebar shell, and use 16px inputs on phones so
   iOS doesn't zoom.
 
@@ -347,8 +354,9 @@ strokes or decorative borders.
 ### Buttons
 Soft and confident: one filled pill for the main action and an outline for the alternative.
 - **Brand (filled pill):** Deep Pine with Birch Paper text, a pill shape and medium weight.
-  Hover deepens to Night Pine and scales to 1.03. Focus shows a 1px Deep Pine ring. In code
-  it's `.secondary-button`.
+  Hover deepens to Night Pine and scales to 1.03. Keyboard focus is the global 2px Forest Ink
+  outline, like every control (a 1px Deep Pine ring vanished on the Deep Pine fill; removed
+  2026-10-22). In code it's `.secondary-button`.
 - **Outline:** Forest Ink text and a 1px Forest Ink border, rounded 10px, 14px medium text.
   Hover fills Birch Shade and scales to 1.03. In code it's `.primary-button`.
 - **Book (block):** the car page's full-width "Continue". Deep Pine, rounded 10px, 18px text,
