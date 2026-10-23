@@ -85,6 +85,16 @@ jobs:
       # package-lock.json; the libraries come from Ubuntu every time. On
       # 2026-10-22 Ubuntu's server took 12+ minutes for the libraries, so the
       # limit is generous: it stops a hang, not a slow day.
+      # GitHub's Ubuntu runners fetch packages from azure.archive.ubuntu.com,
+      # which this autumn has repeatedly trickled at tens of KB/s for 20+
+      # minutes without ever failing, so apt never moves to another mirror
+      # (actions/runner-images#14823). On 2026-10-22/23 that cancelled two
+      # runs. Ubuntu's main archive is used instead, as other projects do.
+      - name: Use Ubuntu's main package server
+        run: |
+          sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' \
+            /etc/apt/apt-mirrors.txt /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
+          grep -rh "archive.ubuntu.com" /etc/apt/apt-mirrors.txt /etc/apt/sources.list.d/ 2>/dev/null | head -5 || true
       - name: Cache Playwright browsers
         id: playwright-cache
         uses: actions/cache@v4

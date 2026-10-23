@@ -130,9 +130,14 @@ A push or PR that changes only `CLAUDE.md`, `DESIGN.md`, `PRODUCT.md` or `README
 runs no CI (`paths-ignore`). **Never add `ImportantFiles/` to that list.** `tax-todo.md` is
 built into the admin Tax information page, and `verify-policy-docs.ts` and
 `tests/policy-review.test.ts` check those documents against the code. The Playwright
-browsers are cached between runs. Their system libraries still come from Ubuntu every
-run: on 2026-10-22 Ubuntu's mirror ran ~150× slower than usual and a 20-minute job limit
-cancelled the run, so the smoke job now has 35 minutes.
+browsers are cached between runs. GitHub doesn't share a PR's cache with `main`, so `main`'s
+first run downloads them again. Their system libraries come from Ubuntu every run.
+- **The smoke job points apt at `archive.ubuntu.com`** ("Use Ubuntu's main package server").
+  GitHub's runners default to `azure.archive.ubuntu.com`, which this autumn has repeatedly
+  trickled at tens of KB/s for 20+ minutes without ever failing, so apt never switches
+  mirror (actions/runner-images#14823). On 2026-10-22/23 that cancelled two runs, the
+  second being the PR #1 merge.
+- The smoke job has 35 minutes.
 
 Every push and PR to `main` runs two jobs. **test** runs `npm ci`, `npm test` and
 `npm run build`. **smoke** starts the local database and runs `npm run test:smoke`. Neither
