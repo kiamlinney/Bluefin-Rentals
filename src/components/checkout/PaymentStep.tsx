@@ -4,6 +4,7 @@ import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { checkCheckoutStillBookable, confirmBooking } from '@/lib/db'
 import { BUSINESS } from '@/lib/business'
 import { DEPOSIT_PLACE_BEFORE_HOURS, formatDepositAmount } from '@/lib/deposit'
+import { paymentElementOptions } from '@/lib/stripe-client'
 // TEMPORARY pre-launch stop — delete with src/lib/bookings-paused.ts.
 import { BOOKINGS_PAUSED, BOOKINGS_PAUSED_MESSAGE } from '@/lib/bookings-paused'
 
@@ -158,25 +159,19 @@ export function PaymentStep({
 
                     Likewise no layout: 'accordion' — that enables Stripe Link's
                     "Save my information for faster checkout" promotional section. The
-                    default 'tabs' layout does not. To suppress Link across all layouts,
-                    disable it at the account level in the Stripe Dashboard.
+                    default 'tabs' layout does not. Link itself is turned off in
+                    paymentElementOptions (src/lib/stripe-client.ts), and should be off
+                    in each Stripe account's Dashboard too.
 
                     There is no method chooser above these fields because the intent
                     permits exactly one family of methods — see PAYMENT_METHOD_TYPES in
                     src/lib/db.ts. In card mode that means the card fields render bare,
                     which is the whole point; nothing here filters them.
 
-                    wallets: applePay/googlePay 'auto' shows those buttons automatically
-                    when the device and browser support them.
+                    Apple Pay and Google Pay show automatically when the device and
+                    browser support them.
                 */}
-                <PaymentElement
-                    options={{
-                        wallets: {
-                            applePay: 'auto',
-                            googlePay: 'auto',
-                        },
-                    }}
-                />
+                <PaymentElement options={paymentElementOptions} />
             </div>
 
             <label className="flex items-start gap-3 mt-6 cursor-pointer">

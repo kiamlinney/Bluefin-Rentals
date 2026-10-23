@@ -1,0 +1,111 @@
+# Runs on every push and pull request to main. With Railway's "Wait for CI"
+# switched on, Railway deploys a commit only once both jobs pass.
+#
+# Neither job needs a secret. The unit tests fake Stripe and Supabase
+# (tests/setup.ts), and the smoke suite runs against a local database with
+# placeholder Stripe keys. The checkout browser test (npm run test:e2e) needs
+# real sandbox keys, so it runs on Liam's machine only for now.
+name: CI
+
+# A push that changes only these documents runs nothing: no code reads them.
+# ImportantFiles/*.md is deliberately not listed. tax-todo.md is built into the
+# admin Tax information page, and verify-policy-docs.ts and
+# tests/policy-review.test.ts check those documents against the code, so an
+# edit there can fail the build or the tests.
+on:
+  push:
+    branches: [main]
+    paths-ignore: [CLAUDE.md, DESIGN.md, PRODUCT.md, README.md]
+  pull_request:
+    branches: [main]
+    paths-ignore: [CLAUDE.md, DESIGN.md, PRODUCT.md, README.md]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Type-check, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      # The production build, as Railway runs it. No VITE_ variables are set,
+      # so nothing real can be baked into this bundle.
+      - run: npm run build
+
+  smoke:
+    name: Browser smoke tests
+    runs-on: ubuntu-latest
+    # A normal run is ~5 minutes; downloads on a slow day have taken 15+.
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: read
+    env:
+      # The Supabase CLI downloads its images from Amazon's public registry
+      # (public.ecr.aws) by default, which refuses GitHub's shared runners once
+      # they've downloaded too much ("toomanyrequests: Data limit exceeded").
+      # Supabase publishes the same images to GitHub's registry, which this
+      # switches to.
+      SUPABASE_INTERNAL_IMAGE_REGISTRY: ghcr.io
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Signed-in downloads from ghcr.io, with the token GitHub gives every run.
+      - name: Sign in to GitHub's image registry
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      # A download can still fail or hang, so: the CLI retries each image, this
+      # retries the whole start, and the step gives up after 10 minutes rather
+      # than using the job's 20.
+      - name: Start the local test database
+        timeout-minutes: 10
+        run: |
+          for attempt in 1 2 3; do
+            npx supabase start --workdir e2e && exit 0
+            echo "supabase start failed (attempt $attempt of 3)"
+            npx supabase stop --workdir e2e --no-backup || true
+            sleep 60
+          done
+          exit 1
+      # Two downloads: the browsers (~250 MB, from Playwright) and the system
+      # libraries they need (from Ubuntu's package server). The browsers are
+      # cached between runs, keyed on the exact Playwright version in
+      # package-lock.json; the libraries come from Ubuntu every time. On
+      # 2026-10-22 Ubuntu's server took 12+ minutes for the libraries, so the
+      # limit is generous: it stops a hang, not a slow day.
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 20
+        run: npx playwright install --with-deps chromium webkit
+      - name: Install the browsers' system libraries
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        timeout-minutes: 20
+        run: npx playwright install-deps chromium webkit
+      - run: npm run test:smoke
+      - name: Keep the report when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7

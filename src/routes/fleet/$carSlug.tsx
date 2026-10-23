@@ -702,6 +702,9 @@ function CarDetails() {
         return null;
     }, [tripComplete, totalDurationDays, conflict]);
 
+    // A total is shown (widget box, phone bar) only for a bookable trip.
+    const tripPriced = totalDays > 0 && !tripError;
+
     // The pickup error blocks Continue whether or not dates are picked: an
     // out-of-area or unverified delivery address is just as wrong on an empty
     // calendar. PickupLocationPicker shows it, next to the control that fixes it.
@@ -1020,21 +1023,29 @@ function CarDetails() {
                                     <div ref={tripSectionRef} className="scroll-mt-20" />
                                     <h2 className="lg:hidden text-xl font-bold mb-4">Your trip</h2>
 
-                                    <div className="hidden lg:flex items-baseline gap-1">
-                                        <span className="text-2xl font-bold">${car.price_per_day}</span>
-                                        <span className="text-muted font-medium mb-4">/ day</span>
-                                    </div>
+                                    {/* The daily rate gives way to the trip box once a
+                                        trip is priced, as the phone bar does: the base
+                                        rate above a total that includes weekend days
+                                        and tax read as two prices that disagree. */}
+                                    {!tripPriced && (
+                                        <>
+                                            <div className="hidden lg:flex items-baseline gap-1">
+                                                <span className="text-2xl font-bold">${car.price_per_day}</span>
+                                                <span className="text-muted font-medium mb-4">/ day</span>
+                                            </div>
 
-                                    <hr className="hidden lg:block border-line" />
+                                            <hr className="hidden lg:block border-line" />
+                                        </>
+                                    )}
 
                                     {/* Hidden while the trip is invalid (under 24 hours,
                                         or clashing): a price for a trip that can't be
                                         booked reads as an offer. */}
-                                    {totalDays > 0 && !tripError && (
+                                    {tripPriced && (
                                         <button
                                             type="button"
                                             onClick={() => setShowPriceDetails(true)}
-                                            className="hidden mt-4 w-full p-3 bg-subtle rounded-lg lg:flex justify-between items-center border border-line hover:bg-cream-200 transition-colors cursor-pointer"
+                                            className="hidden w-full p-3 bg-subtle rounded-lg lg:flex justify-between items-center border border-line hover:bg-cream-200 transition-colors cursor-pointer"
                                         >
                                             <span className="text-left">
                                                 <span className="flex items-center gap-1.5 font-bold">
@@ -1299,7 +1310,7 @@ function CarDetails() {
                 the container's padding so it runs edge to edge. */}
             {isListed && (
             <div className="lg:hidden sticky bottom-0 z-40 mt-10 -mx-4 md:-mx-8 border-t border-line bg-surface px-4 md:px-8 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-4 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
-                {totalDays > 0 && !tripError ? (
+                {tripPriced ? (
                     <button
                         type="button"
                         onClick={() => setShowPriceDetails(true)}

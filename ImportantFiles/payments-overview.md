@@ -37,7 +37,13 @@ then **where the code enforces it** and **where customers are told**. Rules mark
 - **Bank debits (ACH) must never be added.** They take ~4 business days to settle, far
   longer than the 1-hour hold on a car during checkout, which can end in two paid
   bookings for one car.
-  → `src/lib/db.ts#PAYMENT_METHOD_TYPES`
+- **No Stripe Link** (since 2026-10-21). Stripe adds Link to a card-only payment on
+  its own, and Link offers a "Bank" option (paying from a bank account, sometimes
+  with a cash-back badge). Every payment form turns Link off, and Link should also be
+  off in each Stripe account's Dashboard (Settings → Payment methods). Stripe records
+  Link's bank payments as cards that settle like cards, so this is our preference
+  rather than a hold-timing risk.
+  → `src/lib/db.ts#PAYMENT_METHOD_TYPES`, `src/lib/stripe-client.ts#paymentElementOptions`
 - Sources: [Stripe payment method support](https://docs.stripe.com/payments/payment-methods/payment-method-support)
 
 ## 3. The card on file

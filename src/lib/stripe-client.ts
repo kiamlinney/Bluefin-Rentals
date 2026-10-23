@@ -1,7 +1,7 @@
 // Stripe.js in the browser: one instance, one theme, shared by every page that
 // takes a card — checkout, the pay page, updating a trip's card and extending
 // a trip.
-import { loadStripe } from '@stripe/stripe-js'
+import { loadStripe, type StripePaymentElementOptions } from '@stripe/stripe-js'
 
 // loadStripe is called once at module level — NOT inside a component.
 // If it were inside a component, a new Stripe instance would be created
@@ -38,4 +38,19 @@ export const stripeAppearance = {
             boxShadow: 'none',
         },
     },
+}
+
+// The options every PaymentElement on the site takes, so the three forms that
+// take a card can't drift apart. Module level for the same identity reason as
+// the appearance above.
+//
+// Link is off: we take cards only. Stripe adds Link to card-only intents on its
+// own, and Link brings its bank-account option ("Bank", sometimes with a cash
+// back badge). Turning Link off in each Stripe account's Dashboard (Settings →
+// Payment methods) is the other half; this covers an account where it was
+// left on.
+//
+// Apple Pay and Google Pay are cards, and show when the device supports them.
+export const paymentElementOptions: StripePaymentElementOptions = {
+    wallets: { applePay: 'auto', googlePay: 'auto', link: 'never' },
 }

@@ -39,6 +39,26 @@ export function summarizeRatings(ratings: number[]): RatingSummary {
     return { count, average: count ? total / count : null, distribution }
 }
 
+export type CarRating = { average: number; count: number }
+
+// Each car's rating, for the car cards, summarised the same way as every other
+// page (summarizeRatings) so a card can't disagree with the car's own page.
+export function ratingsByCar(reviews: { car_id: number | null; rating: number }[]): Map<number, CarRating> {
+    const byCar = new Map<number, number[]>()
+    for (const review of reviews) {
+        if (review.car_id === null) continue
+        const list = byCar.get(review.car_id) ?? []
+        list.push(review.rating)
+        byCar.set(review.car_id, list)
+    }
+    const result = new Map<number, CarRating>()
+    for (const [carId, ratings] of byCar) {
+        const { average, count } = summarizeRatings(ratings)
+        if (average !== null) result.set(carId, { average, count })
+    }
+    return result
+}
+
 // "4.9" — one decimal, the way Turo shows it.
 export function formatAverage(average: number | null): string {
     return average === null ? '–' : average.toFixed(1)

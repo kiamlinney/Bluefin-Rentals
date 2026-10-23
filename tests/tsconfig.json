@@ -5,5 +5,5 @@
     "noUncheckedIndexedAccess": false,
     "noUnusedParameters": false
   },
-  "include": ["./**/*.ts", "../src", "../vitest.config.ts"]
+  "include": ["./**/*.ts", "../src", "../vitest.config.ts", "../e2e", "../playwright.config.ts"]
 }

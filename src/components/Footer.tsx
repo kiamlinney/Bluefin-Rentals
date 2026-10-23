@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { BUSINESS, OPENING_HOURS, to12Hour } from "@/lib/business.ts";
+import { BUSINESS, CONTACT_PHONE, CONTACT_SMS_HREF, OPENING_HOURS, to12Hour } from "@/lib/business.ts";
 import { POLICY_PAGES } from "@/lib/policies.ts";
 import { HAS_TESTIMONIALS } from "@/lib/testimonials.ts";
 
@@ -21,6 +21,13 @@ const Footer = () => {
                     </p>
                     <p className="text-muted text-sm mt-4">
                         {BUSINESS.city}, {BUSINESS.region} {BUSINESS.postalCode}
+                    </p>
+                    {/* Every page ends one text away from a person. */}
+                    <p className="text-muted text-sm mt-1">
+                        Text or call{' '}
+                        <a href={CONTACT_SMS_HREF} className="text-ink underline underline-offset-2 hover:opacity-70">
+                            {CONTACT_PHONE}
+                        </a>
                     </p>
                 </div>
 

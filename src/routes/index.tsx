@@ -1,12 +1,28 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ArrowDown, MoveUpRight } from "lucide-react"
+import { ArrowDown, MapPin, MessageCircle, MoveUpRight, ReceiptText } from "lucide-react"
 import { SearchBar } from '@/components/SearchBar'
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CarCard from "@/components/CarCard.tsx";
-import { getFeaturedCars } from "@/lib/db.ts";
+import { Stars } from '@/components/reviews/Stars'
+import { getFeaturedCars, getReviews } from "@/lib/db.ts";
 import { absoluteUrl } from '@/lib/site'
-import { businessJsonLd, DAILY_HOURS, seoMeta } from '@/lib/business'
-import { DELIVERY_FEE, DELIVERY_RADIUS_MILES, LISTED_PICKUP_FEE } from '@/lib/pickup'
+import { businessJsonLd, CONTACT_PHONE, CONTACT_SMS_HREF, DAILY_HOURS, HOSTS, seoMeta } from '@/lib/business'
+import { DELIVERY_FEE, DELIVERY_RADIUS_MILES, HOME_BASE, LISTED_PICKUP_FEE } from '@/lib/pickup'
+import { formatDepositAmount } from '@/lib/deposit'
+import { MIN_DRIVER_AGE_YEARS } from '@/lib/additional-drivers'
+import { formatAverage, ratingsByCar, summarizeRatings } from '@/lib/reviews'
+import {
+    DEPOSIT_PLACED_PHRASE,
+    DEPOSIT_RELEASED_PHRASE,
+    discountSummary,
+    EXAMPLE_TRIP_DAYS,
+    FEATURED_WINDOW_DAYS,
+    featuredReviews,
+    LEAD_TIME_PHRASE,
+    lowerFirst,
+    SAME_DAY_PERCENT,
+} from '@/lib/homepage'
+import type { PublicReview } from '@/types'
 import { cn } from '@/lib/utils'
 import { NAV_HEIGHT } from '@/lib/layout'
 
@@ -27,11 +43,21 @@ export const Route = createFileRoute('/')({
         ],
     }),
     loader: async () => {
-        const featuredCars = await getFeaturedCars()
-        return { featuredCars }
+        // Reviews only feed the hosts section, so a failed read hides them
+        // rather than taking the homepage down.
+        const [featuredCars, reviews] = await Promise.all([
+            getFeaturedCars(),
+            getReviews({ data: {} }).catch(() => [] as PublicReview[]),
+        ])
+        return { featuredCars, reviews }
     },
     component: Home,
 })
+
+// The sheet's top corners: rounded-t-3xl while it rides over the video, flat
+// once docked under the navbar (see the scroll effect in Home).
+const SHEET_RADIUS_PX = 22
+const SHEET_DOCK_PX = 160
 
 // The "How it works" link. scrollIntoView rather than a bare #hash jump so it
 // can animate, and so the sheet's scroll-mt-14 keeps it clear of the navbar.
@@ -44,9 +70,36 @@ function scrollToContent(event: React.MouseEvent<HTMLAnchorElement>) {
 }
 
 function Home() {
-    const { featuredCars } = Route.useLoaderData()
+    const { featuredCars, reviews } = Route.useLoaderData()
     const [showBar, setShowBar] = useState(false)
     const videoRef = useRef<HTMLVideoElement>(null)
+
+    // The closing "Pick your dates": back up to the hero, then the search bar
+    // opens there, so the visitor sees it grow out of "Book Now". It waits for
+    // the scroll to arrive rather than opening at the start. Watched frame by
+    // frame because Safari has no scrollend event; the timeout opens it anyway
+    // if the scroll is interrupted (a finger on the screen) and never lands.
+    const pickDatesFrame = useRef(0)
+    useEffect(() => () => cancelAnimationFrame(pickDatesFrame.current), [])
+    const pickDates = useCallback(() => {
+        const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        cancelAnimationFrame(pickDatesFrame.current)
+        if (reduceMotion || window.scrollY <= 1) {
+            window.scrollTo({ top: 0 })
+            setShowBar(true)
+            return
+        }
+        const giveUpAt = performance.now() + 2000
+        const waitForTop = () => {
+            if (window.scrollY <= 1 || performance.now() > giveUpAt) {
+                setShowBar(true)
+                return
+            }
+            pickDatesFrame.current = requestAnimationFrame(waitForTop)
+        }
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+        pickDatesFrame.current = requestAnimationFrame(waitForTop)
+    }, [])
 
     // The hero centres its copy, which leaves the search bar mid-screen, and
     // the two-month calendar under it needs ~440px — more than a laptop has
@@ -110,6 +163,15 @@ function Home() {
             const end = box.top + box.height * 0.4
             const progress = Math.min(Math.max((start - sheetTop) / (start - end), 0), 1)
             copy.style.opacity = String(1 - progress)
+
+            // The sheet's rounded corners flatten over its last SHEET_DOCK_PX
+            // before it docks under the navbar. Left round, they showed the dark
+            // video through two notches at the top of the page whenever it sat
+            // there, which is exactly where "Learn more" leaves it.
+            const dock = Math.min(Math.max((sheetTop - NAV_HEIGHT) / SHEET_DOCK_PX, 0), 1)
+            const radius = `${Math.round(SHEET_RADIUS_PX * dock)}px`
+            sheet.style.borderTopLeftRadius = radius
+            sheet.style.borderTopRightRadius = radius
         }
         const onScroll = () => {
             if (!frame) frame = requestAnimationFrame(update)
@@ -256,92 +318,323 @@ function Home() {
                 showing through. The shadow above the rounded top edge makes it read
                 as a layer sliding over the video rather than the video ending.
                 data-nav-solid-from tells the Navbar to switch from its transparent
-                over-video style to solid once this reaches the top of the screen. */}
-            <div ref={sheetRef} id="home-content" data-nav-solid-from className="relative z-10 scroll-mt-14 bg-page shadow-[0_-40px_40px_-10px_rgba(0,0,0,0.45)]">
-                <FeaturedCars cars={featuredCars} />
-                <LocalContent />
+                over-video style to solid once this reaches the top of the screen.
+                On phones it starts 96px up into the hero, so the first heading
+                shows above the fold and says there's more. Only until the search
+                bar opens: its time lists drop over the hero's lower half, and the
+                sheet (z-10) would cover their last rows. Not from sm up at all,
+                for the same reason with the desktop calendar. */}
+            <div
+                ref={sheetRef}
+                id="home-content"
+                data-nav-solid-from
+                className={cn(
+                    // text-pretty is inherited by every block in the sheet, so no
+                    // paragraph or step ends on one stranded word.
+                    'relative z-10 sm:mt-0 scroll-mt-14 rounded-t-3xl bg-page text-pretty shadow-[0_-40px_40px_-10px_rgba(0,0,0,0.45)] transition-[margin] duration-300 ease-out motion-reduce:transition-none',
+                    !showBar && '-mt-24',
+                )}
+            >
+                <KeyFacts />
+                <FeaturedCars cars={featuredCars} reviews={reviews} />
+                <Hosts reviews={reviews} />
+                <HowItWorks />
+                <WhatYouPay />
+                <PickYourDates onPickDates={pickDates} />
             </div>
         </div>
     )
 }
 
-// Chosen and ordered by getFeaturedCars: most open days in the coming week, shown
-// cheapest first. Renders nothing if no car has an open day, rather than an
-// empty heading.
-function FeaturedCars({ cars }: { cars: Awaited<ReturnType<typeof getFeaturedCars>> }) {
+// The first thing on the sheet as it rises: the three reasons to book direct
+// (PRODUCT.md), one line each, so the edge of the sheet carries something
+// rather than a blank band of cream. Each is said in full further down; this
+// is the summary, not a section of its own.
+function KeyFacts() {
+    const facts = [
+        { icon: MapPin, title: 'Free pickup at our home base', body: HOME_BASE.fromAirport },
+        { icon: ReceiptText, title: 'No booking fees', body: 'Every total includes tax' },
+        { icon: MessageCircle, title: `Text ${HOSTS}`, body: 'The owners, not a call center' },
+    ]
+    return (
+        <div className="max-w-6xl mx-auto px-6">
+            <ul className="grid gap-4 py-7 sm:grid-cols-3 sm:gap-6 sm:py-10 border-b border-line">
+                {facts.map(({ icon: Icon, title, body }) => (
+                    <li key={title} className="flex items-center gap-3">
+                        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-subtle">
+                            <Icon aria-hidden size={20} />
+                        </span>
+                        <span>
+                            <span className="block font-semibold">{title}</span>
+                            <span className="block text-sm text-muted">{body}</span>
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    )
+}
+
+// Chosen and ordered by getFeaturedCars: each car with a real
+// EXAMPLE_TRIP_DAYS trip it can take this week, priced in full. Renders nothing
+// if no car has one, rather than an empty heading.
+//
+// Phones get a sideways row instead of three cards stacked ~900px deep, with
+// the next card peeking in from the right so it reads as scrollable.
+function FeaturedCars({ cars, reviews }: { cars: Awaited<ReturnType<typeof getFeaturedCars>>; reviews: PublicReview[] }) {
+    const ratings = useMemo(() => ratingsByCar(reviews), [reviews])
     if (cars.length === 0) return null
 
     return (
-        <section className="max-w-5xl mx-auto px-6 pt-16">
-            <div className="flex items-baseline justify-between gap-4 mb-6">
-                <h2 className="text-2xl md:text-3xl tracking-tight">Available this week</h2>
-                <Link to="/fleet" className="text-sm text-muted underline underline-offset-4 hover:text-ink">
+        <section className="max-w-6xl mx-auto px-6 pt-12 md:pt-16">
+            <div className="flex items-end justify-between gap-4">
+                <h2 className="text-3xl md:text-4xl tracking-tight">Available this week</h2>
+                <Link to="/fleet" className="shrink-0 inline-flex min-h-11 items-center text-sm text-muted underline underline-offset-4 hover:text-ink">
                     See all cars
                 </Link>
             </div>
-            <div className="grid md:grid-cols-3 gap-6">
-                {cars.map(car => (
-                    <CarCard key={car.id} car={car} />
+            {/* Short enough for one line from md up. */}
+            <p className="mt-2 text-muted">
+                Real {EXAMPLE_TRIP_DAYS}-day trips in the next {FEATURED_WINDOW_DAYS} days, priced in full.
+                Open one to pick your own dates.
+            </p>
+            <div className="mt-6 -mx-6 px-6 scroll-px-6 flex gap-4 overflow-x-auto snap-x snap-mandatory pb-2 md:mx-0 md:px-0 md:grid md:grid-cols-3 md:gap-6 md:overflow-visible md:pb-0">
+                {cars.map(({ car, trip }) => (
+                    <CarCard
+                        key={car.id}
+                        car={car}
+                        trip={trip}
+                        rating={ratings.get(car.id)}
+                        className="w-[82%] max-w-sm shrink-0 snap-start md:w-auto md:max-w-none"
+                    />
                 ))}
             </div>
         </section>
     )
 }
 
-// The homepage is the page that has to rank for "car rental saint paul", and a
-// video with one line of copy gives a search engine nothing to read. This sits
-// below the fold so the hero is untouched.
-function LocalContent() {
+// Who you're renting from, and what guests said. The about page tells the
+// story (the big photo, how Bluefin started, why book direct); this only shows
+// that there are two real people here, how to reach them, and the reviews,
+// which no other page leads with. It also carries the "car rental saint paul"
+// heading: the homepage is the page that has to rank for it.
+function Hosts({ reviews }: { reviews: PublicReview[] }) {
+    const summary = summarizeRatings(reviews.map(r => r.rating))
+    const quotes = featuredReviews(reviews)
+
     return (
-        <section className="max-w-5xl mx-auto px-6 py-20">
-            <h2 className="text-3xl md:text-4xl tracking-tight mb-6">
-                Car rental in Saint Paul and Minneapolis
-            </h2>
-            <div className="space-y-4 text-muted leading-relaxed max-w-3xl">
-                <p>
-                    Bluefin Rentals is a locally owned car rental company based in Saint Paul,
-                    Minnesota. We rent a small, hand-picked fleet of sedans, hybrids, and SUVs to
-                    drivers across the Twin Cities — no rental counter, no queue, and never any hidden fees.
-                </p>
-                <p>
-                    Booking takes a few minutes online. Pick your dates, verify your driver's
-                    license, and pay. Trips can start as soon as three hours from now, any day
-                    from {DAILY_HOURS}.
-                </p>
+        <section className="max-w-6xl mx-auto px-6 py-16 md:py-24 grid gap-12 md:grid-cols-2 md:gap-16">
+            <div>
+                <h2 className="text-3xl md:text-4xl tracking-tight text-balance">
+                    {/* Non-breaking space: "Saint / Paul" split across lines reads as two words. */}
+                    Car rental in Saint{' '}Paul and Minneapolis, straight from the owners
+                </h2>
+                <div className="mt-8 flex items-center gap-4">
+                    {/* The car page's thumbnail crop of /owners.jpg: 11KB. The
+                        full photo belongs to the about page. */}
+                    <img
+                        src="/owners-thumb.jpg"
+                        alt="Jed and Nick, the owners of Bluefin Rentals."
+                        width={240}
+                        height={178}
+                        loading="lazy"
+                        className="w-24 h-18 shrink-0 rounded-xl object-cover"
+                    />
+                    <div>
+                        <p className="text-lg font-semibold">{HOSTS}</p>
+                        <p className="text-sm text-muted">Your hosts, based in Saint Paul</p>
+                    </div>
+                </div>
+                <div className="mt-6 space-y-4 text-lg text-muted leading-relaxed max-w-prose">
+                    <p>
+                        Every car on this site is ours. When you book, you deal with us, not a
+                        rental counter or a call center. No queue, and no booking fee.
+                    </p>
+                    <p>
+                        Questions come straight to us, before and during your trip. Text us
+                        at{' '}
+                        <a href={CONTACT_SMS_HREF} className="font-semibold text-ink underline underline-offset-4 whitespace-nowrap">
+                            {CONTACT_PHONE}
+                        </a>.
+                    </p>
+                </div>
+                <Link to="/about" className="mt-4 inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4 hover:opacity-70">
+                    Our story →
+                </Link>
             </div>
 
-            <div className="grid md:grid-cols-3 gap-6 mt-12">
-                <div className="rounded-2xl border border-line bg-surface p-6">
-                    <h3 className="text-lg font-semibold mb-2">Pick up locally, or we deliver</h3>
-                    <p className="text-muted text-sm leading-relaxed">
-                        Collect from our Saint Paul home base for free, or from MSP airport, and other locations
-                        for a flat ${LISTED_PICKUP_FEE}. Prefer the car brought to you? We deliver within {DELIVERY_RADIUS_MILES} miles
-                        of Saint Paul for a flat ${DELIVERY_FEE}.
-                    </p>
+            {summary.count > 0 && (
+                <div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <Stars rating={summary.average ?? 0} size={20} />
+                        <p className="text-lg font-semibold">{formatAverage(summary.average)}</p>
+                        <p className="text-muted">from {summary.count} {summary.count === 1 ? 'rating' : 'ratings'}</p>
+                    </div>
+                    {quotes.length > 0 && (
+                        <ul className="mt-6 divide-y divide-line border-y border-line">
+                            {quotes.map(review => (
+                                <li key={review.id} className="py-5">
+                                    <blockquote className="text-lg text-ink break-words">“{review.body.trim()}”</blockquote>
+                                    <p className="mt-2 text-sm text-muted flex flex-wrap items-center gap-x-1.5">
+                                        <span>{review.reviewer_name}</span>
+                                        <span aria-hidden>·</span>
+                                        <span>{review.cars.make} {review.cars.model}</span>
+                                        {review.source === 'turo' && (
+                                            <span className="ml-1 rounded-full border border-line bg-subtle font-medium px-2 py-0.5 text-xs">From Turo</span>
+                                        )}
+                                    </p>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                    <Link to="/reviews" className="mt-4 inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4 hover:opacity-70">
+                        Read all {summary.count} reviews →
+                    </Link>
                 </div>
-                <div className="rounded-2xl border border-line bg-surface p-6">
-                    <h3 className="text-lg font-semibold mb-2">Cheaper the longer your trip</h3>
-                    <p className="text-muted text-sm leading-relaxed">
-                        Discounts apply automatically: 5% off from three days, 10% from a week, 15%
-                        from two weeks, and 20% from three. Month-long trips save around 24%.
-                    </p>
-                </div>
-                <div className="rounded-2xl border border-line bg-surface p-6">
-                    <h3 className="text-lg font-semibold mb-2">Straightforward pricing</h3>
-                    <p className="text-muted text-sm leading-relaxed">
-                        The daily rate and any pickup or delivery fee are shown before you pay, and the full
-                        breakdown detailing each day appears before and at checkout.
-                    </p>
-                </div>
-            </div>
+            )}
+        </section>
+    )
+}
 
-            <div className="mt-12 flex flex-wrap gap-4">
-                <Link to="/fleet" className="secondary-button inline-block font-semibold">
-                    Browse the fleet
+// The trip from a first-timer's side, in order. Each fact here is a rule in
+// code (age, deposit timing and amount, release window), read from it.
+function HowItWorks() {
+    const steps = [
+        {
+            title: 'Choose a car and your dates',
+            body: `Pick it up free at our home base, ${lowerFirst(HOME_BASE.fromAirport)}, at another of our pickup spots, or have it delivered. You see the full total before you pay.`,
+        },
+        {
+            title: 'Verify your license and pay',
+            body: `Sign in, verify your driver's license online and pay by card. It takes a few minutes. Every driver must be ${MIN_DRIVER_AGE_YEARS} or older.`,
+        },
+        {
+            title: 'Get your pickup details',
+            body: `About ${DEPOSIT_PLACED_PHRASE} before your trip we place a ${formatDepositAmount()} hold on your card, then send pickup instructions and your lockbox code.`,
+        },
+        {
+            title: 'Drive, then bring it back',
+            body: `No counter and no line. Once the car is back and we've inspected it, we release the hold, no later than ${DEPOSIT_RELEASED_PHRASE} after return.`,
+        },
+    ]
+
+    return (
+        <RuledSection>
+            <h2 className="text-3xl md:text-4xl tracking-tight">How it works</h2>
+            <ol className="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+                {steps.map((step, i) => (
+                    <li key={step.title} className="flex gap-4 lg:block">
+                        <span
+                            aria-hidden
+                            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand font-semibold"
+                        >
+                            {i + 1}
+                        </span>
+                        <div className="lg:mt-5">
+                            <h3 className="text-lg font-semibold text-balance">{step.title}</h3>
+                            <p className="mt-2 text-muted leading-relaxed">{step.body}</p>
+                        </div>
+                    </li>
+                ))}
+            </ol>
+        </RuledSection>
+    )
+}
+
+// Every cost a trip can carry, stated before anyone gets to a car page. Each
+// figure is interpolated from the constant checkout charges with; none of this
+// may be typed as prose, or it stops being true the day a constant changes.
+function WhatYouPay() {
+    const facts = [
+        {
+            title: 'Tax included',
+            body: "Every total we show, on a car's page and at checkout, includes sales tax and Minnesota's rental tax. There's no booking fee.",
+        },
+        {
+            title: 'Pickup and delivery',
+            body: `Free at our home base. $${LISTED_PICKUP_FEE} at the airport and our other pickup spots, or $${DELIVERY_FEE} to deliver within ${DELIVERY_RADIUS_MILES} miles of our home base.`,
+        },
+        {
+            title: 'Longer trips cost less',
+            body: `Discounts apply on their own: ${discountSummary()}`,
+        },
+        {
+            title: 'Priced day by day',
+            body: "Weekends and busy dates can cost more, and quiet ones less. A car's page lists each day's price before you book.",
+        },
+        {
+            title: 'Starting soon',
+            body: `Trips can start as soon as ${LEAD_TIME_PHRASE} from now, any day from ${DAILY_HOURS}. A trip that starts today adds ${SAME_DAY_PERCENT} to its daily rates.`,
+        },
+        {
+            title: 'Deposit',
+            body: `A ${formatDepositAmount()} hold on your card, placed about ${DEPOSIT_PLACED_PHRASE} before pickup. It's a hold, not a charge, released once we've inspected the car and no later than ${DEPOSIT_RELEASED_PHRASE} after return.`,
+        },
+    ]
+
+    return (
+        <RuledSection>
+            <h2 className="text-3xl md:text-4xl tracking-tight">What you'll pay</h2>
+            <p className="mt-3 text-lg text-muted max-w-prose">
+                The price you see is the price you pay. Here's everything that goes into it.
+            </p>
+            <dl className="mt-10 grid gap-x-12 gap-y-8 md:grid-cols-2 lg:grid-cols-3">
+                {facts.map(fact => (
+                    <div key={fact.title}>
+                        <dt className="font-semibold">{fact.title}</dt>
+                        <dd className="mt-1.5 text-muted leading-relaxed">{fact.body}</dd>
+                    </div>
+                ))}
+            </dl>
+            <p className="mt-10 flex flex-wrap gap-x-6">
+                <Link to="/policies/cancellation" className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4 hover:opacity-70">
+                    Cancellation policy
                 </Link>
-                <Link to="/faq" className="primary-button inline-block font-semibold">
-                    Read the FAQ
+                <Link to="/faq" className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4 hover:opacity-70">
+                    Questions? Read the FAQ
                 </Link>
+            </p>
+        </RuledSection>
+    )
+}
+
+// A section with a rule across its top. The rule is on the inner block so it
+// spans the content, not the side gutters. md:py-20 rather than the usual 24:
+// with a rule in the middle, two 96px paddings read as a gap, not a break.
+function RuledSection({ children }: { children: React.ReactNode }) {
+    return (
+        <section className="max-w-6xl mx-auto px-6">
+            <div className="py-16 md:py-20 border-t border-line">{children}</div>
+        </section>
+    )
+}
+
+// The page ends on the one thing to do next. "Pick your dates" goes back up to
+// the hero's search bar rather than to a bare /fleet: dates first is what gets
+// every card on /fleet a real price. No bottom padding: the footer's own top
+// margin is the gap, and both together left a dead stretch of cream.
+function PickYourDates({ onPickDates }: { onPickDates: () => void }) {
+    return (
+        <section className="max-w-6xl mx-auto px-6">
+            <div className="rounded-3xl bg-brand text-on-brand px-6 py-10 md:px-12 md:py-14 md:flex md:items-center md:justify-between md:gap-10">
+                <div>
+                    <h2 className="text-3xl md:text-4xl tracking-tight text-balance">Pick your dates, see every car that's free</h2>
+                    <p className="mt-3 text-lg text-on-brand/75 max-w-prose">
+                        Each one shows its full price for your trip, tax included.
+                    </p>
+                </div>
+                <div className="mt-8 md:mt-0 flex flex-col gap-3 sm:flex-row sm:items-center md:shrink-0">
+                    <button
+                        type="button"
+                        onClick={onPickDates}
+                        className="min-h-12 rounded-full bg-page px-6 font-semibold text-ink transition hover:bg-subtle hover:scale-103 cursor-pointer"
+                    >
+                        Pick your dates
+                    </button>
+                    <Link to="/fleet" className="inline-flex min-h-12 items-center justify-center px-4 font-semibold underline underline-offset-4 decoration-on-brand/50 hover:decoration-on-brand">
+                        Browse all cars
+                    </Link>
+                </div>
             </div>
         </section>
     )
