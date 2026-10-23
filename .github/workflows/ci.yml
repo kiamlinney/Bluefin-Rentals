@@ -7,11 +7,18 @@
 # real sandbox keys, so it runs on Liam's machine only for now.
 name: CI
 
+# A push that changes only these documents runs nothing: no code reads them.
+# ImportantFiles/*.md is deliberately not listed. tax-todo.md is built into the
+# admin Tax information page, and verify-policy-docs.ts and
+# tests/policy-review.test.ts check those documents against the code, so an
+# edit there can fail the build or the tests.
 on:
   push:
     branches: [main]
+    paths-ignore: [CLAUDE.md, DESIGN.md, PRODUCT.md, README.md]
   pull_request:
     branches: [main]
+    paths-ignore: [CLAUDE.md, DESIGN.md, PRODUCT.md, README.md]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -37,7 +44,8 @@ jobs:
   smoke:
     name: Browser smoke tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # A normal run is ~5 minutes; downloads on a slow day have taken 15+.
+    timeout-minutes: 35
     permissions:
       contents: read
       packages: read
@@ -71,7 +79,26 @@ jobs:
             sleep 60
           done
           exit 1
-      - run: npx playwright install --with-deps chromium webkit
+      # Two downloads: the browsers (~250 MB, from Playwright) and the system
+      # libraries they need (from Ubuntu's package server). The browsers are
+      # cached between runs, keyed on the exact Playwright version in
+      # package-lock.json; the libraries come from Ubuntu every time. On
+      # 2026-10-22 Ubuntu's server took 12+ minutes for the libraries, so the
+      # limit is generous: it stops a hang, not a slow day.
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        timeout-minutes: 20
+        run: npx playwright install --with-deps chromium webkit
+      - name: Install the browsers' system libraries
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        timeout-minutes: 20
+        run: npx playwright install-deps chromium webkit
       - run: npm run test:smoke
       - name: Keep the report when something fails
         if: failure()

@@ -126,6 +126,14 @@ which is where the `--static` unstyled site, the checkout `key` remount and the 
 
 ### CI (`.github/workflows/ci.yml`, since 2026-10-21)
 
+A push or PR that changes only `CLAUDE.md`, `DESIGN.md`, `PRODUCT.md` or `README.md`
+runs no CI (`paths-ignore`). **Never add `ImportantFiles/` to that list.** `tax-todo.md` is
+built into the admin Tax information page, and `verify-policy-docs.ts` and
+`tests/policy-review.test.ts` check those documents against the code. The Playwright
+browsers are cached between runs. Their system libraries still come from Ubuntu every
+run: on 2026-10-22 Ubuntu's mirror ran ~150× slower than usual and a 20-minute job limit
+cancelled the run, so the smoke job now has 35 minutes.
+
 Every push and PR to `main` runs two jobs. **test** runs `npm ci`, `npm test` and
 `npm run build`. **smoke** starts the local database and runs `npm run test:smoke`. Neither
 needs a secret. With Railway's **Wait for CI** on (service → Settings → Source), a failing
