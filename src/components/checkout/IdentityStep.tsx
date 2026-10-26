@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
+import { ExternalLink, IdCard, ScanFace } from 'lucide-react'
 import { createIdentitySession, finalizeIdentitySession, getProfile } from '@/lib/db'
+import { CONTACT_PHONE } from '@/lib/business'
+import { cn } from '@/lib/utils.ts'
+import { FieldAlert } from '@/components/FieldAlert.tsx'
+import { stepButtonClass } from './field-styles'
 
 // Used by checkout and by the driver invite page (/drivers/$token), which is
 // why it takes the path to come back to rather than building a checkout URL.
 export function IdentityStep({
     returnPath,
     onComplete,
-    description = "Required once for all future bookings. You'll need your driver's license and a quick selfie. Powered by Stripe Identity.",
+    description = 'Required once, and every future booking reuses it. Stripe Identity checks it for us.',
 }: {
     /** Where Stripe sends the guest back to, with its query string, e.g. "/checkout/5?startDate=…". */
     returnPath: string
@@ -93,7 +98,7 @@ export function IdentityStep({
                             if (intervalId) clearInterval(intervalId)
                             if (!cancelled) {
                                 setPolling(false)
-                                setError('Verification is taking longer than expected. Please try again or contact support.')
+                                setError(`Verification is taking longer than expected. Refresh this page in a minute, or text us at ${CONTACT_PHONE}.`)
                             }
                         }
                     } catch (e: unknown) {
@@ -127,10 +132,9 @@ export function IdentityStep({
 
     if (polling) {
         return (
-            <div className="bg-surface border border-line rounded-2xl p-8 text-center shadow-sm">
-                <div className="text-3xl mb-4">⏳</div>
-                <p className="text-ink font-semibold">Confirming your verification...</p>
-                <p className="text-muted text-sm mt-2">This usually takes just a few seconds.</p>
+            <div role="status" className="bg-surface border border-line rounded-2xl p-8 text-center">
+                <p className="text-ink font-semibold">Confirming your verification…</p>
+                <p className="text-muted text-sm mt-2">This usually takes a few seconds.</p>
             </div>
         )
     }
@@ -140,43 +144,49 @@ export function IdentityStep({
             <h2 className="text-2xl font-bold text-ink">Verify your identity</h2>
             <p className="text-muted text-sm mt-1 mb-6">{description}</p>
 
-            <div className="bg-surface border border-line rounded-2xl p-6 shadow-sm">
-                <div className="space-y-4">
-                    {[
-                        "Take a photo of your driver's license",
-                        'Take a quick selfie to match your photo',
-                        'Results confirmed instantly',
-                    ].map((s, i) => (
-                        <div key={i} className="flex items-center gap-3">
-                            <div className="w-6 h-6 rounded-full bg-brand text-on-brand flex items-center justify-center text-xs font-bold flex-shrink-0">
-                                {i + 1}
-                            </div>
-                            <p className="text-muted text-sm">{s}</p>
-                        </div>
-                    ))}
-                </div>
-            </div>
+            {/* What to have ready, not numbered: the checkout's own 1-2-3 sits
+                right above this. */}
+            <ul className="bg-surface border border-line rounded-2xl divide-y divide-line">
+                <li className="flex items-start gap-3 p-4">
+                    <IdCard size={18} aria-hidden="true" className="text-muted flex-shrink-0 mt-0.5" />
+                    <div>
+                        <p className="text-sm font-medium text-ink">Your driver's license</p>
+                        {/* IDENTITY_DOCUMENT_TYPES in db.ts: licences only. */}
+                        <p className="text-sm text-muted mt-0.5">A passport or state ID won't work.</p>
+                    </div>
+                </li>
+                <li className="flex items-start gap-3 p-4">
+                    <ScanFace size={18} aria-hidden="true" className="text-muted flex-shrink-0 mt-0.5" />
+                    <div>
+                        <p className="text-sm font-medium text-ink">A quick selfie</p>
+                        <p className="text-sm text-muted mt-0.5">Matched against the photo on your license.</p>
+                    </div>
+                </li>
+                <li className="flex items-start gap-3 p-4">
+                    <ExternalLink size={18} aria-hidden="true" className="text-muted flex-shrink-0 mt-0.5" />
+                    <div>
+                        <p className="text-sm font-medium text-ink">On Stripe's secure page</p>
+                        <p className="text-sm text-muted mt-0.5">You'll come straight back here afterwards.</p>
+                    </div>
+                </li>
+            </ul>
 
             {/* The notice for what verifying collects and keeps, given before
                 the guest starts. DRAFT wording, pending legal review with the
                 privacy policy (ImportantFiles/policy-review.md, LR-BIOMETRIC). */}
-            <p className="text-muted text-xs mt-4">
+            <p className="text-muted text-xs mt-4 max-w-prose">
                 Stripe takes the photos and compares your selfie with the photo on your license.
                 Stripe keeps the images; we keep your name, date of birth, license number and its
                 dates, to confirm you can rent and to prevent fraud. Details in our{' '}
-                <Link to="/policies/privacy" target="_blank" rel="noopener noreferrer" className="underline text-pine-500">
+                <Link to="/policies/privacy" target="_blank" rel="noopener noreferrer" className="underline text-ink hover:text-muted">
                     privacy policy
                 </Link>.
             </p>
 
-            {error && <p className="text-red-600 text-sm mt-4">{error}</p>}
+            {error && <FieldAlert className="mt-5">{error}</FieldAlert>}
 
-            <button
-                onClick={handleStartVerification}
-                disabled={loading}
-                className="mt-6 w-full py-3.5 bg-brand hover:bg-pine-800 disabled:opacity-50 disabled:cursor-not-allowed text-on-brand font-semibold rounded-xl transition-colors cursor-pointer"
-            >
-                {loading ? 'Loading...' : 'Start verification →'}
+            <button onClick={handleStartVerification} disabled={loading} className={cn(stepButtonClass, 'mt-6')}>
+                {loading ? 'Opening Stripe…' : 'Verify my license'}
             </button>
         </div>
     )

@@ -28,6 +28,7 @@ export type FakeIntent = {
     setup_future_usage: string | null
     metadata: Record<string, string>
     client_secret: string
+    payment_method_types: string[]
     latest_charge: any
     last_payment_error: { message: string } | null
     description?: string
@@ -91,8 +92,13 @@ export class FakeStripe {
 
     /** Puts a payment straight into a state, e.g. a paid checkout. */
     seedIntent(fields: Partial<FakeIntent> & { amount: number; status: string }): FakeIntent {
+        const id = nextId('pi')
         const intent: FakeIntent = {
-            id: nextId('pi'),
+            id,
+            // One per intent, as Stripe's are: checkout tells an intent updated
+            // in place from a rebuilt one by whether the secret changed.
+            client_secret: `${id}_secret`,
+            payment_method_types: ['card'],
             object: 'payment_intent',
             amount_received: fields.status === 'succeeded' ? fields.amount : 0,
             currency: 'usd',
@@ -101,7 +107,6 @@ export class FakeStripe {
             payment_method: 'pm_ok',
             setup_future_usage: 'off_session',
             metadata: {},
-            client_secret: 'secret',
             latest_charge: null,
             last_payment_error: null,
             ...fields,
@@ -129,6 +134,7 @@ export class FakeStripe {
                     customer: params.customer ?? null,
                     payment_method: params.payment_method ?? null,
                     setup_future_usage: params.setup_future_usage ?? null,
+                    payment_method_types: params.payment_method_types ?? ['card'],
                     metadata: params.metadata ?? {},
                     description: params.description,
                     payment_method_options: params.payment_method_options,
@@ -162,10 +168,21 @@ export class FakeStripe {
             this.calls.push('paymentIntents.retrieve')
             return structuredClone(this.intent(id))
         },
-        update: async (id: string, params: any) => {
-            const intent = this.intent(id)
-            Object.assign(intent, params)
-            return structuredClone(intent)
+        // Stripe refuses a new amount once the payment is under way or settled.
+        update: async (id: string, params: any, opts?: { idempotencyKey?: string }) => {
+            this.calls.push(`paymentIntents.update:${id}`)
+            return this.keyed(opts?.idempotencyKey, { id, params }, () => {
+                const intent = this.intent(id)
+                const amountChangeable = ['requires_payment_method', 'requires_confirmation', 'requires_action']
+                if ('amount' in params && !amountChangeable.includes(intent.status)) {
+                    throw new StripeError(
+                        `This PaymentIntent's amount could not be updated because it has a status of ${intent.status}.`,
+                        'StripeInvalidRequestError',
+                    )
+                }
+                Object.assign(intent, params)
+                return structuredClone(intent)
+            })
         },
         cancel: async (id: string) => {
             this.calls.push(`paymentIntents.cancel:${id}`)

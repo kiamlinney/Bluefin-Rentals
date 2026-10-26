@@ -1,13 +1,17 @@
-import { useEffect } from 'react'
-import { CircleCheck, CircleX, X } from 'lucide-react'
+import { CircleCheck, CircleX } from 'lucide-react'
 import { FREE_CANCELLATION_HOURS } from '@/lib/booking-rate.ts'
+import { ModalShell, primaryButtonClass } from '@/components/trip/ModalShell'
 
-// Explains the non-refundable terms. Same modal mechanics as
-// src/components/PriceBreakdown.tsx — fixed backdrop, clicks inside stopped
-// from reaching it, Escape to close.
+// Explains the non-refundable terms, on the shared dialog frame (Escape,
+// focus in and back out, scroll lock).
 //
 // Only the non-refundable option offers this; refundable states its one rule
 // ("cancel free until X") inline, and a modal to repeat it would be noise.
+//
+// Every claim here is one the code keeps (src/lib/cancellation-policy.ts). Two
+// were removed on 2026-10-26 because nothing behind them exists: an
+// "extenuating circumstances policy", and "trip changes allowed" (there is no
+// trip-change feature, only extensions).
 
 function Rule({
     when,
@@ -19,7 +23,7 @@ function Rule({
     points: { ok: boolean; text: string }[]
 }) {
     return (
-        <div className="grid grid-cols-[9rem_1fr] gap-4 p-4">
+        <div className="grid grid-cols-1 sm:grid-cols-[9rem_1fr] gap-2 sm:gap-4 p-4">
             <div>
                 <p className="font-bold text-ink text-sm">{when.split('\n')[0]}</p>
                 <p className="text-sm text-muted">{when.split('\n')[1]}</p>
@@ -30,9 +34,9 @@ function Rule({
                     {points.map(({ ok, text }) => (
                         <li key={text} className="flex items-start gap-2 text-sm text-muted">
                             {ok ? (
-                                <CircleCheck size={16} className="text-pine-500 flex-shrink-0 mt-0.5" />
+                                <CircleCheck size={16} aria-hidden="true" className="text-pine-500 flex-shrink-0 mt-0.5" />
                             ) : (
-                                <CircleX size={16} className="text-ink-400 flex-shrink-0 mt-0.5" />
+                                <CircleX size={16} aria-hidden="true" className="text-muted flex-shrink-0 mt-0.5" />
                             )}
                             <span>{text}</span>
                         </li>
@@ -44,97 +48,52 @@ function Rule({
 }
 
 export function BookingRateInfoModal({ onClose }: { onClose: () => void }) {
-    useEffect(() => {
-        function handleKey(e: KeyboardEvent) {
-            if (e.key === 'Escape') onClose()
-        }
-        document.addEventListener('keydown', handleKey)
-        return () => document.removeEventListener('keydown', handleKey)
-    }, [onClose])
-
     return (
-        <div
-            className="fixed inset-0 z-[200] flex items-center justify-center bg-black/50 p-4"
-            onClick={onClose}
+        <ModalShell
+            title="Non-refundable trips"
+            onClose={onClose}
+            footer={
+                <button type="button" onClick={onClose} className={primaryButtonClass}>
+                    Done
+                </button>
+            }
         >
-            <div
-                className="w-full max-w-lg bg-surface text-ink rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col"
-                onClick={(e) => e.stopPropagation()}
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="booking-rate-info-title"
-            >
-                <div className="flex justify-end px-4 pt-4">
-                    <button
-                        onClick={onClose}
-                        aria-label="Close"
-                        className="p-1.5 rounded-full hover:bg-subtle transition-colors cursor-pointer"
-                    >
-                        <X size={20} className="text-muted" />
-                    </button>
-                </div>
+            <p className="text-muted leading-relaxed">
+                A non-refundable trip can be canceled for a full refund for {FREE_CANCELLATION_HOURS}{' '}
+                hours after booking, or until {FREE_CANCELLATION_HOURS} hours before pickup if that
+                comes first. After that, canceling doesn't get a refund.
+            </p>
 
-                <div className="px-6 pb-6 overflow-y-auto">
-                    <h2 id="booking-rate-info-title" className="text-2xl font-bold text-ink">
-                        Non-refundable trips
-                    </h2>
-
-                    <p className="mt-4 text-muted leading-relaxed">
-                        Non-refundable trips can't be canceled or changed for a refund after{' '}
-                        {FREE_CANCELLATION_HOURS} hours of booking — or {FREE_CANCELLATION_HOURS}{' '}
-                        hours before pickup, whichever comes first — except in rare cases under our
-                        extenuating circumstances policy.
-                    </p>
-
-                    {/* Opens in a new tab rather than a <Link>: the point is to
-                        read the policy without unmounting a checkout that may
-                        already hold a PaymentIntent. */}
-                    <a
-                        href="/policies/cancellation"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-block mt-4 text-pine-700 font-medium underline hover:no-underline"
-                    >
-                        Cancellation policy
-                    </a>
-
-                    <div className="mt-5 rounded-xl bg-subtle border border-line divide-y divide-line">
-                        {/* "or before pickup" carries the cap: the free window
-                            closes at whichever comes first, so on a trip booked
-                            close to its start it can be much shorter than 24h.
-                            See effectiveFreeCancellationDeadline. */}
-                        <Rule
-                            when={`Within\n${FREE_CANCELLATION_HOURS} hours of booking`}
-                            verdict="Full refund"
-                            points={[
-                                { ok: true, text: 'Cancel for a full refund' },
-                                { ok: true, text: 'Trip changes allowed' },
-                            ]}
-                        />
-                        <Rule
-                            when={`After that,\nor near pickup`}
-                            verdict="No refund"
-                            points={[
-                                { ok: false, text: 'Trip is fully non-refundable' },
-                                { ok: true, text: 'Trip changes allowed, without refund' },
-                            ]}
-                        />
-                    </div>
-
-                    <p className="mt-5 text-muted">
-                        You can extend your trip anytime, subject to availability.
-                    </p>
-                </div>
-
-                <div className="border-t border-line px-6 py-4 flex justify-end">
-                    <button
-                        onClick={onClose}
-                        className="px-6 py-2.5 rounded-lg bg-brand text-on-brand font-semibold hover:bg-pine-800 transition-colors cursor-pointer"
-                    >
-                        Done
-                    </button>
-                </div>
+            <div className="rounded-xl bg-subtle border border-line divide-y divide-line">
+                {/* "or before pickup" carries the cap: the free window
+                    closes at whichever comes first, so on a trip booked
+                    close to its start it can be much shorter than 24h.
+                    See effectiveFreeCancellationDeadline. */}
+                <Rule
+                    when={`Within\n${FREE_CANCELLATION_HOURS} hours of booking`}
+                    verdict="Full refund"
+                    points={[{ ok: true, text: 'Cancel for a full refund' }]}
+                />
+                <Rule
+                    when={`After that,\nor near pickup`}
+                    verdict="No refund"
+                    points={[{ ok: false, text: 'Canceling gets no refund' }]}
+                />
             </div>
-        </div>
+
+            <p className="text-muted">You can extend your trip anytime, subject to availability.</p>
+
+            {/* Opens in a new tab rather than a <Link>: the point is to
+                read the policy without unmounting a checkout that may
+                already hold a PaymentIntent. */}
+            <a
+                href="/policies/cancellation"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block text-sm text-ink font-medium underline underline-offset-2 hover:text-muted"
+            >
+                Read the cancellation policy
+            </a>
+        </ModalShell>
     )
 }

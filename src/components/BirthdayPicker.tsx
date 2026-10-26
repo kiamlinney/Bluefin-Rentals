@@ -1,81 +1,24 @@
-import { useEffect, useRef, useState } from "react"
-import { DayPicker } from "react-day-picker"
-import "react-day-picker/style.css"
+import { useRef, useState } from "react"
 import { Calendar } from "lucide-react"
+import { TripCalendar } from "@/components/TripCalendar.tsx"
+import { fieldInputClass } from "@/components/checkout/field-styles.ts"
+import { MIN_DRIVER_AGE_YEARS } from "@/lib/additional-drivers.ts"
 import { dateKeyToLocalDate, toDateKey } from "@/lib/pricing.ts"
 import { formatDateKey } from "@/lib/dates.ts"
 import { cn } from "@/lib/utils.ts"
 
-// Light-theme calendar, in the spirit of src/components/admin/MonthPicker.tsx
-// but with the brand green as the selected colour and month/year dropdowns.
-//
-// ── Only leaf classes are overridden here, on purpose ─────────────────────────
-//
-// DayPicker's `classNames` prop REPLACES an entry rather than merging with it,
-// so overriding a structural key silently drops the layout rules that come with
-// it in react-day-picker/style.css. Two of those bite specifically with
-// captionLayout="dropdown":
-//
-//   • `dropdown` is the real <select>, which style.css keeps invisible
-//     (opacity: 0; position: absolute) and stretches over `dropdown_root`.
-//     The visible text is a separate `caption_label` span underneath it.
-//     Styling `dropdown` as if it were the visible control brings the native
-//     select back and renders it NEXT TO the label — every month and year
-//     drawn twice.
-//   • `.rdp-nav` is absolutely positioned to the top-right of `.rdp-root`.
-//     Replacing `root`, `months` or `nav` removes that anchor and the arrows
-//     land on top of the dropdowns.
-//
-// So: structure comes from the stylesheet, and only `caption_label` (the part
-// that is actually visible) and the grid leaves get styled.
-const birthdayCalendarClassNames = {
-    month_caption: "flex items-center h-11",
-    // The visible face of both dropdowns — the invisible <select> sits over it
-    // and handles the interaction, so this only has to look like a control.
-    caption_label:
-        "inline-flex items-center gap-1 rounded-md border border-line bg-surface " +
-        "px-2.5 py-1.5 text-sm text-ink " +
-        "hover:bg-subtle transition-colors cursor-pointer",
-    button_previous: [
-        "w-7 h-7 mr-1 rounded-md",
-        "border border-line",
-        "inline-flex items-center justify-center",
-        "bg-transparent hover:bg-subtle",
-        "transition-colors duration-150",
-        "cursor-pointer",
-    ].join(" "),
-    button_next: [
-        "w-7 h-7 rounded-md",
-        "border border-line",
-        "inline-flex items-center justify-center",
-        "bg-transparent hover:bg-subtle",
-        "transition-colors duration-150",
-        "cursor-pointer",
-    ].join(" "),
-    month_grid: "border-collapse mt-2",
-    weekdays: "flex",
-    weekday: "w-9 text-center text-xs font-medium text-muted uppercase tracking-wide pb-1",
-    week: "flex mt-1",
-    day: "w-9 h-9 text-center text-sm p-0",
-    day_button:
-        "w-9 h-9 rounded-full text-sm font-medium text-ink hover:bg-subtle transition-colors focus:outline-none cursor-pointer",
-    today: "[&>button]:border [&>button]:border-ink",
-    selected: "[&>button]:bg-brand [&>button]:text-on-brand [&>button]:hover:bg-pine-800",
-    disabled: "[&>button]:text-ink-400 [&>button]:cursor-not-allowed [&>button]:hover:bg-transparent",
-    outside: "[&>button]:text-ink-400 [&>button]:opacity-60",
-    hidden: "invisible",
-}
+// A date of birth, picked on the same calendar as a trip's dates (TripCalendar,
+// mode="date"): an anchored popover on desktop, a bottom sheet on phones. Month
+// and year are dropdowns in the caption, so reaching 1995 is one tap rather
+// than three hundred on the back arrow.
 
-// The oldest year offered in the year dropdown. A renter born before this is
-// not a case worth carrying a longer list for.
+// The oldest year offered. A renter born before this is not a case worth
+// carrying a longer list for.
 const EARLIEST_BIRTH_YEAR = 1920
 
-// Renters must be adults. This is the newest selectable day, and also the month
-// the calendar opens on when there's no value yet — landing on the current month
-// would mean scrolling back two decades to reach anything selectable.
-function eighteenYearsAgo(): Date {
+function yearsAgo(years: number): Date {
     const d = new Date()
-    d.setFullYear(d.getFullYear() - 18)
+    d.setFullYear(d.getFullYear() - years)
     d.setHours(0, 0, 0, 0)
     return d
 }
@@ -85,79 +28,70 @@ export function BirthdayPicker({
     onChange,
     hasError = false,
     id,
+    describedBy,
 }: {
     /** 'YYYY-MM-DD', or '' when unset. */
     value: string
     onChange: (value: string) => void
     hasError?: boolean
     id?: string
+    /** The id of the field's error or hint, for screen readers. */
+    describedBy?: string
 }) {
     const [isOpen, setIsOpen] = useState(false)
-    const containerRef = useRef<HTMLDivElement>(null)
-
-    // Click-outside-close pattern, same as MonthPicker
-    useEffect(() => {
-        if (!isOpen) return
-        function handleClick(e: MouseEvent) {
-            if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-                setIsOpen(false)
-            }
-        }
-        document.addEventListener("mousedown", handleClick)
-        return () => document.removeEventListener("mousedown", handleClick)
-    }, [isOpen])
+    const triggerRef = useRef<HTMLButtonElement>(null)
 
     // dateKeyToLocalDate, not `new Date(value)`: the Date constructor reads a
     // date-only string as UTC midnight, which lands on the day before in every
     // US timezone — the picker would highlight the 14th for a birthday of the 15th.
     const selected = dateKeyToLocalDate(value) ?? undefined
-    const maxDate = eighteenYearsAgo()
 
     const label = value
         ? formatDateKey(value, { month: "long", day: "numeric", year: "numeric" })
         : "Select your date of birth"
 
     return (
-        <div ref={containerRef} className="relative">
+        <div className="relative">
             <button
+                ref={triggerRef}
                 id={id}
                 type="button"
+                aria-haspopup="dialog"
+                aria-expanded={isOpen}
+                aria-invalid={hasError || undefined}
+                aria-describedby={describedBy}
                 onClick={() => setIsOpen((o) => !o)}
                 className={cn(
-                    "w-full flex items-center justify-between gap-2 rounded-lg border bg-surface",
-                    "px-3 py-2.5 text-sm text-left transition-colors cursor-pointer",
-                    "focus:outline-none focus:border-brand",
-                    hasError ? "border-red-500" : "border-line hover:border-ink-400",
-                    value ? "text-ink" : "text-ink-400",
+                    fieldInputClass(hasError),
+                    "flex items-center justify-between gap-2 text-left cursor-pointer",
+                    value ? "text-ink" : "text-muted",
                 )}
             >
                 {label}
-                <Calendar size={16} className="text-ink-400 flex-shrink-0" />
+                <Calendar size={16} aria-hidden="true" className="text-muted flex-shrink-0" />
             </button>
 
-            {isOpen && (
-                <div className="absolute top-full left-0 mt-2 z-[200] bg-surface border border-line rounded-xl shadow-lg p-4">
-                    <DayPicker
-                        mode="single"
-                        // The whole point of moving off <input type="date">: month
-                        // and year become dropdowns, so reaching 1995 is one click
-                        // rather than three hundred taps on the back arrow.
-                        captionLayout="dropdown"
-                        startMonth={new Date(EARLIEST_BIRTH_YEAR, 0)}
-                        endMonth={maxDate}
-                        defaultMonth={selected ?? maxDate}
-                        selected={selected}
-                        onSelect={(date) => {
-                            if (date) {
-                                onChange(toDateKey(date))
-                                setIsOpen(false)
-                            }
-                        }}
-                        disabled={{ after: maxDate }}
-                        classNames={birthdayCalendarClassNames}
-                    />
-                </div>
-            )}
+            <TripCalendar
+                mode="date"
+                open={isOpen}
+                onClose={() => setIsOpen(false)}
+                triggerRef={triggerRef}
+                sheetTitle="Date of birth"
+                captionDropdowns
+                value={selected}
+                minDate={new Date(EARLIEST_BIRTH_YEAR, 0, 1)}
+                // Renters must be adults; the minimum age itself is checked
+                // against the trip's start, with its own message, by the form.
+                maxDate={yearsAgo(18)}
+                // Opens on the month the youngest guest who can rent was born
+                // in, rather than on one nobody old enough was.
+                defaultMonth={yearsAgo(MIN_DRIVER_AGE_YEARS)}
+                onSelectDate={(date) => {
+                    onChange(toDateKey(date))
+                    setIsOpen(false)
+                    triggerRef.current?.focus()
+                }}
+            />
         </div>
     )
 }

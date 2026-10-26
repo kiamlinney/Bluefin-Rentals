@@ -13,7 +13,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getServiceRoleClient } from './access.server'
-import { TURNAROUND_HOURS, UNLISTED_CAR_MESSAGE } from './availability'
+import { CAR_TAKEN_MESSAGE, TURNAROUND_HOURS, TURNAROUND_RULE, UNLISTED_CAR_MESSAGE } from './availability'
 import { businessDateKey, formatBusinessDateTime } from './dates'
 
 const MS_PER_HOUR = 60 * 60 * 1000
@@ -195,12 +195,12 @@ function conflictMessage(
         return cStart >= end || cEnd <= start
     })
 
-    if (!bufferOnly) return 'This car is no longer available for the selected dates'
+    if (!bufferOnly) return CAR_TAKEN_MESSAGE
 
     const endsBeforeUs = new Date(bufferOnly.end_time).getTime() <= start
     return endsBeforeUs
         ? `This car is being returned at ${formatBusinessDateTime(bufferOnly.end_time)}. ` +
-          `Trips need at least ${TURNAROUND_HOURS} hours between them, so please start later.`
+          `${TURNAROUND_RULE}, so please start later.`
         : `Another trip starts at ${formatBusinessDateTime(bufferOnly.start_time)}. ` +
-          `Trips need at least ${TURNAROUND_HOURS} hours between them, so please return earlier.`
+          `${TURNAROUND_RULE}, so please return earlier.`
 }

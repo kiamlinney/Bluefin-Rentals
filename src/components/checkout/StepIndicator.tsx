@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react'
 import type { Step } from '@/lib/checkout-search.ts'
+import { cn } from '@/lib/utils.ts'
 
 const STEPS: { id: Step; label: string }[] = [
     { id: 'driver-info', label: 'Your info' },
@@ -11,39 +12,50 @@ export function StepIndicator({ current }: { current: Step }) {
     const currentIndex = STEPS.findIndex(s => s.id === current)
 
     return (
-        // Pinned directly beneath the 4rem-tall CheckoutHeader so the customer
-        // can always see which of the three steps they're on. Opaque background
-        // and a negative inline margin so the form scrolling underneath passes
-        // behind it edge to edge rather than beside it.
-        <div className="sticky top-16 z-30 bg-surface -mx-4 px-4 py-4 mb-4 flex items-center gap-2">
+        // Pinned beneath the CheckoutHeader from `lg` up, so the customer can
+        // always see which of the three steps they're on. Not on phones, where
+        // a second sticky bar took a fifth of a 664px screen. Opaque, with a
+        // negative inline margin, so the form passes behind it edge to edge.
+        <ol
+            aria-label="Checkout steps"
+            className="lg:sticky lg:top-16 z-30 bg-page -mx-4 px-4 py-3 sm:py-4 mb-4 flex items-center gap-2"
+        >
             {STEPS.map((step, i) => {
                 const isActive = i === currentIndex
                 const isCompleted = i < currentIndex
 
                 return (
-                    <div key={step.id} className="flex items-center gap-2">
-                        <div
-                            className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+                    <li
+                        key={step.id}
+                        aria-current={isActive ? 'step' : undefined}
+                        className="flex items-center gap-2"
+                    >
+                        <span
+                            className={cn(
+                                'w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-colors',
                                 isActive
                                     ? 'bg-brand text-on-brand'
                                     : isCompleted
-                                        ? 'bg-pine-500 text-white'
-                                        : 'bg-subtle text-muted'
-                            }`}
+                                        ? 'bg-pine-50 text-pine-700'
+                                        : 'bg-subtle text-muted',
+                            )}
                         >
-                            {isCompleted ? <Check size={14} strokeWidth={3} /> : i + 1}
-                        </div>
+                            {isCompleted ? <Check size={14} strokeWidth={3} aria-label="Done" /> : i + 1}
+                        </span>
+                        {/* The current step's name shows on phones too; the
+                            others' from `sm` up, where there's room. */}
                         <span
-                            className={`text-xs hidden sm:block ${
-                                isActive ? 'font-semibold text-ink' : 'text-muted'
-                            }`}
+                            className={cn(
+                                'text-sm',
+                                isActive ? 'font-semibold text-ink' : 'hidden sm:block text-muted',
+                            )}
                         >
                             {step.label}
                         </span>
-                        {i < STEPS.length - 1 && <div className="w-8 h-px bg-line" />}
-                    </div>
+                        {i < STEPS.length - 1 && <span aria-hidden="true" className="w-6 sm:w-8 h-px bg-line" />}
+                    </li>
                 )
             })}
-        </div>
+        </ol>
     )
 }

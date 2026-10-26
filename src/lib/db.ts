@@ -16,8 +16,8 @@ import { flagTuroSwap, runTuroSync, TURO_SYNC_CATCHUP_LOOKBACK_DAYS } from './tu
 import { assignTuroTripCar as assignTuroTripCarOnServer, turoSwapOptions } from './turo-swap.server'
 import { assertBookingAccess, getServiceRoleClient, requireAdmin, requireUser } from './access.server'
 import { assertCarIsAvailable, assertCarIsListed, extensionHoldRows, findCarConflict, PENDING_HOLD_MS } from './availability.server'
-import { assertNotBlocked } from './blocks.server'
-import { assertMeetsMinimumAge } from './eligibility.server'
+import { assertNotBlocked, CustomerBlockedError } from './blocks.server'
+import { assertMeetsMinimumAge, dateOfBirthFor } from './eligibility.server'
 import { loadPricingRules } from './pricing-rules.server'
 import { distanceFeeForTrip } from './distance'
 import { recordVerifiedIdentity } from './identity.server'
@@ -27,8 +27,9 @@ import { cancelDecisionFor, laterChargesRefundTotal, refundForCancellation } fro
 // Pure module — safe to import here without dragging anything into the browser
 // bundle. It owns the one narrowing of a stored price_quote.
 import { storedQuote } from './receipt'
+import { checkoutIntentAmountUpdatable } from './checkout-intent'
 import { checkoutOnlyExtraIds, resolveExtras } from './extras'
-import { DRIVER_COLUMNS, MAX_ADDITIONAL_DRIVERS, validateDriver, type TripDriver } from './additional-drivers'
+import { ageRefusal, DRIVER_COLUMNS, MAX_ADDITIONAL_DRIVERS, validateDriver, type TripDriver } from './additional-drivers'
 import {
     acceptInvite,
     INVITE_RESEND_COOLDOWN_MS,
@@ -53,6 +54,7 @@ import {
 import { exampleTripFor, FEATURED_WINDOW_DAYS } from './homepage'
 import { geocodeAddresses } from './geocode'
 import {
+    LEAD_TIME_RULE,
     MIN_LEAD_TIME_HOURS,
     buildAvailabilityMap,
     isBusinessSlot,
@@ -431,9 +433,7 @@ function assertStartIsBookable(startTimeIso: string) {
     if (Number.isNaN(start)) throw new Error('Invalid start time')
 
     if (start < Date.now() + MIN_LEAD_TIME_HOURS * MS_PER_HOUR) {
-        throw new Error(
-            `Trips must start at least ${MIN_LEAD_TIME_HOURS} hours from now. Please choose a later start time.`
-        )
+        throw new Error(`${LEAD_TIME_RULE}. Please choose a later start time.`)
     }
 }
 
@@ -703,11 +703,12 @@ function checkoutIntentParams(
     }
 }
 
-// Returns a current intent for this booking at the row's amount, rebuilding it
-// if the existing one isn't.
+// Returns a current intent for this booking at the row's amount: the existing
+// one, the existing one with its amount changed, or a replacement.
 //
-// Rebuild rather than update, because automatic_payment_methods and customer
-// can't be changed on an intent the way this needs.
+// Rebuild rather than update when anything but the amount is wrong, because
+// automatic_payment_methods and customer can't be changed on an intent the way
+// this needs.
 //
 // The booking row is repointed at the replacement in the same breath:
 // stripe_payment_intent_id holds exactly one id, and an orphaned intent that
@@ -728,6 +729,19 @@ async function intentForBooking(
     // the cheaper one. The row is the source of truth; this makes the intent
     // agree with it.
     if (intentIsCurrent(existing, customerId) && existing.amount === amount) return existing
+
+    // Only the amount is wrong, and the payment hasn't started: change it in
+    // place. The client secret stays the same, so the card form on the page
+    // isn't rebuilt and the card the guest typed survives
+    // (src/lib/checkout-intent.ts). The key names the amount, so a retry of the
+    // same change is one update.
+    if (intentIsCurrent(existing, customerId) && checkoutIntentAmountUpdatable(existing.status)) {
+        return await stripe.paymentIntents.update(
+            existing.id,
+            { amount },
+            { idempotencyKey: `checkout_amount_${booking.id}_${amount}` },
+        )
+    }
 
     const replacement = await stripe.paymentIntents.create({
         // Copied from the row, which the caller has already re-priced if it
@@ -1149,6 +1163,39 @@ export const createCheckoutSession = createServerFn({ method: 'POST' })
             // The server's resolution, not the request's — unknown ids were
             // dropped during pricing, so this is what the guest is paying for.
             extras: quote.extras.map(e => e.id),
+        }
+    })
+
+export type CheckoutRefusal = { kind: 'blocked' | 'too-young'; message: string }
+
+// Whether the signed-in guest can book a trip starting at `startTime`, asked
+// before checkout shows a price, so a guest we'll refuse is told at the start
+// rather than after the ID check.
+//
+// The same two checks createCheckoutSession makes, with the same messages.
+// That's still the enforcement: this only decides what the page shows. So it
+// fails open (null) when it can't read, and createCheckoutSession, which
+// fails closed, refuses later. A missing date of birth isn't a refusal here:
+// the guest hasn't reached the step that asks for it.
+export const getCheckoutEligibility = createServerFn({ method: 'GET' })
+    .inputValidator((input: { startTime: string }) => input)
+    .handler(async ({ data }): Promise<CheckoutRefusal | null> => {
+        const { user } = await requireUser()
+        const admin = getServiceRoleClient()
+        try {
+            await assertNotBlocked(admin, user.id)
+        } catch (e) {
+            if (e instanceof CustomerBlockedError) return { kind: 'blocked', message: e.message }
+            console.warn('[checkout] eligibility: block check failed', e)
+            return null
+        }
+        try {
+            const dob = await dateOfBirthFor(admin, user.id)
+            const refusal = dob ? ageRefusal(dob, data.startTime, 'you') : null
+            return refusal ? { kind: 'too-young', message: refusal } : null
+        } catch (e) {
+            console.warn('[checkout] eligibility: age check failed', e)
+            return null
         }
     })
 

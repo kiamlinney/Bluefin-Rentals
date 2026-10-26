@@ -270,8 +270,8 @@ The wordmark sets "**Bluefin**" bold and "Rentals" regular, 24–30px.
 (proportional) figures. Its tabular figures have a slashed zero and a monospaced look
 ("$19Ø.Ø4"), and no stylistic set removes the slash, so on a guest-facing price `tabular-nums`
 reads as code. The car page, its price dialog, the reviews and the footer dropped it on
-2026-10-20.
-Checkout, receipts and the admin still use it and are due the same sweep. Keep `tabular-nums`
+2026-10-20, and checkout on 2026-10-26.
+Receipts and the admin still use it and are due the same sweep. Keep `tabular-nums`
 only for a dense admin table where digits must line up down a long column.
 
 **The Lowercase f Rule.** The brand is always "Bluefin", with a lowercase f, in every heading,
@@ -310,6 +310,18 @@ label and wordmark.
   testimonial, when there is one, follows it above a Birch Line rule. The page ends on "All
   set?" with a matching filled and outlined pill, beside the MR2 photo. No Deep Pine band;
   that stays the homepage's.
+- **Checkout is Birch Paper with white cards** (2026-10-26; it was plain white).
+  - No navbar: a Birch Paper header with Back and the wordmark (not a link), nothing else.
+  - From `lg` up: the steps on the left, the trip summary sticky on the right. The summary
+    itemises the price down to the Trip total and ends with the owners and their number, the
+    one contact prompt on the page.
+  - **Loading stays inside the control that's waiting.** Only the Book button has a spinner,
+    before its label. Never a cursor change, and never a status line that appears, pushes
+    content down and goes away (Liam, 2026-10-28).
+  - Below `lg`: the summary folds to one tappable row above the steps, and the Book button
+    sits in a sticky bottom bar with the Sticky bar shadow.
+  - A selected rate or extra row takes Pine Tint.
+  - Every error is the Alert Tint box (`FieldAlert`), never bare red text.
 - **Admin pages** are denser, with their own sidebar shell, and use 16px inputs on phones so
   iOS doesn't zoom.
 

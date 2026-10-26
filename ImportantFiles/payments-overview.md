@@ -25,6 +25,18 @@ then **where the code enforces it** and **where customers are told**. Rules mark
 - The full breakdown is **frozen** into `bookings.price_quote` (now version 2, which
   carries tax) and never rewritten. It is the checkout receipt.
   → `src/lib/receipt.ts#storedQuote`
+- **Changing the rate or an extra before paying** re-prices the pending booking, then
+  changes the amount on the **same** PaymentIntent (since 2026-10-26), so the card the
+  guest already typed stays in the form. Only before the payment starts
+  (`requires_payment_method` or `requires_confirmation`); in any other status, or when
+  the intent is stale for another reason, a replacement is built as before. The Book
+  button stays off until the server has priced the current selection, and just before
+  charging the page checks that the intent's amount equals the button's total.
+  → `src/lib/db.ts#intentForBooking`, `src/lib/checkout-intent.ts#checkoutIntentAmountUpdatable`,
+  `src/components/checkout/PaymentStep.tsx#PaymentStep`
+- **The security hold is stated once at checkout**, in the consent line right above Book:
+  the <!-- const:DEPOSIT_AMOUNT -->$1,500<!-- /const --> amount and when it's placed. The
+  summary doesn't repeat it (decisions-log 89). → `src/components/checkout/PaymentStep.tsx#PaymentStep`
 - **Customers are told:** the checkout summary and the receipt page.
 
 ## 2. Payment methods: cards only

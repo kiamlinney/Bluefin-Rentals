@@ -11,7 +11,9 @@
 //   `key` remount);
 // - the total on the button must follow the extras, and Stripe must charge that
 //   total (initKey: leave an amount input out and Stripe charges the previous
-//   total while the page shows the new one).
+//   total while the page shows the new one);
+// - changing an extra after typing the card must keep the card and the ticked
+//   terms box (the intent's amount is updated in place, not rebuilt).
 //
 // Needs the local database (npx supabase start --workdir e2e) and `.env.e2e`
 // with the e2e sandbox's keys. Local only for now, not in CI.
@@ -164,7 +166,14 @@ async function complete3ds(page: Page) {
     const challenge = await findFrame(
         page, frame => frame.getByRole('button', { name: /complete/i }), '3D Secure challenge', 30_000,
     )
-    await challenge.getByRole('button', { name: /complete/i }).first().click()
+    // Pressed again until the challenge goes. On 2026-10-26 an immediate press
+    // was ignored on every run and the checkout waited for good, while a press
+    // after a 3-second pause went through.
+    const complete = challenge.getByRole('button', { name: /complete/i }).first()
+    await expect(async () => {
+        if (await complete.isVisible()) await complete.click({ timeout: 2_000 })
+        await expect(complete).toBeHidden({ timeout: 3_000 })
+    }).toPass({ timeout: 30_000 })
 }
 
 async function checkout(page: Page, card: string, opts: { threeDs?: boolean } = {}) {
@@ -185,10 +194,10 @@ async function checkout(page: Page, card: string, opts: { threeDs?: boolean } = 
 
     // Signed out: the checkout asks for an account and keeps the trip.
     await expect(page.getByRole('heading', { name: 'Almost there' })).toBeVisible()
-    await page.getByRole('button', { name: 'Login', exact: true }).click()
+    await page.getByRole('tab', { name: 'Log in' }).click()
     await page.getByLabel('Email').fill(email)
     await page.getByLabel('Password').fill(PASSWORD)
-    await page.getByRole('button', { name: 'Login', exact: true }).click()
+    await page.getByRole('button', { name: 'Log in', exact: true }).click()
 
     // Verified already, so straight to payment, with the trip still in the URL.
     await expect(bookButton(page)).toBeVisible({ timeout: 20_000 })
@@ -197,19 +206,33 @@ async function checkout(page: Page, card: string, opts: { threeDs?: boolean } = 
     await paymentReady(page)
     expect(await bookTotal(page), 'checkout total = car page total').toBe(carTotal)
 
-    // An extra moves the total, and a new PaymentIntent is fetched for it.
+    // The card goes in first, and the terms box is ticked, before the guest
+    // changes their mind about an extra.
+    await expectCardsOnly(page)
+    await fillCard(page, card)
+    const terms = page.getByRole('checkbox', { name: /I agree to pay the total shown/ })
+    await terms.check()
+
+    // An extra moves the total. The PaymentIntent's amount changes in place, so
+    // the card form isn't rebuilt: the card typed above and the ticked box both
+    // survive (before 2026-10-26 the form remounted and wiped them).
     const before = await bookTotal(page)
-    // The input itself is sr-only; a guest clicks the row around it.
-    await page.locator('label').filter({ has: refuelExtra(page) }).click()
+    // The input itself is sr-only; a guest clicks the row around it. Scrolled
+    // to first, as a guest scrolls up to it: clicked straight from the bottom
+    // of the page (after ticking the terms box), no event reached the page and
+    // focus ended up inside Stripe's card iframe, so the row never got it.
+    const refuelRow = page.locator('label').filter({ has: refuelExtra(page) })
+    await refuelRow.scrollIntoViewIfNeeded()
+    await refuelRow.click()
     await expect(refuelExtra(page)).toBeChecked()
     await expect.poll(() => bookTotal(page), { message: 'total after adding an extra' })
         .toBeGreaterThan(before)
     await paymentReady(page)
     const shown = await bookTotal(page)
 
-    await expectCardsOnly(page)
-    await fillCard(page, card)
-    await page.getByRole('checkbox', { name: /I agree to pay the total shown/ }).check()
+    const form = await paymentFrame(page)
+    await expect(form.getByPlaceholder('1234 1234 1234 1234'), 'the card survives an extra').not.toHaveValue('')
+    await expect(terms, 'consent survives an extra').toBeChecked()
     await expect(bookButton(page)).toBeEnabled()
     await bookButton(page).click()
     if (opts.threeDs) await complete3ds(page)

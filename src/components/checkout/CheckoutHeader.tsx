@@ -1,46 +1,32 @@
-import { useNavigate, useRouter } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 
 // The checkout's own header bar. The site Navbar is suppressed on /checkout
 // (see src/routes/__root.tsx) so this is the only chrome on the page — the
 // point being that once someone is entering card details there is nowhere
-// else to click off to.
-export function CheckoutHeader({ carId }: { carId: string }) {
-    const router = useRouter()
-    const navigate = useNavigate()
-
-    const handleBack = () => {
-        // history.back() rather than a plain navigate: the car page holds the
-        // customer's dates, times and pickup choice in its own search params,
-        // and going back through history restores all of it. Navigating to the
-        // route fresh would drop them back on an empty picker.
-        //
-        // The length check covers arriving here directly — a bookmarked or
-        // pasted checkout link has no history entry to return to.
-        if (window.history.length > 1) {
-            router.history.back()
-        } else {
-            // Only the id is on hand here; the route redirects to the slug.
-            void navigate({ to: '/fleet/$carSlug', params: { carSlug: carId } })
-        }
-    }
-
+// else to click off to. The wordmark is therefore not a link.
+//
+// No contact link here: the summary's "You're booking with Jed & Nick" line is
+// the one place checkout offers it (Liam, 2026-10-28: twice was too much).
+//
+// What Back does is the page's call (`onBack`): a step back inside checkout
+// when there is one, otherwise back to the car.
+export function CheckoutHeader({ onBack, backLabel }: { onBack: () => void; backLabel: string }) {
     return (
-        <header className="sticky top-0 z-50 h-16 bg-surface border-b border-line">
-            <div className="relative h-full max-w-6xl mx-auto px-4 flex items-center">
+        <header className="sticky top-0 z-50 h-14 sm:h-16 bg-page border-b border-line">
+            <div className="h-full max-w-6xl mx-auto px-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
                 <button
                     type="button"
-                    onClick={handleBack}
-                    aria-label="Back"
-                    className="p-2 -ml-2 rounded-full text-ink hover:bg-subtle transition-colors cursor-pointer"
+                    onClick={onBack}
+                    aria-label={backLabel}
+                    title={backLabel}
+                    className="justify-self-start p-2 -ml-2 rounded-full text-ink hover:bg-subtle transition-colors cursor-pointer"
                 >
-                    <ArrowLeft size={20} />
+                    <ArrowLeft size={20} aria-hidden="true" />
                 </button>
-                {/* Absolutely positioned so the title is centred on the page,
-                    not on the space left over beside the back button. */}
-                <h1 className="absolute left-1/2 -translate-x-1/2 text-base font-bold text-ink">
-                    Checkout
-                </h1>
+
+                <p className="text-xl text-ink whitespace-nowrap">
+                    <span className="font-bold">Bluefin</span> Rentals
+                </p>
             </div>
         </header>
     )

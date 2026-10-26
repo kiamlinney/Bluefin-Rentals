@@ -121,6 +121,13 @@ which is where the `--static` unstyled site, the checkout `key` remount and the 
   titles and some are hidden, so the spec finds them by content (`findFrame`), not by
   attributes. The Book button stays disabled until the terms box is ticked, so it's never
   the "payment form ready" signal.
+  - Since 2026-10-26 it types the card **before** adding the extra, and checks the card and the
+    ticked terms box survive the change (the intent's amount is updated in place, not rebuilt).
+  - Two Playwright clicks needed help on 2026-10-26. The spec scrolls the refuel row into view
+    before clicking it: clicked straight from the bottom of the page, no event reached the
+    page. The spec also presses 3D Secure's Complete until the challenge closes, because an
+    immediate press was ignored. Both reproduced in a standalone script, and both went through
+    once given room.
 - A bare `/checkout/$carId` with no trip params answers 500: `checkoutSearchSchema` requires
   them. Tests use `e2e/trip.ts#checkoutUrl`, which is what the car page's Continue produces.
 - **Looking at checkout by hand** (an `/impeccable critique`, screenshots): checkout picks its
@@ -243,10 +250,41 @@ Two different Supabase clients are used, and picking the right one matters:
     `tripError`. `verify-pickup-pricing.ts` covers it.
 - **Opening hours are `BUSINESS_OPEN_MINUTES`/`BUSINESS_CLOSE_MINUTES` in `src/lib/availability.ts`** (10 AM–11 PM every day since 2026-10-07), which are also the first and last pickup/return slot. `OPENING_HOURS` and `DAILY_HOURS` in `business.ts` are built from them, so the footer, FAQ, homepage and JSON-LD can't drift from the booking calendar. Never type hours into a page. The selection travels to checkout as structured search params (`pickupKind`/`pickupId`/`pickupAddress`/…) alongside the human-readable `pickupLocation` string — the string is display-only, and `createCheckoutSession` re-resolves the selection server-side (re-geocoding delivery addresses via `src/lib/geocode.ts`) to recompute the fee and the stored `pickup_location`.
 - **Anyone can price a trip and press Continue.** The car page's booking widget (`src/routes/fleet/$carSlug.tsx`) shows whether or not you're signed in; sign-in happens at checkout through `_authed`.
-- **Signing in at checkout relies on a remount.** `CheckoutPage` is a thin wrapper that renders `<CheckoutFlow key={profile?.id ?? 'signed-out'} />`. **Don't remove the key.** After a login or sign-up on that page, `router.invalidate()` flips `_authed`'s context to logged-in *before* the checkout loader re-runs. `CheckoutFlow` therefore first mounts on the signed-out load's data (`profile: null`), and its starting step, `currentProfile` and the driver form are all seeded once from that. Without the key they stayed null for good: ID-verified customers were sent back to step 1 with a blank form, and new sign-ups had to retype their email. (The profile row itself, with the email filled in, is created by the `handle_new_user` trigger.) Any other `_authed` child that seeds `useState` from loader data has the same problem.
+- **Checkout signs people in itself** (since 2026-10-26). `_authed` renders `<Outlet />` for the
+  checkout route even when signed out (it checks the rendered matches), and `CheckoutPage` shows
+  `CheckoutSignIn`, the sign-in card beside the trip summary, whenever the loader's `profile` is
+  null. Otherwise it renders `<CheckoutFlow key={profile.id} />`.
+  - **Switch on the loader's `profile`, never on `_authed`'s `isLoggedIn`.** `_authed`'s
+    `beforeLoad` runs again on every navigation, ticking an extra included. Switching on its
+    context swapped the checkout out and back in mid-change, which rebuilt the card form and lost
+    the typed card. The profile only changes when the loader re-runs, which after a sign-in is
+    `router.invalidate()`.
+  - `CheckoutFlow` seeds its starting step, `currentProfile` and the driver form once at mount, so
+    it must first mount with the real profile. It once mounted on the signed-out data
+    (`profile: null`) and kept it: ID-verified customers went back to step 1 with a blank form.
+    (The profile row itself, with the email, is created by the `handle_new_user` trigger.) Any
+    other `_authed` child that seeds `useState` from loader data has the same problem.
 - **Trip times start empty.** `startTime`/`endTime` are `""` ("Select Time") until the customer picks one, and everything that prices or validates the trip waits on `tripComplete` (both dates and both times set). `timeToMinutes("")` returns 0 (midnight) rather than failing, so an unguarded empty time silently disables slots or skews pricing. If a date change makes a chosen time unavailable, the time is cleared, never snapped to another slot: every time must be one the customer chose.
 - **Choosing a start time opens the end-time dropdown**, the same hand-off as the date calendars. `TimeDropdown` is controlled for this (`isOpen`/`onOpenChange`, with one `openTime` state in the page). It centres the selected option by setting `scrollTop` on its own list. Don't use `scrollIntoView` there: it also scrolls the window and made the page jump.
 - `createCheckoutSession` creates a Stripe `PaymentIntent` and a `bookings` row with `status: 'pending'`, reusing an existing pending booking/intent if one already matches (car, user, time range) to avoid duplicates on retry.
+- **A change of rate or extras updates the intent's amount in place** (`intentForBooking`,
+  since 2026-10-26). The client secret stays the same, so the card form stays mounted and keeps
+  the typed card; the page calls `elements.fetchUpdates()`. Only while the intent is
+  `requires_payment_method`/`requires_confirmation` (`checkoutIntentAmountUpdatable`), otherwise
+  it's rebuilt as before. Three guards keep "Stripe charged the previous total" impossible:
+  - Book stays off until the server has priced the current `initKey` (`inSync`) and the form
+    has refreshed;
+  - `PaymentStep` checks `retrievePaymentIntent(...).amount` against the button just before
+    confirming;
+  - `tests/checkout-intent.test.ts` (mutation-checked both ways) and `checkout.spec.ts`, which
+    now types the card **before** adding an extra and checks the card and the ticked terms box
+    survive.
+  The terms consent (`agreedToTerms`) lives in `CheckoutFlow`, so a rebuilt form doesn't untick it.
+- **Refusals come before the ID check.** The loader calls `getCheckoutEligibility` (block, then
+  age from the licence or profile DOB; a missing DOB isn't a refusal). A refusal replaces the
+  steps with `CheckoutRefusal` (reason plus text/call/email). It fails open: it only decides what
+  the page shows, and `createCheckoutSession` still enforces both. A `createCheckoutSession`
+  failure re-asks it, since a licence's DOB can differ from the typed one.
 - **Cards only, and every card is saved.** `PAYMENT_METHOD_TYPES` in `db.ts` is `['card']` (Apple Pay / Google Pay are cards). **No Link** (Liam, 2026-10-21). Stripe adds `link` to card intents by itself, and Link brings a "Bank" option. Every `PaymentElement` takes `paymentElementOptions` (`src/lib/stripe-client.ts`, `wallets.link: 'never'`), and Link should be off in each Stripe account's Dashboard too. The e2e sandbox deliberately keeps Link on, so `checkout.spec.ts#expectCardsOnly` fails if the code stops hiding it. The "Other payment options" (Cash App / Affirm / Klarna / Amazon Pay) were removed on 2026-09-25 because the deposit hold and every later charge need a saved card, and Affirm can't be saved at all. Every checkout intent is created with the guest's Stripe Customer and `setup_future_usage: 'off_session'` (`checkoutIntentParams`); `intentForBooking` rebuilds any older intent that lacks either, so no booking can be paid without its card being kept. The checkout consent line in `PaymentStep.tsx` is the guest's authorization for that — change it only together with `/policies/terms`.
 - **Every payment method must settle inside `PENDING_HOLD_MS`.** `us_bank_account` (ACH) was removed and must not come back without first changing how a booking holds a car: ACH sits in `processing` for ~4 business days, so the 1-hour hold lapses, the sweep marks the row `expired`, someone else books those dates, and when the debit finally clears the webhook's `payment_intent.succeeded` — which matches on `stripe_payment_intent_id` with no status filter — revives the expired row to `confirmed`. Two paid bookings, one car. (Reviving `expired` rows is correct for a late *card* payment; see below.) ACH can also bounce after the guest has driven off. Anything enabled in the Stripe dashboard is irrelevant unless it is also in that list.
 - `src/routes/api/stripe-webhook.ts` is the source of truth for confirming payment: it verifies the Stripe signature against the **raw request body** (must call `request.text()` before any JSON parsing) and flips bookings to `confirmed` on `payment_intent.succeeded` / `charge.succeeded` (handled as a backup path since event ordering isn't guaranteed). `confirmBooking` in `db.ts` is a client-driven fallback that checks the PaymentIntent status directly.
@@ -1207,8 +1245,8 @@ Schema for both: `supabase/migrations/20261012120000_turo_swaps_and_overlap_aler
 - **Colours come from named tokens in `src/index.css`, never raw greys or hex values.** Use the semantic classes — `bg-page`, `bg-surface` (cards/popovers), `bg-subtle` (chips, hover fills), `border-line`, `text-ink` (main text, also the body default), `text-muted` (secondary text), `bg-brand` / `text-on-brand` — and fall back to the palette (`pine-*`, `cream-*`, `ink-*`) only for a deliberate one-off. Exceptions: text/overlays sitting on photos or the homepage video stay `white`/`black`, and `src/components/admin/*` keeps its own neutral greys inside `.admin-shell`.
 - **No `tabular-nums` on guest-facing prices or times.** Mona Sans's tabular figures carry a
   slashed zero that no font feature turns off, so "$190.04" rendered as code. The car page,
-  `PriceBreakdown`, the reviews components and the footer were cleared on 2026-10-20 (DESIGN.md, "The Proportional
-  Figures Rule"). Nothing is smaller than 12px; the uppercase label is `text-xs font-bold
+  `PriceBreakdown`, the reviews components and the footer were cleared on 2026-10-20, checkout
+  on 2026-10-26 (DESIGN.md, "The Proportional Figures Rule"). Nothing is smaller than 12px; the uppercase label is `text-xs font-bold
   uppercase tracking-wider`.
 - **Keyboard focus is one global rule** in `src/index.css`: `:focus-visible` gets a 2px
   `--color-ink` outline, offset 2px (2026-10-20). Before that, every control fell back to a
@@ -1260,6 +1298,47 @@ Schema for both: `supabase/migrations/20261012120000_turo_swaps_and_overlap_aler
   - **Main photo:** takes `aspect-[5/3]`, because every main photo is 5:3 (1242×745, or 1240×744 for the Cherokee). A fixed height on a narrow screen cropped the sides off each car.
   - **Bottom bar:** a sticky bar carries the total and a single button that walks through "Select dates", "Select times", then "Continue". "Select times" scrolls to the fields and opens the missing time's dropdown (since 2026-10-20; it used to only scroll). It's `sticky`, not `fixed`, so it settles above the site footer instead of covering it.
   - **Time lists:** unavailable slots stay visible and greyed (Liam's call, 2026-10-20), as native `disabled` buttons. Rows are 44px below `lg`. When another trip or the lead time blocks part of the day, a short sticky note at the top of the list says why (`startTimeNote`/`endTimeNote`). It's the short form of `conflictMessage`.
+- **The date of birth uses `TripCalendar` too** (`mode="date"`, through `BirthdayPicker`, since
+  2026-10-26): the same popover, phone bottom sheet and day cells, with month and year dropdowns
+  in the caption (`captionDropdowns`). Liam wanted every calendar to feel like the car page's.
+  Only the visible `caption_label` and the `dropdowns` row are restyled: react-day-picker keeps
+  the real `<select>` invisible over the label, and restyling `dropdown` brings the native
+  control back beside it.
+- **Checkout's look** (rebuilt 2026-10-26 after an `/impeccable critique`, 23/40):
+  - Birch Paper page with white cards, like every page (Liam: "implement the cream"). It used
+    to be plain white.
+  - Header: Back and the wordmark (not a link), nothing else.
+  - **The owners and their number appear once**, in the summary: "You're booking with Jed &
+    Nick. Questions? Text…". A header "Text us" was removed on 2026-10-28 (Liam: twice is
+    overkill). Don't add a second contact prompt.
+  - **The summary keeps its itemised rows** (days, discounts, fees, extras, tax, Trip total).
+    A clickable car-page-style trip box opening `PriceBreakdown` was tried on 2026-10-28 and
+    reverted the same day at Liam's request.
+  - **The $1,500 hold is stated once**, in the consent line above Book (decisions-log 89). Don't
+    repeat it in the summary.
+  - No "Tick the box above to book" hint (Liam: the button is obviously the booking button).
+  - **Loading lives inside the Book button only** (`Spinner` + "Updating your total…" /
+    "Paying…"). Liam, 2026-10-28:
+    - **Never change the cursor** (no `cursor-wait`/`cursor-progress`).
+    - **Never add a loading line that appears, pushes content and goes away.** An "Updating
+      your price…" line under the section headings was built and removed the same day for
+      exactly that.
+    - Other buttons just change their label ("Saving…", "Logging in…").
+    - While a change is priced, the rate and extras rows are disabled at 75% opacity with an
+      unchanged cursor.
+  - **A refusal only new dates can fix offers "Choose other dates"**, back to the car page,
+    instead of "Try again". That's taken dates, the turnaround buffer and the lead time
+    (`needsNewTripTimes` in `availability.ts`, which owns those messages as constants).
+  - The summary folds to one row below `lg`. The step bar is sticky only from `lg` up.
+  - **Back steps through checkout only from the ID step to "Your info".** Going back from
+    payment would revisit a licence check that's done once; to change details there's
+    `/profile/edit`. Liam was undecided (2026-10-28) and left it as is.
+  - Fields come from `components/checkout/field-styles.ts`: 16px on phones, Moss Muted
+    placeholders, `autocomplete` tokens, `aria-invalid`/`aria-describedby`, and focus on the
+    first error.
+  - **No bare red text anywhere**: every error is a `FieldAlert` (Liam's ask).
+  - Option rows (`optionRowClass`) draw the sr-only input's focus on the row.
+  - The Book bar is sticky at the bottom on phones.
 - **`PhotoGallery`** (`src/components/PhotoGallery.tsx`) opens *on top of* the car page rather than replacing it, so closing it keeps the scroll position. Tapping a photo opens a lightbox (arrow buttons, arrow keys, swipe), and Esc backs out one layer at a time: lightbox, then grid, then the page.
 - `src/components/admin/*` are admin-shell-only components (sidebar, calendar grid/toolbar, trip cards); everything else under `src/components/` is used by the public-facing site.
 - **Vehicles read make → model → year** everywhere a person sees them (`carName()` in

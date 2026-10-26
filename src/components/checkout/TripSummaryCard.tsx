@@ -1,4 +1,6 @@
-import { CalendarDays, MapPin, Tag } from 'lucide-react'
+import { useId, useState } from 'react'
+import { CalendarDays, ChevronDown, MapPin, Tag } from 'lucide-react'
+import { CONTACT_PHONE, CONTACT_SMS_HREF, HOSTS } from '@/lib/business.ts'
 import type { DayAdjustment, QuoteDay, TripQuote } from '@/lib/pricing.ts'
 import { timeToMinutes } from '@/lib/pricing.ts'
 import { formatDateKey, formatMinutesOfDay } from '@/lib/dates.ts'
@@ -16,6 +18,10 @@ import { displayTaxLines } from '@/lib/tax.ts'
 // below, which is the exact amount of the PaymentIntent. Grouped by
 // displayTaxLines into sales tax and the rental tax, as the receipt prints
 // them. Rules and sources: src/lib/tax.ts.
+//
+// The breakdown stays itemised here, in the summary itself. A clickable total
+// opening the car page's PriceBreakdown dialog was tried on 2026-10-28 and
+// taken back the same day (Liam).
 
 const formatMoney = (amount: number): string => `$${amount.toFixed(2)}`
 
@@ -52,11 +58,13 @@ function Row({
     value: React.ReactNode
     tone?: 'default' | 'green'
 }) {
+    // Proportional figures, no tabular-nums: Mona Sans's tabular zero is
+    // slashed (DESIGN.md, "The Proportional Figures Rule").
     return (
         <div className="flex justify-between items-baseline gap-4 text-sm">
             <span className={tone === 'green' ? 'text-pine-700' : 'text-muted'}>{label}</span>
             <span
-                className={`font-medium tabular-nums whitespace-nowrap ${
+                className={`font-medium whitespace-nowrap ${
                     tone === 'green' ? 'text-pine-700' : 'text-ink'
                 }`}
             >
@@ -64,6 +72,14 @@ function Row({
             </span>
         </div>
     )
+}
+
+// "Nov 9 – 11" or "Oct 30 – Nov 2", for the folded phone row.
+function shortRange(startKey: string, endKey: string): string {
+    const sameMonth = startKey.slice(0, 7) === endKey.slice(0, 7)
+    const start = formatDateKey(startKey, { month: 'short', day: 'numeric' })
+    const end = formatDateKey(endKey, sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' })
+    return `${start} – ${end}`
 }
 
 export function TripSummaryCard({
@@ -87,21 +103,54 @@ export function TripSummaryCard({
     // it can only be true once the extra is actually priced into the total.
     const unlimitedMiles = hasUnlimitedMileage(quote)
 
+    // Below `lg` the card folds to one row, so the step, not a receipt, is the
+    // first thing on a phone screen. The full card measured ~735px in a 664px
+    // viewport. From `lg` up it's always open, beside the form.
+    const [open, setOpen] = useState(false)
+    const bodyId = useId()
+
+    // Make Model Year with no trim, as everywhere a guest sees a car.
+    const name = (
+        <>
+            <span className="font-bold">{car.make} {car.model}</span> {car.year}
+        </>
+    )
+
     return (
-        <div className="bg-surface border border-line rounded-2xl p-5 shadow-sm">
-            {/* ── Car ─────────────────────────────────────────────────────── */}
-            <div className="flex gap-4 items-start">
-                <div className="flex-1 min-w-0">
-                    <p className="font-bold text-ink leading-tight">
-                        {/* trim is nullable — filter rather than interpolate, so a
-                            car without one doesn't render a trailing space. */}
-                        {[car.make, car.model, car.trim].filter(Boolean).join(' ')}
-                    </p>
-                    <p className="text-muted text-sm mt-0.5">{car.year}</p>
-                </div>
+        <div className="bg-surface border border-line rounded-2xl">
+            <button
+                type="button"
+                onClick={() => setOpen(o => !o)}
+                aria-expanded={open}
+                aria-controls={bodyId}
+                className="lg:hidden w-full flex items-center gap-3 p-4 text-left cursor-pointer"
+            >
                 <img
                     src={carMainImageUrl(carId)}
-                    alt={`${car.make} ${car.model} ${car.year}`}
+                    alt=""
+                    className="w-14 h-10 object-cover rounded-md flex-shrink-0"
+                    decoding="async"
+                />
+                <span className="flex-1 min-w-0">
+                    <span className="block text-sm text-ink truncate">{name}</span>
+                    <span className="block text-sm text-muted">{shortRange(search.startDate, search.endDate)}</span>
+                </span>
+                <span className="text-right">
+                    <span className="block text-base font-bold text-ink">{formatMoney(total)}</span>
+                    <span className="flex items-center justify-end gap-0.5 text-xs text-muted">
+                        {open ? 'Hide details' : 'Details'}
+                        <ChevronDown size={14} aria-hidden="true" className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />
+                    </span>
+                </span>
+            </button>
+
+            <div id={bodyId} className={`${open ? 'block' : 'hidden'} lg:block p-5 border-t border-line lg:border-t-0`}>
+            {/* ── Car ─────────────────────────────────────────────────────── */}
+            <div className="hidden lg:flex gap-4 items-start">
+                <p className="flex-1 min-w-0 text-ink leading-tight">{name}</p>
+                <img
+                    src={carMainImageUrl(carId)}
+                    alt=""
                     className="w-24 h-16 object-cover rounded-lg flex-shrink-0"
                     loading="lazy"
                     decoding="async"
@@ -109,16 +158,16 @@ export function TripSummaryCard({
             </div>
 
             {/* ── When & where ────────────────────────────────────────────── */}
-            <div className="mt-5 space-y-3">
+            <div className="lg:mt-5 space-y-3">
                 <div className="flex gap-3">
-                    <CalendarDays size={18} className="text-ink-400 flex-shrink-0 mt-0.5" />
+                    <CalendarDays size={18} aria-hidden="true" className="text-muted flex-shrink-0 mt-0.5" />
                     <div className="text-sm text-ink leading-relaxed">
                         <p>{formatWhen(search.startDate, search.startTime)}</p>
                         <p>{formatWhen(search.endDate, search.endTime)}</p>
                     </div>
                 </div>
                 <div className="flex gap-3">
-                    <MapPin size={18} className="text-ink-400 flex-shrink-0 mt-0.5" />
+                    <MapPin size={18} aria-hidden="true" className="text-muted flex-shrink-0 mt-0.5" />
                     <p className="text-sm text-ink">{search.pickupLocation}</p>
                 </div>
             </div>
@@ -215,8 +264,7 @@ export function TripSummaryCard({
                         do — it's the charge they were sold out of. */}
                     {!unlimitedMiles && (
                         <p className="text-xs text-muted mt-1">
-                            ${distanceFeeForTrip(car, quote, Number(car.price_per_day)).toFixed(2)} /
-                            mile will be charged for miles driven over this allotment.
+                            Over that, ${distanceFeeForTrip(car, quote, Number(car.price_per_day)).toFixed(2)} a mile.
                         </p>
                     )}
                 </div>
@@ -225,19 +273,17 @@ export function TripSummaryCard({
             {/* ── Total ───────────────────────────────────────────────────── */}
             <div className="mt-5 pt-5 border-t border-line flex justify-between items-baseline">
                 <span className="font-bold text-ink">Trip total</span>
-                <span className="text-xl font-bold text-ink tabular-nums">
-                    {formatMoney(total)}
-                </span>
+                <span className="text-xl font-bold text-ink">{formatMoney(total)}</span>
             </div>
 
             {savings > 0 && (
                 <div className="mt-5 flex gap-3 items-start bg-pine-50 rounded-xl p-4">
-                    <Tag size={18} className="text-pine-500 flex-shrink-0 mt-0.5" />
+                    <Tag size={18} aria-hidden="true" className="text-pine-500 flex-shrink-0 mt-0.5" />
                     <div>
                         <p className="text-sm font-bold text-pine-700">
                             You're saving {formatMoney(savings)}
                         </p>
-                        <p className="text-xs text-pine-700/80 mt-0.5">
+                        <p className="text-xs text-pine-700 mt-0.5">
                             {[quote.discountLabel, quote.extraDiscountLabel]
                                 .filter(Boolean)
                                 .join(' and ')}{' '}
@@ -246,6 +292,27 @@ export function TripSummaryCard({
                     </div>
                 </div>
             )}
+
+            {/* ── Your hosts ──────────────────────────────────────────────── */}
+            {/* The one place checkout names the owners and how to reach
+                them (Liam, 2026-10-28: once is enough, not in the header too). */}
+            <div className="mt-5 pt-5 border-t border-line flex items-center gap-3">
+                <img
+                    src="/owners-thumb.jpg"
+                    alt="Jed and Nick, the owners of Bluefin Rentals."
+                    width={240}
+                    height={178}
+                    loading="lazy"
+                    className="w-12 h-9 flex-shrink-0 rounded-md object-cover"
+                />
+                <p className="text-sm text-muted">
+                    You're booking with {HOSTS}. Questions?{' '}
+                    <a href={CONTACT_SMS_HREF} className="text-ink underline underline-offset-2 hover:text-muted whitespace-nowrap">
+                        Text {CONTACT_PHONE}
+                    </a>
+                </p>
+            </div>
+            </div>
         </div>
     )
 }

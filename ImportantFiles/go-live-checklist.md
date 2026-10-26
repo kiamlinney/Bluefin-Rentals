@@ -684,6 +684,32 @@ owner account in another window.
 
 **Pass** if all of the above.
 
+#### Test 26: Checkout keeps the card, refuses early, and resets passwords (added 2026-10-26)
+No SQL needed. You need a guest account with an inbox you can read, signed out to start.
+
+**Do:**
+1. Pick a car and dates, press Continue. On "Almost there", open **Log in**, press **Forgot
+   your password?** and ask for a link for the guest's email.
+2. Open the emailed link, choose a new password, and save.
+3. Back on checkout, on the payment step: type `4242…`, tick the terms box, then pick
+   **Refundable**, then tick **Child seat**.
+4. Press Book.
+5. Sign out. As a second guest whose profile date of birth makes them 24 on the trip's
+   start, open the same checkout.
+
+**Expect:**
+- Step 1: "If there's an account for that email…". The email "Reset your Bluefin password"
+  arrives from our Gmail.
+- Step 2: you're signed in and land back on the checkout, trip intact.
+- Step 3: after each change the button reads "Updating your total…", then the new total.
+  The card stays typed and the box stays ticked.
+- Step 4: the trip books. In Stripe, **one** succeeded payment for exactly the button's
+  total, with no cancelled intents from step 3's changes.
+- Step 5: "Drivers need to be 25 or older" in place of the steps, before any ID check or
+  card form.
+
+**Pass** if all of the above.
+
 ### 1c. When you're done
 
 - [ ] Stop the listener (Ctrl+C). Nothing to change back in `.env`.

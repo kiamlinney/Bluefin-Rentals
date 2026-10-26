@@ -127,6 +127,8 @@ test('checkout signed out keeps the trip and asks to sign in', async ({ page }) 
     await open(page, checkoutUrl(carId, testTrip()))
     await expect(page.getByRole('heading', { name: 'Almost there' })).toBeVisible()
     await expect(page.getByLabel('Password')).toBeVisible()
+    // The trip is shown beside the form, not just promised.
+    await expect(page.getByText('Trip total')).toBeAttached()
     expect(problems).toEqual([])
 })
 

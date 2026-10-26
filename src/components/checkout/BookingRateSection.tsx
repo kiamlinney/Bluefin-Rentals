@@ -6,8 +6,9 @@ import {
     type BookingRate,
 } from '@/lib/booking-rate.ts'
 import { effectiveFreeCancellationDeadline } from '@/lib/cancellation-policy.ts'
-import { formatBusinessDate, formatBusinessDateTime } from '@/lib/dates.ts'
-import { RadioDot } from './RadioDot'
+import { formatBusinessDateTime } from '@/lib/dates.ts'
+import { cn } from '@/lib/utils.ts'
+import { optionRowClass, RadioDot } from './RadioDot'
 import { BookingRateInfoModal } from './BookingRateInfoModal'
 
 const formatMoney = (amount: number): string => `$${amount.toFixed(2)}`
@@ -26,6 +27,7 @@ export function BookingRateSection({
     /** What each option costs — both quoted by calculateTripPrice upstream, so
      *  the two prices differ only by the rate and cannot drift apart. */
     totals: Record<BookingRate, number>
+    /** Off while the price is being updated, so two changes can't race. */
     disabled?: boolean
 }) {
     const [showInfo, setShowInfo] = useState(false)
@@ -55,18 +57,22 @@ export function BookingRateSection({
         nonRefundableDeadline.getTime() - Date.now() < FREE_CANCELLATION_HOURS * 60 * 60 * 1000 - 60_000
 
     return (
-        <div className="mb-8">
-            <h2 className="text-2xl font-bold text-ink mb-4">Booking rate</h2>
+        <fieldset className="mb-8">
+            <legend className="text-2xl font-bold text-ink mb-4">Booking rate</legend>
 
-            <div className="bg-surface border border-line rounded-2xl divide-y divide-line shadow-sm">
+            <div className="bg-surface border border-line rounded-2xl divide-y divide-line">
                 {(['non-refundable', 'refundable'] as const).map((rate) => {
                     const checked = value === rate
                     return (
                         <label
                             key={rate}
-                            className={`flex items-start gap-3 p-4 ${
-                                disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'
-                            }`}
+                            className={cn(
+                                optionRowClass,
+                                checked && 'bg-pine-50',
+                                // No cursor change while it's briefly off
+                                // (Liam: never add anything to the cursor).
+                                disabled ? 'opacity-75' : 'cursor-pointer',
+                            )}
                         >
                             <input
                                 type="radio"
@@ -83,7 +89,7 @@ export function BookingRateSection({
                                     <span className="text-ink font-medium">
                                         {bookingRateLabel(rate)}
                                     </span>
-                                    <span className="font-bold text-ink tabular-nums whitespace-nowrap">
+                                    <span className="font-bold text-ink whitespace-nowrap">
                                         {formatMoney(totals[rate])}
                                     </span>
                                 </div>
@@ -121,9 +127,14 @@ export function BookingRateSection({
                                     // No "$0 due now" claim here: checkout charges
                                     // in full on the next step, and deferred
                                     // payment doesn't exist yet.
+                                    //
+                                    // With the time: the window closes at the
+                                    // trip's start hour, so "before Nov 8" alone
+                                    // read as the whole of Nov 7.
                                     <p className="text-sm text-muted mt-1">
-                                        Cancel for free before{' '}
-                                        {formatBusinessDate(refundableDeadline, {
+                                        Cancel for free until{' '}
+                                        {formatBusinessDateTime(refundableDeadline, {
+                                            weekday: 'short',
                                             month: 'short',
                                             day: 'numeric',
                                         })}
@@ -137,6 +148,6 @@ export function BookingRateSection({
             </div>
 
             {showInfo && <BookingRateInfoModal onClose={() => setShowInfo(false)} />}
-        </div>
+        </fieldset>
     )
 }

@@ -1,24 +1,61 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {Link, useNavigate} from '@tanstack/react-router'
 import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { checkCheckoutStillBookable, confirmBooking } from '@/lib/db'
-import { BUSINESS } from '@/lib/business'
+import { BUSINESS, CONTACT_PHONE } from '@/lib/business'
 import { DEPOSIT_PLACE_BEFORE_HOURS, formatDepositAmount } from '@/lib/deposit'
 import { paymentElementOptions } from '@/lib/stripe-client'
+import { FieldAlert } from '@/components/FieldAlert.tsx'
+import { Spinner } from '@/components/Spinner.tsx'
+import { CAR_TAKEN_MESSAGE, needsNewTripTimes } from '@/lib/availability'
+import { cn } from '@/lib/utils.ts'
 // TEMPORARY pre-launch stop — delete with src/lib/bookings-paused.ts.
 import { BOOKINGS_PAUSED, BOOKINGS_PAUSED_MESSAGE } from '@/lib/bookings-paused'
 
 // Must be a child of <Elements> — useStripe() and useElements() only work
-// inside the Elements provider tree. PaymentSection owns the "Choose when to
-// pay" chooser and the heading above this, because those have to sit outside
-// the Elements boundary that remounts when the mode changes.
+// inside the Elements provider tree. PaymentSection owns the heading above
+// this, outside the Elements boundary.
+
+// What a payment that came back without an error, but not paid, means for the
+// guest. Stripe's own status names ("requires_action") were shown before.
+function unfinishedPaymentMessage(status: string, bookingId: string): string {
+    switch (status) {
+        case 'processing':
+            return "Your payment is processing. Don't pay again: we'll email you as soon as it clears."
+        case 'requires_action':
+            return "Your bank still needs you to confirm this payment. Press Book again to finish. You haven't been charged."
+        case 'requires_payment_method':
+        case 'requires_confirmation':
+            return "The payment didn't go through, and you haven't been charged. Please try again."
+        default:
+            return `Something unexpected happened with this payment. Before trying again, text us at ${CONTACT_PHONE} with your booking reference, ${bookingId}.`
+    }
+}
 
 export function PaymentStep({
     bookingId,
-    subtotal,
+    clientSecret,
+    total,
+    inSync,
+    amountVersion,
+    agreedToTerms,
+    onAgreedChange,
+    onChooseOtherDates,
 }: {
     bookingId: string
-    subtotal: number
+    clientSecret: string
+    /** What the button says and the intent must charge, in dollars. */
+    total: number
+    /** The server has priced the current selection. Until then, no paying. */
+    inSync: boolean
+    /** Bumped each time the intent's amount changed in place. */
+    amountVersion: number
+    // Held by the page, not here: it survives a rebuilt card form, so changing
+    // an extra no longer silently unticks it.
+    agreedToTerms: boolean
+    onAgreedChange: (agreed: boolean) => void
+    /** Back to the car page, for a refusal only new dates can fix. */
+    onChooseOtherDates: () => void
 }) {
     const stripe = useStripe()
     const elements = useElements()
@@ -26,16 +63,27 @@ export function PaymentStep({
     const [processing, setProcessing] = useState(false)
     const [error, setError] = useState<string | null>(null)
 
-    // The book button is gated on this: it's the one place the customer agrees
-    // to the amount before it's charged.
-    const [agreedToTerms, setAgreedToTerms] = useState(false)
+    // The intent's amount changed on the server; tell the mounted form, so
+    // what it shows (a wallet sheet's total) and what it confirms agree. The
+    // card the guest typed stays. Book waits for it.
+    const [refreshing, setRefreshing] = useState(false)
+    const seenVersion = useRef(amountVersion)
+    useEffect(() => {
+        if (!elements || amountVersion === seenVersion.current) return
+        seenVersion.current = amountVersion
+        setRefreshing(true)
+        setError(null)
+        void elements.fetchUpdates().finally(() => setRefreshing(false))
+    }, [elements, amountVersion])
+
+    const updating = !inSync || refreshing
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
         // stripe and elements are null during the initial render before Stripe.js
         // has loaded. The submit button is already disabled in this state, but
         // the guard here prevents any edge-case double-submit.
-        if (!stripe || !elements) return
+        if (!stripe || !elements || updating) return
 
         setProcessing(true)
         setError(null)
@@ -45,7 +93,18 @@ export function PaymentStep({
         // Errors here are things like incomplete card number, expired date, etc.
         const { error: submitError } = await elements.submit()
         if (submitError) {
-            setError(submitError.message ?? 'Please check your card details')
+            setError(submitError.message ?? 'Please check your card details.')
+            setProcessing(false)
+            return
+        }
+
+        // The last check before money moves: the intent charges exactly what
+        // the button says. Every path above keeps them equal; this makes the
+        // one bug that matters most here ("Stripe charged the previous total")
+        // impossible to ship silently.
+        const { paymentIntent: current } = await stripe.retrievePaymentIntent(clientSecret)
+        if (current && current.amount !== Math.round(total * 100)) {
+            setError('Your total just changed. Check it, then press Book again.')
             setProcessing(false)
             return
         }
@@ -56,7 +115,7 @@ export function PaymentStep({
         try {
             await checkCheckoutStillBookable({ data: bookingId })
         } catch (e: unknown) {
-            setError(e instanceof Error ? e.message : 'These dates are no longer available.')
+            setError(e instanceof Error ? e.message : `${CAR_TAKEN_MESSAGE} You haven't been charged.`)
             setProcessing(false)
             return
         }
@@ -119,7 +178,10 @@ export function PaymentStep({
                 // Payment went through on Stripe's side but the DB update failed.
                 // The webhook (payment_intent.succeeded) will catch this as a backup
                 // and set status to 'confirmed' even if we never reach this navigate.
-                setError('Payment succeeded but confirmation failed. Please contact us — your booking ID is ' + bookingId)
+                setError(
+                    "Your payment went through, but we couldn't finish the booking on our side. Don't pay " +
+                    `again: text us at ${CONTACT_PHONE} with your booking reference, ${bookingId}, and we'll sort it out.`,
+                )
                 setProcessing(false)
             }
             return
@@ -133,20 +195,17 @@ export function PaymentStep({
         // Statuses that reach here: 'requires_action' (3DS not completed inline),
         // 'requires_confirmation', 'processing' (bank processing). Rare with
         // redirect: 'if_required', but they must be handled gracefully.
-        if (paymentIntent) {
-            setError(
-                `Payment status: ${paymentIntent.status}. ` +
-                'If you were charged, please contact us with your booking reference: ' + bookingId
-            )
-        } else {
-            setError('Payment did not complete. Please try again.')
-        }
+        setError(
+            paymentIntent
+                ? unfinishedPaymentMessage(paymentIntent.status, bookingId)
+                : "The payment didn't go through, and you haven't been charged. Please try again.",
+        )
         setProcessing(false)
     }
 
     return (
         <form onSubmit={handleSubmit}>
-            <div className="bg-surface border border-line rounded-2xl p-6 shadow-sm">
+            <div className="bg-surface border border-line rounded-2xl p-4 sm:p-6">
                 {/*
                     PaymentElement renders the card input form styled using the
                     appearance config passed to <Elements> in the route file.
@@ -178,8 +237,8 @@ export function PaymentStep({
                 <input
                     type="checkbox"
                     checked={agreedToTerms}
-                    onChange={(e) => setAgreedToTerms(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 rounded border-line accent-brand cursor-pointer flex-shrink-0"
+                    onChange={(e) => onAgreedChange(e.target.checked)}
+                    className="mt-0.5 w-5 h-5 rounded border-line accent-brand cursor-pointer flex-shrink-0"
                 />
                 {/* This sentence is the guest's consent to their card being saved
                     and charged after checkout — the only moment that consent can
@@ -199,7 +258,7 @@ export function PaymentStep({
                         to="/policies/terms"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="underline cursor-pointer text-pine-500"
+                        className={policyLinkClass}
                     >
                         terms of service
                     </Link>
@@ -210,7 +269,7 @@ export function PaymentStep({
                         to="/policies/cancellation"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="underline cursor-pointer text-pine-500"
+                        className={policyLinkClass}
                     >
                      cancellation policy
                     </Link>, and I've read the{' '}
@@ -218,7 +277,7 @@ export function PaymentStep({
                         to="/policies/privacy"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="underline cursor-pointer text-pine-500"
+                        className={policyLinkClass}
                     >
                         privacy policy
                     </Link>.
@@ -226,9 +285,17 @@ export function PaymentStep({
             </label>
 
             {error && (
-                <div className="bg-red-50 border border-red-200 rounded-xl p-4 mt-4 text-red-800 text-sm">
+                <FieldAlert className="mt-4">
                     {error}
-                </div>
+                    {needsNewTripTimes(error) && (
+                        <>
+                            {' '}
+                            <button type="button" onClick={onChooseOtherDates} className={alertActionClass}>
+                                Choose other dates
+                            </button>
+                        </>
+                    )}
+                </FieldAlert>
             )}
 
             {/* TEMPORARY pre-launch stop — delete this whole conditional, keeping
@@ -241,16 +308,34 @@ export function PaymentStep({
                     <p className="text-sm text-muted mt-1">{BOOKINGS_PAUSED_MESSAGE}</p>
                 </div>
             ) : (
-                <button
-                    type="submit"
-                    disabled={!stripe || processing || !agreedToTerms}
-                    className="mt-6 w-full py-4 bg-brand hover:bg-pine-800 disabled:opacity-50 disabled:cursor-not-allowed text-on-brand font-bold rounded-xl text-lg transition-colors cursor-pointer"
-                >
-                    {processing ? 'Processing payment...' : `Book trip · $${subtotal.toFixed(2)}`}
-                </button>
+                // Sticky at the bottom of a phone screen, like the car page's
+                // bar, so the total and the button are in reach without
+                // scrolling past the consent text. In the page's flow from `lg` up.
+                <div className="sticky bottom-0 z-20 -mx-4 mt-6 px-4 py-3 bg-page shadow-[0_-4px_16px_rgba(0,0,0,0.06)] lg:static lg:mx-0 lg:px-0 lg:py-0 lg:bg-transparent lg:shadow-none">
+                    <button
+                        type="submit"
+                        disabled={!stripe || processing || updating || !agreedToTerms}
+                        className={cn(
+                            'w-full flex items-center justify-center gap-2 rounded-lg bg-brand py-4 text-lg font-bold text-on-brand shadow-lg transition-colors cursor-pointer',
+                            'hover:bg-pine-800 disabled:cursor-not-allowed disabled:opacity-50',
+                        )}
+                    >
+                        {(processing || updating) && <Spinner size={18} />}
+                        {processing
+                            ? 'Paying…'
+                            : updating
+                                ? 'Updating your total…'
+                                : `Book trip · $${total.toFixed(2)}`}
+                    </button>
+                </div>
             )}
 
             {/*<p className="text-center text-muted text-xs mt-3">Secured by Stripe</p>*/}
         </form>
     )
 }
+
+const policyLinkClass = 'underline underline-offset-2 cursor-pointer text-ink hover:text-muted'
+
+/** A link-style action inside a FieldAlert ("Try again", "Choose other dates"). */
+export const alertActionClass = 'font-semibold underline underline-offset-2 cursor-pointer'

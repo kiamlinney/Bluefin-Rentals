@@ -1,6 +1,8 @@
-// The one date picker on the customer-facing site.
+// The one date picker on the customer-facing site. A date of birth uses it too
+// (mode="date", through BirthdayPicker), so every calendar a guest sees is
+// this one.
 //
-// Two screens use it and they need to feel like the same control: the search
+// Two screens pick trips with it and they need to feel like the same control: the search
 // bar picks a whole range in one popover (mode="range"), while the car page's
 // booking widget edits the two ends separately (mode="start" / mode="end") so
 // each can sit next to its own time dropdown. Both render identically because
@@ -76,6 +78,17 @@ export type TripCalendarProps = TripCalendarBase &
           }
         | { mode: 'start'; onSelectStart: (date: Date) => void }
         | { mode: 'end'; onSelectEnd: (date: Date) => void }
+        // One date that isn't a trip end: a date of birth (BirthdayPicker).
+        // startDate/endDate and unavailableRanges don't apply.
+        | {
+              mode: 'date'
+              value?: Date
+              onSelectDate: (date: Date) => void
+              /** Latest selectable day. */
+              maxDate?: Date
+              /** Month and year dropdowns in the caption, for jumping decades. */
+              captionDropdowns?: boolean
+          }
     )
 
 // Stable identity so the memos below don't invalidate on every render when a
@@ -86,7 +99,7 @@ const NO_SPANS: DateSpan[] = []
 // the same breakpoint, so the bigger cells only ever appear inside the sheet.
 export const SHEET_QUERY = '(max-width: 639px)'
 
-const SHEET_TITLES = { range: 'Choose dates', start: 'Trip start', end: 'Trip end' } as const
+const SHEET_TITLES = { range: 'Choose dates', start: 'Trip start', end: 'Trip end', date: 'Choose a date' } as const
 
 function todayLocalMidnight(): Date {
     const now = new Date()
@@ -168,6 +181,21 @@ export const tripCalendarClassNames: Partial<ClassNames> = {
     hidden: 'invisible',
 }
 
+// The caption as month and year dropdowns ('date' mode). Only the visible
+// face, `caption_label`, is styled: react-day-picker's stylesheet keeps the real
+// <select> (`dropdown`) invisible and stretched over it, and restyling that
+// brings the native control back beside the label. The arrows still sit on the
+// caption row, at its edges, with the dropdowns centred between them.
+const dropdownCaptionClassNames: Partial<ClassNames> = {
+    ...tripCalendarClassNames,
+    dropdowns: 'inline-flex items-center gap-2',
+    caption_label: cn(
+        'inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-sm font-semibold text-ink',
+        'hover:bg-subtle transition-colors cursor-pointer',
+        '[.rdp-dropdown:focus-visible~&]:outline-2 [.rdp-dropdown:focus-visible~&]:outline-ink [.rdp-dropdown:focus-visible~&]:outline-offset-2',
+    ),
+}
+
 // Two months side by side (the search bar's panel, which spans the whole bar).
 // The cells keep their phone size on desktop too, so the pair fills the width.
 // Only ever used from sm up: the phone sheet always shows one month.
@@ -212,6 +240,8 @@ export function TripCalendar(props: TripCalendarProps) {
     } = props
     const mode = props.mode
     const title = sheetTitle ?? SHEET_TITLES[mode]
+    const dateValue = props.mode === 'date' ? props.value : undefined
+    const maxDate = props.mode === 'date' ? props.maxDate : undefined
 
     const panelRef = useRef<HTMLDivElement>(null)
 
@@ -269,18 +299,23 @@ export function TripCalendar(props: TripCalendarProps) {
     }, [unavailableRanges, oppositeEndpointKey])
 
     const disabledMatchers = useMemo<Matcher[]>(
-        () => [{ before: min }, ...unavailableMatchers],
-        [min, unavailableMatchers],
+        () => [{ before: min }, ...(maxDate ? [{ after: maxDate }] : []), ...unavailableMatchers],
+        [min, maxDate, unavailableMatchers],
     )
 
     const resolvedDefaultMonth = useMemo(() => {
+        if (mode === 'date') return dateValue ?? defaultMonth ?? min
         if (defaultMonth) return defaultMonth
         if (mode === 'end') return endDate ?? startDate ?? min
         return startDate ?? min
-    }, [defaultMonth, mode, startDate, endDate, min])
+    }, [defaultMonth, mode, startDate, endDate, min, dateValue])
 
     const modifiers = useMemo<Record<string, Matcher | Matcher[] | undefined>>(() => {
         const next: Record<string, Matcher | Matcher[]> = {}
+        if (mode === 'date') {
+            if (dateValue) next.pill = dateValue
+            return next
+        }
         // Same matchers the disabled set uses, so the strikethrough can never
         // mark a day this picker is willing to accept.
         if (unavailableMatchers.length) next.booked = unavailableMatchers
@@ -322,7 +357,7 @@ export function TripCalendar(props: TripCalendarProps) {
         }
 
         return next
-    }, [mode, startDate, endDate, unavailableMatchers])
+    }, [mode, startDate, endDate, unavailableMatchers, dateValue])
 
     // Runs before paint (useLayoutEffect), so a flip never flickers: the panel
     // always mounts anchored below first (both to measure its natural height
@@ -462,7 +497,7 @@ export function TripCalendar(props: TripCalendarProps) {
                 <div
                     ref={panelRef}
                     role="dialog"
-                    aria-label="Choose dates"
+                    aria-label={title}
                     style={placement.maxHeight ? { maxHeight: placement.maxHeight } : undefined}
                     className={cn(
                         'absolute left-0 z-[110] flex flex-col bg-surface text-ink p-5 shadow-2xl rounded-2xl border border-line',
@@ -536,6 +571,26 @@ export function TripCalendar(props: TripCalendarProps) {
     // `required` matters: without it, clicking the day that's already selected
     // fires onSelect(undefined) and the caller never hears the click, leaving
     // the popover stuck open. With it, onSelect always receives a real Date.
+    if (props.mode === 'date') {
+        return panel(
+            <DayPicker
+                mode="single"
+                required
+                selected={props.value}
+                onSelect={date => props.onSelectDate(date)}
+                {...shared}
+                {...(props.captionDropdowns
+                    ? {
+                          captionLayout: 'dropdown' as const,
+                          startMonth: min,
+                          endMonth: props.maxDate,
+                          classNames: dropdownCaptionClassNames,
+                      }
+                    : {})}
+            />,
+        )
+    }
+
     return panel(
         <DayPicker
             mode="single"

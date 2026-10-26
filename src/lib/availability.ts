@@ -63,6 +63,18 @@ export const MIN_LEAD_TIME_HOURS = 3
 // place of the booking widget, and by checkout if they get that far anyway.
 export const UNLISTED_CAR_MESSAGE = 'This car isn’t available to book right now.'
 
+// The refusals only different dates or times can fix. Checkout recognises them
+// (needsNewTripTimes) and offers "Choose other dates" instead of "Try again",
+// which would only be refused the same way.
+export const CAR_TAKEN_MESSAGE = 'This car is no longer available for the selected dates.'
+export const TURNAROUND_RULE = `Trips need at least ${TURNAROUND_HOURS} hours between them`
+export const LEAD_TIME_RULE = `Trips must start at least ${MIN_LEAD_TIME_HOURS} hours from now`
+
+export function needsNewTripTimes(message: string | null | undefined): boolean {
+    if (!message) return false
+    return message.startsWith(CAR_TAKEN_MESSAGE) || message.includes(TURNAROUND_RULE) || message.includes(LEAD_TIME_RULE)
+}
+
 // Our opening hours, and the first and last pickup/return slot. business.ts
 // builds the published hours (footer, FAQ, structured data) from these.
 export const BUSINESS_OPEN_MINUTES = 600 // 10:00 AM
