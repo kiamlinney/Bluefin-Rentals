@@ -123,6 +123,15 @@ which is where the `--static` unstyled site, the checkout `key` remount and the 
   the "payment form ready" signal.
 - A bare `/checkout/$carId` with no trip params answers 500: `checkoutSearchSchema` requires
   them. Tests use `e2e/trip.ts#checkoutUrl`, which is what the car page's Continue produces.
+- **Looking at checkout by hand** (an `/impeccable critique`, screenshots): checkout picks its
+  step from the signed-in profile (`getInitialStep`), never the URL, so each step needs its
+  own account. `node --experimental-strip-types --no-warnings e2e/critique-accounts.ts` creates
+  them in the local database: `new` (driver info), `named` (ID check), `verified` (payment),
+  `young` (under 25) and `blocked`, all `@critique.example.com`, password `e2e-password-123`.
+  It prints the checkout URL. Rerunning it recreates them. Then serve with
+  `node --experimental-strip-types e2e/server.ts`. In the chrome-devtools browser, open each
+  account in its own `isolatedContext`, so several can be signed in at once (first used
+  2026-10-26, checkout critique).
 
 ### CI (`.github/workflows/ci.yml`, since 2026-10-21)
 
