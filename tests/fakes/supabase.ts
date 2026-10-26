@@ -459,9 +459,26 @@ export class FakeDb {
     /** Accounts signInWithPassword and auth.admin.getUserById know about (auth.users). */
     authUsers: { id: string; email: string; password: string }[] = []
 
+    /** Recovery tokens auth.admin.generateLink has issued: hash → account id. Used once. */
+    recoveryTokens = new Map<string, string>()
+
     get auth() {
         return {
             getUser: async () => ({ data: { user: this.user }, error: null }),
+            verifyOtp: async ({ type, token_hash }: { type: string; token_hash: string }) => {
+                const id = type === 'recovery' ? this.recoveryTokens.get(token_hash) : undefined
+                if (!id) return { data: { user: null, session: null }, error: { message: 'Email link is invalid or has expired' } }
+                this.recoveryTokens.delete(token_hash)
+                const account = this.authUsers.find(u => u.id === id)!
+                this.user = { id: account.id, email: account.email }
+                return { data: { user: this.user, session: {} }, error: null }
+            },
+            updateUser: async ({ password }: { password?: string }) => {
+                const account = this.user && this.authUsers.find(u => u.id === this.user!.id)
+                if (!account) return { data: { user: null }, error: { message: 'Auth session missing!' } }
+                if (password !== undefined) account.password = password
+                return { data: { user: this.user }, error: null }
+            },
             // Email matched without regard to case, as GoTrue does.
             signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
                 const account = this.authUsers.find(u => u.email.toLowerCase() === email.toLowerCase())
@@ -477,6 +494,16 @@ export class FakeDb {
                     return account
                         ? { data: { user: { id: account.id, email: account.email } }, error: null }
                         : { data: { user: null }, error: { message: 'User not found' } }
+                },
+                // Like GoTrue: makes the token and sends nothing.
+                generateLink: async ({ type, email }: { type: string; email: string }) => {
+                    const account = this.authUsers.find(u => u.email.toLowerCase() === email.toLowerCase())
+                    if (type !== 'recovery' || !account) {
+                        return { data: { user: null, properties: null }, error: { message: 'User with this email not found' } }
+                    }
+                    const hashed_token = `recovery_${this.recoveryTokens.size + 1}_${account.id}`
+                    this.recoveryTokens.set(hashed_token, account.id)
+                    return { data: { user: { id: account.id }, properties: { hashed_token } }, error: null }
                 },
             },
         }

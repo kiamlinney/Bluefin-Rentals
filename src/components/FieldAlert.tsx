@@ -5,9 +5,14 @@ import { cn } from '@/lib/utils.ts'
 // An inline problem next to the control it's about: Alert Red on Alert Tint
 // with a drawn icon, the same palette as DialogError. Polite, not assertive,
 // because it updates as the customer edits and shouldn't interrupt them.
-export function FieldAlert({ children, className }: { children: ReactNode; className?: string }) {
+//
+// Every error a guest sees goes through this, never bare red text: a field's
+// own error under it (with `id`, for the field's aria-describedby), and a
+// form's error above its button.
+export function FieldAlert({ children, className, id }: { children: ReactNode; className?: string; id?: string }) {
     return (
         <div
+            id={id}
             aria-live="polite"
             className={cn(
                 'flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800',

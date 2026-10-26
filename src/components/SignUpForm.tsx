@@ -1,32 +1,32 @@
 import { signUpUser } from "@/lib/auth.ts";
 import {useNavigate, useRouter} from "@tanstack/react-router"
 import {useState} from "react";
+import { FieldAlert } from "@/components/FieldAlert.tsx";
+import { fieldHelpClass, fieldInputClass, fieldLabelClass, stepButtonClass } from "@/components/checkout/field-styles.ts";
+import { friendlyAuthError, MIN_PASSWORD_LENGTH, PASSWORD_HINT } from "@/lib/auth-messages.ts";
+import { cn } from "@/lib/utils.ts";
 
 type SignUpFormProps = {
-    switchToLogin: ()=> void
     redirect?: string
+    email: string
+    onEmailChange: (email: string) => void
 }
 
-export function SignUpForm({ switchToLogin, redirect }: SignUpFormProps) {
+export function SignUpForm({ redirect, email, onEmailChange }: SignUpFormProps) {
     const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
     const [errorMessage, setErrorMessage] = useState("");
+    const [password, setPassword] = useState("");
     const navigate = useNavigate();
     const router = useRouter();
 
     const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
         e.preventDefault();
-        const formData = new FormData(e.currentTarget);
-        const email = formData.get("email") as string;
-        const password = formData.get("password") as string;
 
-        // Password Length Check
-        if (password.length < 6) {
-            setErrorMessage("Password must be at least 6 characters.");
+        // The rule is stated under the field; this is for anyone who missed it.
+        // The password is kept, so fixing it is adding characters, not retyping.
+        if (password.length < MIN_PASSWORD_LENGTH) {
+            setErrorMessage(`Your password needs to be at least ${MIN_PASSWORD_LENGTH} characters.`);
             setStatus("error");
-
-            // Clearing only the password field
-            const passwordInput = document.getElementById("password") as HTMLInputElement;
-            if (passwordInput) passwordInput.value = "";
             return;
         }
 
@@ -46,73 +46,53 @@ export function SignUpForm({ switchToLogin, redirect }: SignUpFormProps) {
 
         } catch (err: any) {
             setStatus("error");
-            setErrorMessage(err.message || "Sign up failed. Please try again.");
-
-            // Clearing password on failed attempt
-            const passwordInput = document.getElementById("password") as HTMLInputElement;
-            if (passwordInput) passwordInput.value = "";
+            setErrorMessage(friendlyAuthError(err?.message, "We couldn't create your account. Please try again."));
+            setPassword("");
         }
     };
 
+    if (status === "success") {
+        // Not "Redirecting you to the fleet": at checkout it goes straight back
+        // to the trip.
+        return <p role="status" className="text-sm text-muted">Your account is ready. One moment…</p>;
+    }
+
     return (
-        <div className="mt-12 flex flex-col gap-6 max-w-xl mx-auto p-12">
-            <div className="rounded-xl border border-line bg-surface shadow">
-                <div className="flex flex-col space-y-1.5 p-6">
-                    <h2 className="font-semibold leading-none tracking-tight">
-                        {status === "success" ? "Sign up successful!" : "Create an account"}
-                    </h2>
-                    <p className="text-sm text-muted">
-                        {status === "success"
-                            ? "Redirecting you to the fleet..."
-                            : "Enter your email below to create an account"}
-                    </p>
-                </div>
-                <div className="p-6 pt-0">
-                    {status !== "success" && (
-                        <form onSubmit={handleSubmit} className="grid gap-4">
-                            {status === "error" && (
-                                <p className="text-red-500 text-sm font-medium">{errorMessage}</p>
-                            )}
-                            <div className="grid gap-2">
-                                <label htmlFor="email" className="text-sm font-medium leading-none">Email</label>
-                                <input
-                                    id="email"
-                                    name="email"
-                                    type="email"
-                                    required
-                                    className="h-9 w-full rounded-md border border-line bg-transparent px-3 py-1 text-base md:text-sm shadow-sm transition-colors placeholder:text-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
-                                />
-                            </div>
-                            <div className="grid gap-2">
-                                <label htmlFor="password" className="text-sm font-medium leading-none">Password</label>
-                                <input
-                                    id="password"
-                                    name="password"
-                                    type="password"
-                                    required
-                                    className="h-9 w-full rounded-md border border-line bg-transparent px-3 py-1 text-base md:text-sm shadow-sm transition-colors placeholder:text-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand"
-                                />
-                            </div>
-                            <button
-                                type="submit"
-                                disabled={status === "loading"}
-                                className="h-9 px-4 inline-flex items-center justify-center rounded-md bg-brand text-on-brand text-sm font-medium shadow hover:bg-pine-800 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-brand disabled:pointer-events-none disabled:opacity-50"
-                            >
-                                {status === "loading" ? "Creating Account..." : "Sign Up"}
-                            </button>
-                            <p className="text-[0.8rem] text-muted text-center">
-                                Already have an account?{" "}
-                                <button
-                                    type="button"
-                                    onClick={switchToLogin}
-                                    className="cursor-pointer underline hover:text-ink">
-                                    Login
-                                </button>
-                            </p>
-                        </form>
-                    )}
-                </div>
+        <form onSubmit={handleSubmit} className="grid gap-4">
+            <div>
+                <label htmlFor="email" className={fieldLabelClass}>Email</label>
+                <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    required
+                    value={email}
+                    onChange={(e) => onEmailChange(e.target.value)}
+                    className={fieldInputClass()}
+                />
             </div>
-        </div>
+            <div>
+                <label htmlFor="password" className={fieldLabelClass}>Password</label>
+                <input
+                    id="password"
+                    name="password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    aria-describedby="password-hint"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className={fieldInputClass(status === "error")}
+                />
+                <p id="password-hint" className={fieldHelpClass}>{PASSWORD_HINT}</p>
+            </div>
+            {status === "error" && <FieldAlert>{errorMessage}</FieldAlert>}
+            <button type="submit" disabled={status === "loading"} className={cn(stepButtonClass, "mt-1")}>
+                {status === "loading" ? "Creating your account…" : "Create account"}
+            </button>
+        </form>
     );
 }

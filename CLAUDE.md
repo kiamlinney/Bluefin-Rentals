@@ -186,7 +186,18 @@ re-run `/impeccable document`.
 
 ### Auth & authorization layers
 
-- `_authed.tsx` is a pathless layout route: its `beforeLoad` calls `getUser()` and, if not logged in, renders `<LoginOrSignUp>` inline instead of the child routes (no redirect). On `/checkout` it adds an "Almost there" heading and a back link above the form, because checkout is a bare shell with no navbar.
+- `_authed.tsx` is a pathless layout route: its `beforeLoad` calls `getUser()` and, if not logged in, renders `<LoginOrSignUp>` inline instead of the child routes (no redirect). Checkout is the exception: it shows its own sign-in beside the trip (see "Checkout signs people in itself" below).
+- **Forgotten passwords** (since 2026-10-26; `password-reset.server.ts`, `/reset-password`).
+  - The link is made with `auth.admin.generateLink({ type: 'recovery' })`, which sends nothing,
+    and emailed through our Gmail (`password-reset-email.ts`). **Not Supabase's mailer**: its
+    built-in email only reaches the Supabase project's own team, so guests would never get it.
+  - `/reset-password?token=…&next=…` spends the token (`verifyOtp`) only when the new password is
+    submitted, after the length check, so a mail scanner opening the link uses nothing up.
+  - The same answer whether or not the account exists. One email a minute per address
+    (`RESET_COOLDOWN_MS`, in memory). `next` must be a path on this site (`safeRedirectPath`).
+  - Auth error wording for guests is `friendlyAuthError` (`auth-messages.ts`). The server still
+    throws Supabase's own words (`tests/login.test.ts` pins them).
+  - Tests: `tests/password-reset.test.ts`.
   - **The `redirect` it passes must be a relative path** (`useLocation().href`, e.g. `/checkout/11?startDate=…`), never `window.location.href`. `SignUpForm` only follows redirects starting with `/`. Passing an absolute URL sent customers who signed up mid-checkout to `/fleet` and lost their trip.
   - **Child loaders still run for signed-out visitors** even though the child component isn't rendered. The checkout loader skips `getProfile()` when `context.isLoggedIn` is false, because it throws without a session. **Every other `_authed` loader starts with `if (!context.isLoggedIn) return SIGNED_OUT`** (`src/lib/signed-out.ts`, typed `never` so `useLoaderData()` isn't widened). Before 2026-10-08 seven of them threw, and each signed-out visit (every guest opening an emailed trip or pay link) answered HTTP 500 behind a correct-looking sign-in form. A new `_authed` page needs the guard; `tests/signed-out.test.ts` lists the pages and must gain it.
 - `admin.tsx` is a real layout route: its `beforeLoad` calls `getUserWithProfile()`, redirects to `/login` if unauthenticated and `/403` if `!user.is_admin`.

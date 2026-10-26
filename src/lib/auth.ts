@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { getSupabaseServerClient } from "./supabase.server.ts";
 import { emailForLogin } from "./login.server.ts";
+import { resetPasswordWithToken, sendPasswordReset } from "./password-reset.server.ts";
 import z from "zod";
 
 export const getUser = createServerFn({ method: 'GET' })
@@ -78,6 +79,27 @@ export const signUpUser = createServerFn({ method: 'POST' })
         }
 
         return data.user;
+    });
+
+// "Forgot your password?" Same answer whether or not the account exists
+// (password-reset.server.ts). `next` is where /reset-password sends them after,
+// e.g. the checkout they were on.
+export const requestPasswordReset = createServerFn({ method: 'POST' })
+    .inputValidator(z.object({
+        identifier: z.string().trim().min(1),
+        next: z.string().optional(),
+    }))
+    .handler(async ({ data }) => {
+        await sendPasswordReset(data.identifier, data.next)
+    });
+
+export const resetPassword = createServerFn({ method: 'POST' })
+    .inputValidator(z.object({
+        token: z.string().min(1),
+        password: z.string(),
+    }))
+    .handler(async ({ data }) => {
+        await resetPasswordWithToken(data.token, data.password)
     });
 
 export const logoutUser = createServerFn({ method: 'POST' })
