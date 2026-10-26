@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDown, Search } from 'lucide-react'
-import { TripCalendar } from '@/components/TripCalendar.tsx'
-import { businessTimeSlots, earliestStartMinutesToday } from '@/lib/availability.ts'
+import { CalendarDays, ChevronDown, Search } from 'lucide-react'
+import { SHEET_QUERY, TripCalendar } from '@/components/TripCalendar.tsx'
+import { businessTimeSlots, earliestStartMinutesToday, MIN_TRIP_MINUTES, slotValue } from '@/lib/availability.ts'
 import type { RangeFocus } from '@/lib/date-range.ts'
+import { formatTripDays } from '@/lib/dates.ts'
+import { to12Hour } from '@/lib/business.ts'
 import {
+    addDays,
     dateKeyToLocalDate,
     getTripDurationMinutes,
     timeToMinutes,
@@ -32,15 +35,13 @@ function coerceDate(v: Date | string | null | undefined): Date | null {
     return dateKeyToLocalDate(v)
 }
 
-// Pinned locale: the fleet page feeds `initial` during SSR, so an unpinned
-// toLocaleDateString would format with Node's default locale on the server and
-// the browser's on the client — a React hydration mismatch.
+// "Thu, Oct 29", the way the car page writes a day. Pinned locale: the fleet
+// page feeds `initial` during SSR, so an unpinned toLocaleDateString would
+// format with Node's default locale on the server and the browser's on the
+// client — a React hydration mismatch.
 function formatTriggerDate(d: Date) {
-    return d.toLocaleDateString('en-US')
+    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
-
-// The car page refuses anything shorter, so the bar doesn't offer it.
-const MIN_TRIP_MINUTES = 24 * 60
 
 const SLOTS = businessTimeSlots()
 const slotLabel = (value: string) => SLOTS.find(s => s.value === value)?.label
@@ -52,10 +53,13 @@ type OpenPanel = 'dates' | 'startTime' | 'endTime' | null
 export function SearchBar({
                               initial,
                               className = '',
+                              openOnMount = false,
                               onCalendarOpenChange,
                           }: {
     initial?: SearchBarInitial
     className?: string
+    /** /fleet's Change chip swaps in the bar with its calendar already open. */
+    openOnMount?: boolean
     /** The homepage slides the bar up while the calendar is open, to make room for it. */
     onCalendarOpenChange?: (open: boolean) => void
 }) {
@@ -67,7 +71,7 @@ export function SearchBar({
     // needs only the dates, and a time narrows it when given.
     const [startTime, setStartTime] = useState(initial?.startTime ?? '')
     const [endTime, setEndTime] = useState(initial?.endTime ?? '')
-    const [open, setOpen] = useState<OpenPanel>(null)
+    const [open, setOpen] = useState<OpenPanel>(openOnMount ? 'dates' : null)
     // Which end of the range the next calendar click sets: the field the
     // calendar was opened from, then whichever end is still owed.
     const [focus, setFocus] = useState<RangeFocus>('start')
@@ -120,6 +124,18 @@ export function SearchBar({
         [tooShort, startTime],
     )
 
+    // Why some slots are greyed, said once at the top of the list, like the
+    // car page's time notes. A list of disabled times with no reason reads as
+    // the car being busy.
+    const startNote = useMemo(() => {
+        if (startKey && SLOTS.some(s => startBlocked(s.value))) {
+            const floor = earliestStartMinutesToday()
+            return floor === null ? 'Pickups today have finished.' : `Today’s first pickup is ${to12Hour(slotValue(floor))}.`
+        }
+        return startOptions.some(o => o.disabled) ? 'Trips are at least 24 hours.' : undefined
+    }, [startKey, startBlocked, startOptions])
+    const endNote = endOptions.some(o => o.disabled) ? 'Trips are at least 24 hours.' : undefined
+
     // A date change can strand a chosen time (pick 10:00 AM, then move the
     // start to today). It's cleared rather than snapped to the nearest slot:
     // every time shown is one the guest chose. When the trip comes out too
@@ -164,11 +180,29 @@ export function SearchBar({
 
     const datesOpen = open === 'dates'
 
+    // Read when the calendar opens, as TripCalendar does: on a phone it's a
+    // bottom sheet holding the times and Search as well, so the whole search
+    // happens in one place and one tap runs it.
+    const inSheet = datesOpen && typeof window !== 'undefined' && window.matchMedia(SHEET_QUERY).matches
+
+    // Once today's last pickup is out of reach, the calendar starts tomorrow
+    // rather than offering a day no search can use. Only read while open.
+    const firstDay = useMemo(() => {
+        if (!datesOpen || earliestStartMinutesToday() !== null) return undefined
+        return dateKeyToLocalDate(addDays(todayInBusinessTz(), 1)) ?? undefined
+    }, [datesOpen])
+
     // After TripCalendar's own layout pass, so the panel is placed first and
     // re-places itself once the page has finished moving the bar.
     useEffect(() => {
         onCalendarOpenChange?.(datesOpen)
     }, [datesOpen, onCalendarOpenChange])
+
+    // The phone row's two lines: the days, then the times.
+    const tripDays = startKey && endKey ? formatTripDays(startKey, endKey) : startKey ? `${formatTriggerDate(start!)} –` : null
+    const tripTimes = startTime || endTime
+        ? `${startTime ? to12Hour(startTime) : 'Any time'} – ${endTime ? to12Hour(endTime) : 'any time'}`
+        : 'Any time'
 
     return (
         <div
@@ -179,16 +213,33 @@ export function SearchBar({
                 // text-left for the same reason: on phones the homepage hero
                 // centres its text, and text alignment is inherited.
                 'relative w-full max-w-3xl mx-auto bg-surface text-ink text-left shadow-lg border border-line',
-                // Phones: a stacked card, From and Until on their own rows
-                'flex flex-col rounded-3xl',
-                'sm:flex-row sm:items-stretch sm:rounded-full sm:h-16',
+                'flex items-stretch rounded-full h-16',
                 className,
             )}
             role="search"
             aria-label="Trip search"
         >
+            {/* Phones: one row, the trip so far and a search button. The fields
+                live in the sheet the row opens. */}
+            <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={datesOpen}
+                onClick={() => toggleDates(start && !end ? 'end' : 'start')}
+                className="sm:hidden min-w-0 flex-1 m-1.5 mr-0 rounded-full pl-4 pr-2 flex items-center gap-3 text-left cursor-pointer hover:bg-subtle transition-colors"
+            >
+                <CalendarDays aria-hidden size={20} className="shrink-0 text-muted" />
+                <span className="min-w-0 flex flex-col leading-tight">
+                    <span className={cn('text-base font-semibold truncate', !tripDays && 'font-normal text-muted')}>
+                        {tripDays ?? 'Add dates'}
+                    </span>
+                    {tripDays && <span className="text-sm text-muted truncate">{tripTimes}</span>}
+                </span>
+            </button>
+
             <SearchField
                 label="From"
+                className="hidden sm:flex"
                 date={start}
                 dateActive={datesOpen && focus === 'start'}
                 onDateClick={() => toggleDates('start')}
@@ -196,12 +247,13 @@ export function SearchBar({
                 timeOpen={open === 'startTime'}
                 onTimeOpenChange={o => setOpen(cur => (o ? 'startTime' : cur === 'startTime' ? null : cur))}
                 timeOptions={startOptions}
+                timeNote={startNote}
                 onTimeChange={chooseStartTime}
             />
 
             <SearchField
                 label="Until"
-                className="border-t border-line sm:border-t-0 sm:border-l"
+                className="hidden sm:flex border-l border-line"
                 date={end}
                 dateActive={datesOpen && focus === 'end'}
                 onDateClick={() => toggleDates('end')}
@@ -209,6 +261,7 @@ export function SearchBar({
                 timeOpen={open === 'endTime'}
                 onTimeOpenChange={o => setOpen(cur => (o ? 'endTime' : cur === 'endTime' ? null : cur))}
                 timeOptions={endOptions}
+                timeNote={endNote}
                 onTimeChange={value => { setEndTime(value); setOpen(null) }}
             />
 
@@ -220,15 +273,50 @@ export function SearchBar({
                 triggerRef={barRef}
                 startDate={start ?? undefined}
                 endDate={end ?? undefined}
+                minDate={firstDay}
                 focus={focus}
                 onSelectRange={(range, nextFocus) => {
                     setStart(range.start ?? null)
                     setEnd(range.end ?? null)
                     setFocus(nextFocus)
                 }}
+                sheetTitle="Your trip"
                 // Stretched across the whole bar, under it.
                 className="right-0 mt-3 z-50"
-                footer={
+                footer={inSheet ? (
+                    <div className="w-full flex flex-col gap-3">
+                        <div className="grid grid-cols-2 gap-3">
+                            <SheetTimeSelect label="From" value={startTime} options={startOptions} onChange={setStartTime} />
+                            <SheetTimeSelect label="Until" value={endTime} options={endOptions} onChange={setEndTime} />
+                        </div>
+                        {(startNote || endNote) && (
+                            <p className="text-sm text-muted">{startNote ?? endNote}</p>
+                        )}
+                        <div className="flex items-center justify-between gap-3">
+                            <button
+                                type="button"
+                                className="text-sm font-medium px-4 h-11 rounded-full text-muted hover:text-ink cursor-pointer"
+                                onClick={reset}
+                            >
+                                Reset
+                            </button>
+                            <button
+                                type="button"
+                                disabled={!canSearch}
+                                onClick={handleSearch}
+                                className={cn(
+                                    'h-12 flex-1 max-w-56 rounded-full flex items-center justify-center gap-2 font-semibold',
+                                    canSearch
+                                        ? 'bg-brand text-on-brand hover:bg-pine-800 cursor-pointer'
+                                        : 'bg-cream-300 text-muted cursor-not-allowed',
+                                )}
+                            >
+                                <Search aria-hidden size={18} strokeWidth={2.5} />
+                                {canSearch ? 'Search' : start ? 'Pick a return date' : 'Pick your dates'}
+                            </button>
+                        </div>
+                    </div>
+                ) : (
                     <>
                         <button
                             type="button"
@@ -245,21 +333,19 @@ export function SearchBar({
                             Save
                         </button>
                     </>
-                }
+                )}
             />
 
-            {/* Search */}
-            {/* Phones get a full-width labelled button, since an icon alone is a
-                small tap target and doesn't say what it does. From sm up it's a
-                round icon, and the label becomes screen-reader-only
-                (sm:sr-only), so the button keeps its accessible name either way. */}
-            <div className="p-2 border-t border-line sm:border-t-0 sm:p-0 sm:pr-2 sm:pl-1 flex items-center justify-center">
+            {/* Search. A round icon button, with its label screen-reader-only.
+                On a phone with no dates yet it opens the sheet instead, since
+                there's nothing to search. */}
+            <div className="pr-1.5 pl-1 sm:pr-2 flex items-center justify-center">
                 <button
                     type="button"
                     disabled={!canSearch}
                     onClick={handleSearch}
                     className={cn(
-                        'h-12 w-full gap-2 font-semibold sm:w-12 rounded-full flex items-center justify-center transition-transform shadow-md',
+                        'hidden sm:flex h-12 w-12 rounded-full items-center justify-center transition-transform shadow-md',
                         // Near-white text on the
                         // light disabled fill was barely readable.
                         canSearch
@@ -268,7 +354,15 @@ export function SearchBar({
                     )}
                 >
                     <Search size={18} strokeWidth={2.5} />
-                    <span className="sm:sr-only">Search</span>
+                    <span className="sr-only">Search</span>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => (canSearch ? handleSearch() : toggleDates('start'))}
+                    className="sm:hidden h-12 w-12 rounded-full flex items-center justify-center bg-brand text-on-brand shadow-md cursor-pointer"
+                >
+                    <Search size={18} strokeWidth={2.5} />
+                    <span className="sr-only">{canSearch ? 'Search' : 'Add dates'}</span>
                 </button>
             </div>
         </div>
@@ -276,6 +370,40 @@ export function SearchBar({
 }
 
 type TimeOption = { value: string; label: string; disabled: boolean }
+
+// A time inside the phone sheet: the phone's own picker, which is a thumb-sized
+// wheel on iOS, rather than a scrolling list of small rows. 16px text so iOS
+// doesn't zoom in on focus.
+function SheetTimeSelect({
+    label,
+    value,
+    options,
+    onChange,
+}: {
+    label: string
+    value: string
+    options: TimeOption[]
+    onChange: (value: string) => void
+}) {
+    return (
+        <label className="flex flex-col gap-1">
+            <span className="text-xs font-semibold">{label} time</span>
+            <span className="relative">
+                <select
+                    value={value}
+                    onChange={e => onChange(e.target.value)}
+                    className="w-full h-11 appearance-none rounded-lg border border-line bg-surface pl-3 pr-8 text-base cursor-pointer"
+                >
+                    <option value="">Any time</option>
+                    {options.map(opt => (
+                        <option key={opt.value} value={opt.value} disabled={opt.disabled}>{opt.label}</option>
+                    ))}
+                </select>
+                <ChevronDown aria-hidden size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
+            </span>
+        </label>
+    )
+}
 
 // One end of the trip: its label, a date button and a time button. The label
 // sits inside the date button so the whole column is one target; the time
@@ -290,6 +418,7 @@ function SearchField({
     timeOpen,
     onTimeOpenChange,
     timeOptions,
+    timeNote,
     onTimeChange,
 }: {
     label: string
@@ -301,10 +430,11 @@ function SearchField({
     timeOpen: boolean
     onTimeOpenChange: (open: boolean) => void
     timeOptions: TimeOption[]
+    timeNote?: string
     onTimeChange: (value: string) => void
 }) {
     return (
-        <div className={cn('flex min-w-0 flex-1 items-stretch gap-1 p-1.5 h-16 sm:h-full', className)}>
+        <div className={cn('min-w-0 flex-1 items-stretch gap-1 p-1.5 h-full', className)}>
             <button
                 type="button"
                 aria-haspopup="dialog"
@@ -316,8 +446,8 @@ function SearchField({
                 )}
             >
                 <span className="min-w-0 flex flex-col">
-                    <span className="text-[12px] font-semibold tracking-wide">{label}</span>
-                    <span className={cn('text-[15px] truncate', date ? 'text-ink' : 'text-muted')}>
+                    <span className="text-xs font-semibold tracking-wide">{label}</span>
+                    <span className={cn('text-base truncate', date ? 'text-ink' : 'text-muted')}>
                         {date ? formatTriggerDate(date) : 'Add dates'}
                     </span>
                 </span>
@@ -328,6 +458,7 @@ function SearchField({
                 label={`${label} time`}
                 value={time}
                 options={timeOptions}
+                note={timeNote}
                 open={timeOpen}
                 onOpenChange={onTimeOpenChange}
                 onChange={onTimeChange}
@@ -342,6 +473,7 @@ function TimeSelect({
     label,
     value,
     options,
+    note,
     open,
     onOpenChange,
     onChange,
@@ -349,6 +481,7 @@ function TimeSelect({
     label: string
     value: string
     options: TimeOption[]
+    note?: string
     open: boolean
     onOpenChange: (open: boolean) => void
     onChange: (value: string) => void
@@ -388,7 +521,7 @@ function TimeSelect({
     const chosen = value ? options.find(o => o.value === value)?.label ?? slotLabel(value) : undefined
 
     return (
-        <div ref={ref} className="relative shrink-0 w-[8.5rem] sm:w-32">
+        <div ref={ref} className="relative shrink-0 w-32">
             <button
                 type="button"
                 aria-haspopup="listbox"
@@ -401,8 +534,8 @@ function TimeSelect({
                 )}
             >
                 <span className="min-w-0 flex flex-col">
-                    <span aria-hidden="true" className="text-[12px] invisible">&nbsp;</span>
-                    <span className={cn('text-[15px] whitespace-nowrap', chosen ? 'text-ink' : 'text-muted')}>
+                    <span aria-hidden="true" className="text-xs invisible">&nbsp;</span>
+                    <span className={cn('text-base whitespace-nowrap', chosen ? 'text-ink' : 'text-muted')}>
                         {chosen ?? 'Add time'}
                     </span>
                 </span>
@@ -414,8 +547,11 @@ function TimeSelect({
                     ref={listRef}
                     role="listbox"
                     aria-label={label}
-                    className="absolute top-full right-0 mt-2 z-[120] w-40 max-h-72 overflow-y-auto rounded-2xl border border-line bg-surface py-1 shadow-xl time-dropdown-scroll"
+                    className="absolute top-full right-0 mt-2 z-[120] w-44 max-h-72 overflow-y-auto rounded-2xl border border-line bg-surface pb-1 shadow-xl time-dropdown-scroll"
                 >
+                    {note && (
+                        <p className="sticky top-0 z-10 bg-surface border-b border-line px-4 py-2 text-xs text-muted">{note}</p>
+                    )}
                     <button
                         type="button"
                         role="option"
@@ -423,7 +559,7 @@ function TimeSelect({
                         data-selected={value === '' ? 'true' : 'false'}
                         onClick={() => { onOpenChange(false); onChange('') }}
                         className={cn(
-                            'w-full text-left px-4 py-2 text-sm text-muted cursor-pointer hover:bg-subtle',
+                            'w-full text-left px-4 py-2 mt-1 text-sm text-muted cursor-pointer hover:bg-subtle',
                             value === '' && 'font-semibold',
                         )}
                     >

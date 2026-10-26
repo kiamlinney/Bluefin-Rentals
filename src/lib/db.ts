@@ -55,9 +55,12 @@ import {
     MIN_LEAD_TIME_HOURS,
     buildAvailabilityMap,
     isBusinessSlot,
+    nearestBookableTrip,
+    searchProblem,
     searchRangeIsBookable,
     startableDayCount,
     toOccupiedSpans,
+    type SearchProblem,
     type UnavailabilityRow,
 } from './availability'
 import { BOOKING_EMAIL_SELECT, sendBookingConfirmedEmail } from './booking-email'
@@ -83,7 +86,7 @@ import {
     isValidRating,
     validateReviewBody,
 } from './reviews'
-import type { AdminReview, PublicReview, ReviewableTrip } from '../types'
+import type { AdminReview, Car, PublicReview, ReviewableTrip } from '../types'
 
 // Fetches all cars that are available
 export const getCars = createServerFn({ method: 'GET' })
@@ -2182,74 +2185,107 @@ export const deleteBlockedDate = createServerFn({ method: 'POST' })
         return { deleted: blockId }
     })
 
+type FleetSearchInput = { start?: string; end?: string; startTime?: string; endTime?: string }
+
+// A car free for the search, with its car-page total once the search has both
+// times, or a car that's taken, with the nearest trip of the same length it
+// could take instead.
+export type FreeFleetCar = Car & { trip?: TripTimes & TripTotal }
+export type BookedFleetCar = Car & { nextFree?: { start: string; end: string } }
+export type FleetSearchResult = {
+    free: FreeFleetCar[]
+    booked: BookedFleetCar[]
+    /** Set when the dates themselves can't be booked; `free` is then every car, undated. */
+    problem: SearchProblem | null
+}
+
+// One order for every state of /fleet, so cars don't jump around as the search
+// changes: cheapest first, then by name.
+async function listedCarsByPrice(supabase: ReturnType<typeof getSupabaseServerClient>) {
+    const { data, error } = await supabase
+        .from('cars')
+        .select('*')
+        .eq('is_available', true)
+        .order('price_per_day', { ascending: true })
+        .order('make', { ascending: true })
+        .order('model', { ascending: true })
+        .order('year', { ascending: true })
+    if (error) throw new Error(error.message)
+    return data ?? []
+}
+
 // `start`/`end` are business-timezone date keys (YYYY-MM-DD), both inclusive.
-export const getAvailableCars = createServerFn({ method: 'GET' })
-    .inputValidator((input: { start?: string; end?: string; startTime?: string; endTime?: string }) => input)
-    .handler(async ({ data }) => {
-        const supabase = getSupabaseServerClient()
+async function searchFleetCars(data: FleetSearchInput): Promise<FleetSearchResult> {
+    const supabase = getSupabaseServerClient()
+    const cars = await listedCarsByPrice(supabase)
+    if (!data.start || !data.end) return { free: cars, booked: [], problem: null }
 
-        const dateKey = /^\d{4}-\d{2}-\d{2}$/
-        if (data.start && data.end) {
-            if (!dateKey.test(data.start) || !dateKey.test(data.end)) throw new Error('Choose valid dates')
-            // Times are optional; one that's given must be a real slot.
-            for (const time of [data.startTime, data.endTime]) {
-                if (time !== undefined && !isBusinessSlot(time)) throw new Error('Choose valid times')
-            }
-            // Through loadUnavailabilityRows and the calendar's map, the same
-            // way getFeaturedCars does. This used to call the get_available_cars
-            // SQL function as the visitor, whose RLS hides other people's
-            // bookings, admin blocks and Turo trips — so for every customer it
-            // excluded nothing and listed every car as free.
-            const { data: cars, error } = await supabase
-                .from('cars')
-                .select('*')
-                .eq('is_available', true)
-                .order('price_per_day', { ascending: true })
-                .order('make', { ascending: true })
-                .order('model', { ascending: true })
-                .order('year', { ascending: true })
-            if (error) throw new Error(error.message)
+    const dateKey = /^\d{4}-\d{2}-\d{2}$/
+    if (!dateKey.test(data.start) || !dateKey.test(data.end)) throw new Error('Choose valid dates')
+    // Times are optional; one that's given must be a real slot.
+    for (const time of [data.startTime, data.endTime]) {
+        if (time !== undefined && !isBusinessSlot(time)) throw new Error('Choose valid times')
+    }
 
-            const supabaseAdmin = getServiceRoleClient()
-            const viewerId = (await supabase.auth.getUser()).data.user?.id
-            const now = new Date()
-            const free = await Promise.all(
-                (cars ?? []).map(async car => {
-                    const rows = await loadUnavailabilityRows(supabase, supabaseAdmin, car.id, viewerId)
-                    const map = buildAvailabilityMap(toOccupiedSpans(rows))
-                    return searchRangeIsBookable(data.start!, data.startTime, data.end!, data.endTime, map, now)
-                }),
-            )
-            const available = (cars ?? []).filter((_, i) => free[i])
+    // Dates no car could take (past, reversed, under 24 hours, too late
+    // today) are answered before reading anyone's calendar: every car,
+    // undated, and the reason.
+    const now = new Date()
+    const { start, end, startTime, endTime } = data
+    const problem = searchProblem(start, startTime, end, endTime, now)
+    if (problem) return { free: cars, booked: [], problem }
 
-            // With both times the trip is fully described, so each card can
-            // show what its car page will quote for it (quoteCarPageTrips).
-            // Dates alone can't be priced: the times decide the billable days.
-            if (!data.startTime || !data.endTime || available.length === 0) return available
-            const trip = { start: data.start, end: data.end, startTime: data.startTime, endTime: data.endTime }
-            const quotes = await quoteCarPageTrips(
-                supabaseAdmin,
-                available.map(car => ({ car, trip })),
-                todayInBusinessTz(now),
-            )
-            return available.map(car => {
-                const quote = quotes?.get(car.id)
-                return quote ? { ...car, trip: { ...trip, ...quote } } : car
-            })
-        }
-
-        const { data: rows, error } = await supabase
-            .from('cars')
-            .select('*')
-            .eq('is_available', true)
-            .order('price_per_day', { ascending: true })
-            .order('make', { ascending: true })
-            .order('model', { ascending: true })
-            .order('year', { ascending: true })
-
-        if (error) throw new Error(error.message)
-        return rows ?? []
+    // Through loadUnavailabilityRows and the calendar's map, the same
+    // way getFeaturedCars does. This used to call the get_available_cars
+    // SQL function as the visitor, whose RLS hides other people's
+    // bookings, admin blocks and Turo trips — so for every customer it
+    // excluded nothing and listed every car as free.
+    const supabaseAdmin = getServiceRoleClient()
+    const viewerId = (await supabase.auth.getUser()).data.user?.id
+    const maps = await Promise.all(
+        cars.map(async car => buildAvailabilityMap(toOccupiedSpans(
+            await loadUnavailabilityRows(supabase, supabaseAdmin, car.id, viewerId),
+        ))),
+    )
+    const isFree = maps.map(map => searchRangeIsBookable(start, startTime, end, endTime, map, now))
+    const available = cars.filter((_, i) => isFree[i])
+    const booked: BookedFleetCar[] = cars.flatMap((car, i) => {
+        if (isFree[i]) return []
+        const nextFree = nearestBookableTrip(start, startTime, end, endTime, maps[i]!, now)
+        return [nextFree ? { ...car, nextFree } : car]
     })
+
+    // With both times the trip is fully described, so each card can
+    // show what its car page will quote for it (quoteCarPageTrips).
+    // Dates alone can't be priced: the times decide the billable days.
+    if (!startTime || !endTime || available.length === 0) return { free: available, booked, problem: null }
+    const trip = { start, end, startTime, endTime }
+    const quotes = await quoteCarPageTrips(
+        supabaseAdmin,
+        available.map(car => ({ car, trip })),
+        todayInBusinessTz(now),
+    )
+    const free = available.map(car => {
+        const quote = quotes?.get(car.id)
+        return quote ? { ...car, trip: { ...trip, ...quote } } : car
+    })
+    return { free, booked, problem: null }
+}
+
+// The cars free for a search, cheapest first. Dates no car could take have none.
+export const getAvailableCars = createServerFn({ method: 'GET' })
+    .inputValidator((input: FleetSearchInput) => input)
+    .handler(async ({ data }) => {
+        const result = await searchFleetCars(data)
+        return result.problem ? [] : result.free
+    })
+
+// What /fleet shows: the free cars, then the taken ones, or, when the dates
+// themselves can't be booked (in the past, under 24 hours, too late today),
+// why not, with every car undated.
+export const searchFleet = createServerFn({ method: 'GET' })
+    .inputValidator((input: FleetSearchInput) => input)
+    .handler(async ({ data }): Promise<FleetSearchResult> => searchFleetCars(data))
 
 // The Turo sync lives in turo-sync.server.ts
 export const syncTuroBookings = createServerFn({ method: 'POST' })

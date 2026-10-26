@@ -44,6 +44,15 @@ describe('nextRange', () => {
             .toEqual({ start: '2026-10-13', end: '2026-10-14', focus: 'start' })
     })
 
+    it('never ends a trip on the day it starts', () => {
+        // Clicking the start day again while filling Until leaves it waiting on an end.
+        expect(keys(nextRange({ start: d('2026-10-13') }, d('2026-10-13'), 'end')))
+            .toEqual({ start: '2026-10-13', end: undefined, focus: 'end' })
+        // Moving From onto the end day starts over rather than making a same-day trip.
+        expect(keys(nextRange({ start: d('2026-10-13'), end: d('2026-10-16') }, d('2026-10-16'), 'start')))
+            .toEqual({ start: '2026-10-16', end: undefined, focus: 'end' })
+    })
+
     it('opened from Until with no start yet, picks the start', () => {
         expect(keys(nextRange({}, d('2026-10-13'), 'end')))
             .toEqual({ start: '2026-10-13', end: undefined, focus: 'end' })

@@ -69,6 +69,10 @@ export const BUSINESS_OPEN_MINUTES = 600 // 10:00 AM
 export const BUSINESS_CLOSE_MINUTES = 1380 // 11:00 PM
 export const SLOT_MINUTES = 30
 
+// The shortest trip we rent: one billable day. The car page refuses anything
+// shorter, and so does the search bar and /fleet's search.
+export const MIN_TRIP_MINUTES = 24 * 60
+
 const MINUTES_PER_DAY = 1440
 
 // ── Time slots ───────────────────────────────────────────────────────────────
@@ -352,7 +356,7 @@ export function dateRangeIsBookable(
     const earliest = earliestStartMinutesFor(startKey, map, now)
     const latest = latestEndMinutesFor(endKey, map)
     if (earliest === null || latest === null) return false
-    if (startKey === endKey && earliest >= latest) return false
+    if (!lastsLongEnough(startKey, earliest, endKey, latest)) return false
     return tripDateKeys(startKey, endKey)
         .slice(1, -1)
         .every(key => isFullyFree(dayWindow(map, key)))
@@ -437,6 +441,70 @@ export function searchRangeIsBookable(
     const start = startTime ? timeToMinutes(startTime) : earliestStartMinutesFor(startKey, map, now)
     const end = endTime ? timeToMinutes(endTime) : latestEndMinutesFor(endKey, map)
     if (start === null || end === null) return false
-    if (startKey === endKey && start >= end) return false
+    if (!lastsLongEnough(startKey, start, endKey, end)) return false
     return findTripConflict(startKey, slotValue(start), endKey, slotValue(end), map, now) === null
+}
+
+// At least MIN_TRIP_MINUTES from start to end. Without it a same-day search
+// (or 2 PM to 10 AM the next day) listed cars whose car page then had no end
+// time to offer.
+function lastsLongEnough(startKey: string, startMinutes: number, endKey: string, endMinutes: number): boolean {
+    return daysBetween(startKey, endKey) * MINUTES_PER_DAY + endMinutes - startMinutes >= MIN_TRIP_MINUTES
+}
+
+// Why a search can't be booked whatever the cars are doing, so /fleet can say
+// what to change instead of "no cars available". Null when the dates and times
+// themselves are fine and the answer depends on each car.
+export type SearchProblem =
+    | { kind: 'past' }
+    | { kind: 'reversed' }
+    | { kind: 'too-short' }
+    | { kind: 'today-closed' }
+    | { kind: 'too-soon'; earliestStart: number }
+
+export function searchProblem(
+    startKey: string,
+    startTime: string | undefined,
+    endKey: string,
+    endTime: string | undefined,
+    now: Date = new Date(),
+): SearchProblem | null {
+    const todayKey = todayInBusinessTz(now)
+    if (startKey < todayKey) return { kind: 'past' }
+    if (endKey < startKey) return { kind: 'reversed' }
+    let earliest = BUSINESS_OPEN_MINUTES
+    if (startKey === todayKey) {
+        const floor = earliestStartMinutesToday(now)
+        if (floor === null) return { kind: 'today-closed' }
+        if (startTime && timeToMinutes(startTime) < floor) return { kind: 'too-soon', earliestStart: floor }
+        earliest = floor
+    }
+    // A missing time is the most forgiving one, as in searchRangeIsBookable.
+    const start = startTime ? timeToMinutes(startTime) : earliest
+    const end = endTime ? timeToMinutes(endTime) : BUSINESS_CLOSE_MINUTES
+    if (!lastsLongEnough(startKey, start, endKey, end)) return { kind: 'too-short' }
+    return null
+}
+
+// The bookable trip of the same length, at the same times, that starts
+// nearest the one searched for: what /fleet offers for a car that's taken.
+// Earlier wins a tie, since it's the one the guest would reach first. Null if
+// nothing within `maxShiftDays` either way works.
+export function nearestBookableTrip(
+    startKey: string,
+    startTime: string | undefined,
+    endKey: string,
+    endTime: string | undefined,
+    map: AvailabilityMap,
+    now: Date = new Date(),
+    maxShiftDays = 30,
+): { start: string; end: string } | null {
+    for (let shift = 1; shift <= maxShiftDays; shift++) {
+        for (const days of [-shift, shift]) {
+            const start = addDays(startKey, days)
+            const end = addDays(endKey, days)
+            if (searchRangeIsBookable(start, startTime, end, endTime, map, now)) return { start, end }
+        }
+    }
+    return null
 }

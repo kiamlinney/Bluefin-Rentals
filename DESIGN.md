@@ -378,11 +378,20 @@ Soft and confident: one filled pill for the main action and an outline for the a
 - **Internal Padding:** 16px. A car card (fleet and homepage, `CarCard`, 2026-10-21, after a
   Turo card Liam liked) is a 16:10 photo on a Birch Shade placeholder, then:
   - make and model at 20px bold (no trim);
-  - "2015 · 5.0 ★ (3)": the year, then the car's rating with a Deep Pine star;
-  - a calendar icon and "Oct 22 – 25 · 10 AM" when there are dates;
-  - the price bottom right, in bold. The homepage shows "$191.18 total" underlined after a
-    muted "tax included". The fleet shows "$53 / day" after a muted "before tax".
+  - the year beside them in regular weight: "**Toyota Corolla** 2015" (make, model, year);
+  - beside each other under the name: a 14px Moss Muted spec line on the left ("5 seats · AWD
+    · 28 MPG", wrapping in its own column), and the price on the right at 18px. The price's
+    label sits under it in 12px Moss Muted, so it takes no width: "$53 / day" over "before
+    tax", or "$191.18 total" (bold, underlined) over "tax included". The car's rating (Deep
+    Pine star) can follow the specs, but is off for now (`SHOW_RATINGS_ON_CAR_CARDS`,
+    2026-10-25): with two or three reviews each, every card read "5.0 (2)";
+  - a calendar icon and "Oct 22 – 25 · 10 AM", full width, when the card carries its own
+    dates (homepage only; `/fleet` states its dates once, in the heading and chip).
+  There's no price row at the bottom, so there's no empty band under the specs.
   On phones the homepage cards are a sideways row, each 82% wide so the next one peeks in.
+  A car that's booked for a `/fleet` search keeps its card, after the free ones: the photo at
+  55% opacity and partly desaturated, the name in Moss Muted, and its next free dates in the
+  price's place ("Nov 1 – 4" over "next free").
 
 ### Inputs / Fields
 - **Style:** 36px tall, transparent background, 1px Birch Line border, rounded 8px, 16px text
@@ -404,9 +413,19 @@ Soft and confident: one filled pill for the main action and an outline for the a
 
 ### Search Bar (signature)
 A wide white pill with a floating shadow: **From [date][time] | Until [date][time]**, plus a
-round search button. Each field has a 12px semibold label above a 15px value, and empty values
-are in Moss Muted. It opens a two-month calendar as wide as the bar (a bottom sheet on phones).
-On the desktop homepage the bar lifts up under the navbar while the calendar is open.
+round search button. Each field has a 12px semibold label above a 16px value ("Thu, Oct 29"),
+and empty values are in Moss Muted. It opens a two-month calendar as wide as the bar. The
+chosen range is solid Deep Pine from end to end, one dark pill for the whole trip (Liam
+preferred it to a pale middle, 2026-10-25). On the desktop homepage the bar lifts up under the
+navbar while the calendar is open.
+
+**On phones it's one 64px row:** a calendar icon, the trip in 16px semibold with the times
+under it in Moss Muted, and the round search button. The row opens a bottom sheet ("Your trip")
+holding one month, two native time selects and a full Deep Pine Search pill.
+
+**On `/fleet` an applied search folds into a chip** on desktop: a flat white pill with a Birch
+Line border (no shadow, it doesn't float), the dates in semibold, the times muted, and a
+Birch Shade "Change" pill inside it.
 
 ### Dialogs
 A 50% black backdrop. The panel is Surface White, rounded 18px, with a header, body and footer

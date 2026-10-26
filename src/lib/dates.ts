@@ -166,6 +166,15 @@ export function formatDayRange(startKey: string, endKey: string): string {
     return `${formatDateKey(startKey, short)} – ${formatDateKey(endKey, short)}`
 }
 
+// A trip's days as a guest reads them on a card or in the search bar: "Oct 22 –
+// 25", or "Oct 30 – Nov 2" across a month.
+export function formatTripDays(startKey: string, endKey: string): string {
+    const sameMonth = startKey.slice(0, 7) === endKey.slice(0, 7)
+    const from = formatDateKey(startKey, { month: 'short', day: 'numeric' })
+    const to = formatDateKey(endKey, sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' })
+    return `${from} – ${to}`
+}
+
 // True when the instant falls on today's business date. Used for the "Today"
 // heading on the admin trip lists, which was previously decided by comparing
 // the viewer's calendar day against a UTC-derived one.

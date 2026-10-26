@@ -58,6 +58,8 @@ type TripCalendarBase = {
     defaultMonth?: Date
     numberOfMonths?: number
     footer?: ReactNode
+    /** The phone sheet's heading, when "Choose dates" undersells it (the search bar's sheet holds times too). */
+    sheetTitle?: string
     /** Position / z-index overrides for the popover panel. */
     className?: string
 }
@@ -82,7 +84,7 @@ const NO_SPANS: DateSpan[] = []
 
 // Below Tailwind's `sm`. The day-cell sizes in tripCalendarClassNames switch at
 // the same breakpoint, so the bigger cells only ever appear inside the sheet.
-const SHEET_QUERY = '(max-width: 639px)'
+export const SHEET_QUERY = '(max-width: 639px)'
 
 const SHEET_TITLES = { range: 'Choose dates', start: 'Trip start', end: 'Trip end' } as const
 
@@ -205,9 +207,11 @@ export function TripCalendar(props: TripCalendarProps) {
         defaultMonth,
         numberOfMonths = 1,
         footer,
+        sheetTitle,
         className,
     } = props
     const mode = props.mode
+    const title = sheetTitle ?? SHEET_TITLES[mode]
 
     const panelRef = useRef<HTMLDivElement>(null)
 
@@ -487,11 +491,11 @@ export function TripCalendar(props: TripCalendarProps) {
                     ref={panelRef}
                     role="dialog"
                     aria-modal="true"
-                    aria-label={SHEET_TITLES[mode]}
+                    aria-label={title}
                     className="fixed inset-x-0 bottom-0 z-[110] flex max-h-[90dvh] flex-col rounded-t-2xl bg-surface text-ink shadow-2xl px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
                 >
                     <div className="flex items-center justify-between pb-2 flex-shrink-0">
-                        <span className="text-base font-semibold">{SHEET_TITLES[mode]}</span>
+                        <span className="text-base font-semibold">{title}</span>
                         <button
                             type="button"
                             onClick={onClose}

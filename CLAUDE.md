@@ -1211,8 +1211,20 @@ Schema for both: `supabase/migrations/20261012120000_turo_swaps_and_overlap_aler
   time stands in as that day's most forgiving slot, then it's `findTripConflict`), and `CarCard`
   carries the times on to the car page, which seeds its time state from them. The bar's time lists
   apply the car page's lead-time and 24-hour rules and clear a stranded time, never snap it.
+  A note at the top of each list says why slots are greyed.
   Range clicks follow `nextRange` (`src/lib/date-range.ts`): the field the calendar was opened
   from decides which end the click sets.
+  - **A trip can't end on the day it starts** (2026-10-25). `nextRange` refuses it, and
+    `searchRangeIsBookable` / `dateRangeIsBookable` require `MIN_TRIP_MINUTES` (24 hours,
+    `availability.ts`) between the most forgiving start and end. Before this a same-day search
+    listed 7 cars whose car pages then had no valid end time.
+  - **On phones the bar is one row** (Liam, 2026-10-25): the trip so far ("Oct 29 – Nov 1",
+    then the times) and a round search button. Tapping it opens the bottom sheet, which holds
+    the calendar, two native `<select>`s for the times (16px, so iOS doesn't zoom) and a
+    **Search** button, so a phone search is one tap, not Save then Search. Desktop keeps the
+    From/Until pill and the calendar's Reset/Save. The split is `inSheet`, read with
+    `SHEET_QUERY` when the calendar opens, like `TripCalendar` itself.
+  - Once today's last pickup is out of reach, the calendar starts tomorrow (`minDate`).
   - **On the desktop homepage the bar lifts while the calendar is open** (`liftForCalendar` in
     `routes/index.tsx`: the headline fades, the bar slides up under the navbar), because the
     centred hero leaves ~320px below the bar on a laptop and the panel needs ~440. `TripCalendar`
@@ -1290,17 +1302,63 @@ your dates" band.
   then links to `/about` for the story. Don't copy the founding story or the large photo onto
   the homepage.
 - **On phones the sheet starts 96px up into the hero** so the first heading shows above the
-  fold, but only while the search bar is closed: its time lists drop into that space and the
-  sheet (z-10) would cover them. Never from `sm` up, for the desktop calendar's sake.
+  fold, but only while the search bar is closed. That rule dates from when the bar's time lists
+  dropped into that space on phones; since 2026-10-25 the phone times live in the calendar's
+  bottom sheet, so it no longer matters there. Never from `sm` up, for the desktop calendar's sake.
 - **The sheet's corners are set by the scroll effect, not only the class.** They go from 22px
   to 0 over the last `SHEET_DOCK_PX` before docking under the navbar. Rounded corners at the
   docked position (where "Learn more" lands) showed the dark video through two notches.
 - **"Pick your dates" opens the search bar only once the scroll reaches the top.** It's
   watched frame by frame, since Safari has no `scrollend`, with a 2-second fallback.
-- **Car cards** (`CarCard`, shared with `/fleet`) show make and model with no trim, the year
-  and the car's rating (`ratingsByCar`, from the same reviews as every page), the dates, and
-  the price bottom right. `/fleet` loads the reviews too, and a failed read drops only the
-  ratings.
+- **Car cards** (`CarCard`, shared with `/fleet`) show "Make Model Year" (no trim, the year in
+  regular weight), then **two columns**: the specs on the left, the price on the right with its
+  label underneath in 12px ("before tax", "tax included", "next free"). Then the dates, full
+  width, when the card carries its own (homepage). Liam, 2026-10-25: keep the price on the
+  spec line, with no wasted whitespace. The price is `shrink-0 whitespace-nowrap`, and the
+  specs wrap in their own column, so a long spec line wraps beside the price instead of
+  pushing it down. Every kind of price (daily rate, trip total, a booked car's next free
+  dates) uses the same `Price` slot, so there's no bottom row.
+- **`/fleet`'s container is `max-w-7xl px-4`**, wider than the site's usual `max-w-6xl`, on
+  purpose (Liam, 2026-10-25). Narrowing it to line up with the footer made the cards about
+  40px smaller, and he preferred them as they were.
+  - **Ratings on cards are off** behind `SHOW_RATINGS_ON_CAR_CARDS` in `src/lib/reviews.ts`
+    (Liam, 2026-10-25, "for when we have more"). With two or three reviews per car, every card
+    read "5.0 (2)". The rating code is kept. Turning the switch on puts the rating after the
+    specs and makes `/fleet`'s loader read the reviews again (`ratingsByCar`, the same summary
+    as every page, and a failed read drops only the ratings).
+  - The spec line is `carSpecs` (`src/lib/car-specs.ts`): seats, then AWD / Hybrid / Snow tires
+    when the car's row says so, then MPG. It reads `cars.features` by exact name
+    ("All-wheel drive", "Snow tires"), so renaming a feature there drops it from the cards.
+  - The image has `alt=""`: the heading names the car, and the link read it twice.
+  - `showDates={false}` (on `/fleet`) drops the per-card date line, because the page states
+    the dates once. `booked` mutes the card and shows the nearest free trip instead of a price.
+
+### Fleet page (`src/routes/fleet/index.tsx`)
+
+Rebuilt 2026-10-25 after an `/impeccable critique` (20/40). Liam asked for all of it, the
+search bar centred on desktop, and one row on phones.
+- **It leads with the trip.** The h1 is "7 of our 9 cars are free" for a search, or "Our fleet"
+  without one. On desktop an applied search folds into a chip ("Thu, Oct 29 – Sun, Nov 1 ·
+  10 AM – 10 AM · Change"). Change swaps the bar back in with its calendar open
+  (`openOnMount`). "Clear dates and show every car" replaces the old Clear pill.
+- **The loader calls `searchFleet`**, which returns `{ free, booked, problem }`:
+  - `getAvailableCars` is now its `free` list (empty when `problem` is set), kept for the tests.
+  - `searchProblem` runs before any availability is read, so an impossible search costs one
+    query (the cars), not one per car.
+  - Every state sorts cheapest first, then by name. It used to be A–Z without dates and by
+    price with them, so cards jumped.
+- **A search no car could take says why** (`searchProblem` in `availability.ts`): past dates,
+  reversed dates, under 24 hours, today's pickups over, or a start inside the lead time. Each
+  gets a note in our voice with the text link, and every car is shown undated. It used to say
+  "No cars available for your dates" for all of these.
+- **Booked cars stay on the page**, greyed after the free ones (Liam's pick), each offering
+  `nearestBookableTrip`: the nearest trip of the same length and times within 30 days either
+  way, earlier first on a tie. The card links to the car page with those dates.
+- The line under the heading prompts for times in the dates-only state, since the daily rate
+  isn't the trip price there.
+- Tests: `tests/availability.test.ts` (`searchProblem`, `nearestBookableTrip`, `searchFleet`,
+  the 24-hour rule), `tests/date-range.test.ts`, `tests/car-specs.test.ts`. The 24-hour and
+  same-day-end guards were mutation-checked.
 - Copy in the sheet inherits `text-pretty`, so no line ends on one stranded word. Check new
   copy at 390, 768, 1024, 1280 and 1440 before calling it done.
 

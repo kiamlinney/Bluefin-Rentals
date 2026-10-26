@@ -19,13 +19,15 @@ export function nextRange(
 ): { range: PickedRange; focus: RangeFocus } {
     const key = toDateKey(clicked)
 
-    // Filling Until, and the day can end this trip: only the end moves.
-    if (focus === 'end' && current.start && key >= toDateKey(current.start)) {
+    // Filling Until, and the day can end this trip: only the end moves. Never
+    // the start day itself: a trip is at least 24 hours, so it can't end on
+    // the day it starts.
+    if (focus === 'end' && current.start && key > toDateKey(current.start)) {
         return { range: { start: current.start, end: clicked }, focus: 'start' }
     }
 
-    // Filling From, and the trip still ends on or after this day: keep that end.
-    if (focus === 'start' && current.end && key <= toDateKey(current.end)) {
+    // Filling From, and the trip still ends after this day: keep that end.
+    if (focus === 'start' && current.end && key < toDateKey(current.end)) {
         return { range: { start: clicked, end: current.end }, focus: 'end' }
     }
 

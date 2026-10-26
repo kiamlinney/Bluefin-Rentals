@@ -41,6 +41,12 @@ export function summarizeRatings(ratings: number[]): RatingSummary {
 
 export type CarRating = { average: number; count: number }
 
+// Whether car cards (fleet and homepage) show each car's rating. Off for now
+// (Liam, 2026-10-25): with two or three reviews per car every card read
+// "5.0 (2)", which told cars apart by nothing. Turn it on once cars have more
+// reviews; the cards and /fleet's loader both read this.
+export const SHOW_RATINGS_ON_CAR_CARDS = false
+
 // Each car's rating, for the car cards, summarised the same way as every other
 // page (summarizeRatings) so a card can't disagree with the car's own page.
 export function ratingsByCar(reviews: { car_id: number | null; rating: number }[]): Map<number, CarRating> {
