@@ -1501,7 +1501,7 @@ book (Liam's choice).
   owners, and say the pets stay out of the cars only if that's true. Guests with allergies,
   and the pet-hair fee, make it a cleanliness question.
 
-### Error pages (`src/components/ErrorPage.tsx`, since 2026-10-29)
+### Error pages (`src/components/ErrorPage.tsx`, since 2026-10-28)
 
 One page for both cases, with a rear-view mirror (road and pines inside it) that draws itself
 in. Liam picked it from four rounds of sketches. A ring-framed drawing was too close to Turo's.
