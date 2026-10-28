@@ -130,6 +130,51 @@ test('checkout signed out keeps the trip and asks to sign in', async ({ page }) 
     expect(problems).toEqual([])
 })
 
+// The error page (src/components/ErrorPage.tsx): a link that goes nowhere is a
+// 404 with "Let's head back"; a page that breaks while loading is a 500 with our
+// own wording, never the raw error. Both styled, inside the site's layout.
+const MISSING_PAGES = [
+    '/no-such-page',
+    // A car link with its id edited: used to be a 500.
+    '/fleet/jeep-cherokee-2018-99999',
+]
+
+for (const path of MISSING_PAGES) {
+    test(`${path} is the not-found page`, async ({ page }) => {
+        const response = await page.goto(path)
+        expect(response?.status()).toBe(404)
+        await expectStyled(page)
+        await expect(page.getByRole('heading', { name: 'Let’s head back' })).toBeVisible()
+        await expect(page.getByRole('link', { name: 'Back to the homepage' })).toHaveAttribute('href', '/')
+        // The solid navbar, not the homepage's see-through one: white text on
+        // cream, because the root route's pathname is "/" too.
+        const navBackground = await page.locator('nav').first()
+            .evaluate(nav => getComputedStyle(nav).backgroundColor)
+        expect(navBackground).not.toBe('rgba(0, 0, 0, 0)')
+        await expectNoHorizontalScroll(page)
+    })
+}
+
+test('a page that breaks shows our error page, not the raw error', async ({ page }) => {
+    // Checkout with its trip deleted from the address: the search params fail
+    // validation while the page loads.
+    const response = await page.goto('/checkout/1')
+    expect(response?.status()).toBe(500)
+    await expectStyled(page)
+    await expect(page.getByRole('heading', { name: 'Something went wrong on our end' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+    await expect(page.locator('pre')).toHaveCount(0)
+})
+
+// Where admin.tsx sends a signed-in guest: the same layout, our wording.
+test('/403 is the owners-only page', async ({ page }) => {
+    await open(page, '/403')
+    await expectStyled(page)
+    await expect(page.getByRole('heading', { name: 'This page is for our team' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Back to the homepage' })).toHaveAttribute('href', '/')
+    await expectNoHorizontalScroll(page)
+})
+
 test('/admin sends a signed-out visitor to /login', async ({ page }) => {
     await page.goto('/admin')
     await expect(page).toHaveURL(/\/login/)

@@ -23,6 +23,9 @@ email-previews
 supabase/.temp
 supabase/.branches
 
+# Throwaway design sketches from the brainstorming preview server
+.superpowers
+
 # Impeccable design skill: installed per machine (`npx impeccable install`), not shared
 .claude/skills/impeccable
 .claude/agents/impeccable-*

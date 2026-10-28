@@ -1,10 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { ForbiddenPage } from '@/components/ErrorPage'
 
 export const Route = createFileRoute('/403')({
-    component: () => (
-        <div className="p-6">
-            <h1 className="mt-12 text-2xl font-semibold">403 — Forbidden</h1>
-            <p className="text-muted">You don’t have access to this page.</p>
-        </div>
-    ),
+    head: () => ({ meta: [{ title: 'Owners only | Bluefin Rentals' }] }),
+    component: ForbiddenPage,
 })

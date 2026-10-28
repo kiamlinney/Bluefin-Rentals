@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { notFound } from '@tanstack/react-router'
 import { getSupabaseServerClient } from './supabase.server'
 import { createClient } from '@supabase/supabase-js';
 import Stripe from 'stripe'
@@ -132,6 +133,9 @@ export const getCarById = createServerFn({ method: 'GET' })
             .eq('id', parseInt(carId, 10))
             .single()
 
+        // No such car (an edited or stale link) is a 404 page, not "something
+        // went wrong". Any other error still is one.
+        if (error?.code === 'PGRST116') throw notFound()
         if (error) throw new Error("Car not found")
         return data
     })

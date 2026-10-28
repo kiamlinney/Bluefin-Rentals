@@ -35,7 +35,11 @@ const Navbar = ({ user }: { user: any | null }) => {
     // as soon as a navigation starts, but the new page only replaces the old
     // one once its loader finishes, so the bar used to switch while the old
     // page was still on screen.
-    const hasHero = useMatches({ select: (matches) => matches.at(-1)?.pathname === "/" });
+    //
+    // By route id, not pathname: on a page that doesn't exist the last match
+    // is the root route, whose pathname is also "/", and the not-found page got
+    // the homepage's transparent bar with white text on cream.
+    const hasHero = useMatches({ select: (matches) => matches.at(-1)?.routeId === "/" });
     // Derived rather than stored, so the navbar goes transparent in the same
     // render the URL changes. An open hamburger panel also forces it solid:
     // the panel has a solid background, and a see-through bar with white text
