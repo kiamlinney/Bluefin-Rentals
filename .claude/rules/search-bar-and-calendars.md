@@ -1,0 +1,53 @@
+---
+paths:
+  - "src/components/SearchBar.tsx"
+  - "src/components/TripCalendar.tsx"
+  - "src/components/BirthdayPicker.tsx"
+  - "src/lib/date-range.ts"
+  - "src/lib/availability.ts"
+  - "src/routes/index.tsx"
+  - "src/routes/fleet/**"
+  - "tests/date-range.test.ts"
+---
+
+### Search bar and calendars
+
+- **The search bar has no location field.** Every car serves the same Twin Cities pickup spots, and the real pickup choice is `PickupLocationPicker` on the car page.
+- **The search bar is From [date][time] | Until [date][time]** (homepage and `/fleet`, rebuilt
+  2026-10-13), opening a **two-month** `TripCalendar` as wide as the bar. Only this bar uses two
+  months; the car page's calendars stay single-month. **Dates are required, times optional**
+  (Liam's call). `/fleet`'s params are `start`/`end` plus optional `startTime`/`endTime` ('H:mm'
+  slots, kept only if `isBusinessSlot`). `/fleet` filters with `searchRangeIsBookable` (a missing
+  time stands in as that day's most forgiving slot, then it's `findTripConflict`), and `CarCard`
+  carries the times on to the car page, which seeds its time state from them. The bar's time lists
+  apply the car page's lead-time and 24-hour rules and clear a stranded time, never snap it.
+  A note at the top of each list says why slots are greyed.
+  Range clicks follow `nextRange` (`src/lib/date-range.ts`): the field the calendar was opened
+  from decides which end the click sets.
+  - **A trip can't end on the day it starts** (2026-10-25). `nextRange` refuses it, and
+    `searchRangeIsBookable` / `dateRangeIsBookable` require `MIN_TRIP_MINUTES` (24 hours,
+    `availability.ts`) between the most forgiving start and end. Before this a same-day search
+    listed 7 cars whose car pages then had no valid end time.
+  - **On phones the bar is one row** (Liam, 2026-10-25): the trip so far ("Oct 29 – Nov 1",
+    then the times) and a round search button. Tapping it opens the bottom sheet, which holds
+    the calendar, two native `<select>`s for the times (16px, so iOS doesn't zoom) and a
+    **Search** button, so a phone search is one tap, not Save then Search. Desktop keeps the
+    From/Until pill and the calendar's Reset/Save. The split is `inSheet`, read with
+    `SHEET_QUERY` when the calendar opens, like `TripCalendar` itself.
+  - Once today's last pickup is out of reach, the calendar starts tomorrow (`minDate`).
+  - **On the desktop homepage the bar lifts while the calendar is open** (`liftForCalendar` in
+    `routes/index.tsx`: the headline fades, the bar slides up under the navbar), because the
+    centred hero leaves ~320px below the bar on a laptop and the panel needs ~440. `TripCalendar`
+    re-measures its room on any `transitionend` of the trigger or an ancestor; without that it
+    clamped itself to the pre-slide space and scrolled.
+- **`TripCalendar`'s arrows sit on the month-name row.** `nav` is absolutely positioned over the
+  caption row inside `months` (which is `relative`), with `pointer-events-none` on the strip and
+  `-auto` on the buttons. It used to be its own `h-5` row above the caption: a blank strip that
+  pushed every month down. Don't give the nav its own row back.
+- **`TripCalendar` is a bottom sheet on phones** (below Tailwind's `sm`, 639px, checked with `matchMedia` when it opens) and an anchored popover from `sm` up. The sheet is portalled to `<body>`, locks page scroll while open and closes on a backdrop tap. The larger day cells in `tripCalendarClassNames` switch at the same `sm` breakpoint, so they only ever appear inside the sheet, apart from the two-month variant, which keeps them on desktop. The sheet always shows one month, whatever `numberOfMonths` says. Every caller gets this for free, including the car page's start/end calendars.
+- **The date of birth uses `TripCalendar` too** (`mode="date"`, through `BirthdayPicker`, since
+  2026-10-26): the same popover, phone bottom sheet and day cells, with month and year dropdowns
+  in the caption (`captionDropdowns`). Liam wanted every calendar to feel like the car page's.
+  Only the visible `caption_label` and the `dropdowns` row are restyled: react-day-picker keeps
+  the real `<select>` invisible over the label, and restyling `dropdown` brings the native
+  control back beside it.

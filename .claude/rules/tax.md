@@ -1,0 +1,74 @@
+---
+paths:
+  - "src/lib/tax*.ts"
+  - "src/lib/pricing.ts"
+  - "src/lib/receipt.ts"
+  - "src/lib/trip-length-hint.ts"
+  - "src/routes/admin/business/tax-information.tsx"
+  - "src/routes/fleet/$carSlug.tsx"
+  - "src/components/PriceBreakdown.tsx"
+  - "src/components/trip/TripReceipt.tsx"
+  - "ImportantFiles/tax*.md"
+  - "scripts/verify-tax.ts"
+  - "tests/tax-*.test.ts"
+---
+
+### Tax (`src/lib/tax.ts`)
+
+Bluefin's own, **not Stripe Tax** (no vehicle-rental tax code, no MN 9.2% rental tax, and it
+sources by customer address while rental tax follows the pickup). `calculateTax` is the one
+function every quote and charge goes through: state 6.875% + local rates by pickup
+(`TAX_JURISDICTIONS`, via `taxJurisdictionForPickup` on `ResolvedPickup.taxJurisdiction`) + the
+9.2% rental tax for bookings of `SHORT_TERM_MAX_DAYS` or less; the 5% rental fee is off
+(`RENTAL_FEE_APPLIES`). What's taxable is `TAXABILITY`. **Many values are placeholders
+(`confirmed: false`) and `TAX_CONFIG_REVIEWED` is false** — there's no accountant yet; never
+present one as settled. The open questions, with instructions, are
+`ImportantFiles/tax-todo.md`; update it, `tax.md` and the constant together. Both are written
+to be handed to an accountant (rewritten 2026-10-08): plain prose up front, code references
+only in tax.md section 10 and the italic "Code:" lines in tax-todo. **Don't renumber tax-todo's
+items 1–7** — `tax.ts`, `cancellation-policy.ts`, `tax-report.ts` and other documents cite them
+by number. Two known gaps it records: deliveries are taxed at Saint Paul rates although
+§ 297A.668 subd. 2(c) sources a delivered sale to the delivery address, and the tax report has
+no gross/exempt sales totals (untaxed charges like damage are left out).
+
+**Re-checked 2026-09-29 against Revenue Notice #06-08 (Sept 2025) and the Q4 2026 rate guide —
+the amounts are right; don't "fix" them down.** A home-base trip is taxed **19.075%**: 9.875%
+Saint Paul sales tax (state 6.875 + Metro Area 1 + city 1.5 + Ramsey transit 0.5 — slices of one
+rate, not compounding) plus the 9.2% rental tax. The renter pays the rental tax; the business
+collects and files it like sales tax. Turo's checkout shows only ~9.875% because Turo is
+peer-to-peer car sharing and has lobbied to exempt that (SF 1516 died; SF 2650 introduced 2025;
+no exemption in the statute as of 2026-09-29) — irrelevant to Bluefin renting its own fleet.
+Fuel taxability is the likeliest placeholder to be wrong (fuel is generally sales-tax exempt).
+
+- `TripQuote` carries `preTaxTotal`, `taxJurisdiction`, `taxLines`, `taxTotal`, and `total`
+  includes tax. `price_quote` is now `version: 2`; `storedQuote` reads a version 1 as untaxed.
+- **The car page shows the trip's `total`, tax included** (since 2026-10-20, decisions-log
+  row 81, terms "Taxes" section). That's the default rate with no extras, the figure checkout
+  opens on. `PriceBreakdown` lists `displayTaxLines`. Only the daily rate is before tax.
+  - **The daily rate is shown only until a trip is priced** (`tripPriced`, 2026-10-21). Then
+    the trip box replaces it at the top of the desktop widget, as the phone bar already did.
+    The base rate sitting above a total with weekend days and tax read as two prices that
+    disagree.
+  - A length discount is a green pill inside the trip box ("3-day discount −$11.50"). The
+    box opens the price details, so there's no separate link. It used to be a struck-through
+    `quote.subtotal`, which leaves out the pickup fee and so could be *lower* than the price.
+  - `shorterTripHint` (`src/lib/trip-length-hint.ts`) offers the day boundary when a trip
+    runs up to `SHORT_LAST_DAY_HOURS` past one.
+  - Checkout itemises tax above the total and the receipt prints the lines.
+  - The car page still sends the pre-tax `subtotal` search param, because
+    `createCheckoutSession` compares the client's figure pre-tax.
+- Later charges are taxed with the trip's own context (`taxContextFromQuote`).
+- **Stored per rate, shown grouped.** `taxLines` keep one line per rate (the return and the
+  tax report need each local tax), but every display goes through `displayTaxLines`: one
+  "Sales tax (9.875%)" line plus the rental tax. Five lines read to guests as five taxes
+  stacked on each other. Render any new tax display through it too.
+- `/admin/business/tax-information` reports collected/refunded/net by month (`tax-report.ts`).
+  `buildTaxReport` makes the per-rate rows and **is the CSV** (its format is pinned by
+  `tests/tax-report.test.ts`, waiting on the accountant); `buildTaxMonths` regroups those same
+  rows for the page ("You owe", sales tax vs rental tax per place), so the page can't disagree
+  with the CSV. Plain wording for Liam, who is new to tax: "Tax charged / Given back / You owe".
+- **The accountant's open questions are on that page, read from `ImportantFiles/tax-todo.md`**
+  (a Vite `?raw` import parsed by `src/lib/tax-questions.ts`), so there's one copy. Keep the
+  file's shape: the Summary table's numbered rows, `## N. Topic` headings, and a tick box
+  (`- [ ]`, or `| [ ] |` in item 4's table) on every question; tick `[x]` when answered.
+  `tests/tax-questions.test.ts` fails if a question would drop off the page.

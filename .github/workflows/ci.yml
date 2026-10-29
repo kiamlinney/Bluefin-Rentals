@@ -15,10 +15,10 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore: [CLAUDE.md, DESIGN.md, PRODUCT.md, README.md]
+    paths-ignore: [CLAUDE.md, DESIGN.md, PRODUCT.md, README.md, '.claude/rules/**']
   pull_request:
     branches: [main]
-    paths-ignore: [CLAUDE.md, DESIGN.md, PRODUCT.md, README.md]
+    paths-ignore: [CLAUDE.md, DESIGN.md, PRODUCT.md, README.md, '.claude/rules/**']
 
 concurrency:
   group: ci-${{ github.ref }}
