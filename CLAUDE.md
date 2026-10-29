@@ -1081,7 +1081,8 @@ Use them read-only; schema changes are Liam's to run. The 2026-10-07 audit
   `20261007130000_drop_get_available_cars.sql` drops the function **after** deploy.
 
 **Status:** `20261007120000` and `20261008120000_fix_signup.sql` (below) were both run
-2026-10-08 (verified live). `20261007130000` (drop `get_available_cars`) runs after deploy.
+2026-10-08 (verified live). `20261007130000` (drop `get_available_cars`) has run too (function
+gone, checked live 2026-10-25).
 `20261013120000_customer_crm.sql` was run 2026-10-12 (verified live: four tables, RLS on, no
 policies, no anon/authenticated grants, both partial unique indexes; regenerated types match
 `database.types.ts` exactly). It had to run before the CRM deployed, because the block check
@@ -1123,9 +1124,16 @@ The exception is work that needs app code, like reaching Gmail. `sync-turo-booki
 `payments-sweep` is the same shape: every 15 minutes to `/api/cron/payments`
 (`runPaymentsSweep`), same `CRON_SECRET` (it reuses the `turo_sync_cron_secret` Vault entry)
 plus a `payments_sweep_url` Vault entry. It needs the Stripe API, hence an app route.
-`supabase/migrations/20260927130000_schedule_payments_sweep.sql` — **not yet run**; it needs the
-route deployed first. Until it runs, deposit holds are only placed when a booking confirms within
-a day of pickup, and nothing is released automatically.
+`supabase/migrations/20260927130000_schedule_payments_sweep.sql` — **not yet run** (checked live
+2026-10-25: no job, no `payments_sweep_url` Vault entry). The route is deployed, so nothing blocks
+it. It's go-live checklist phase 2, deliberately after rehearsal Test 23, because laptop and
+Railway share one database. Until it runs, deposit holds are only placed when a booking confirms
+within a day of pickup, and nothing is released automatically.
+
+**The go-live checklist is in five phases** (rewritten 2026-10-25, because it had grown to
+mix rehearsals, prep, the swap and owner decisions): 1 rehearse, 2 do now on sandbox keys,
+3 prepare live Stripe, 4 swap day, 5 owners' decisions. Only phase 5 waits on the owners
+(insurance, terms, tax permit). Its "Where we are" table is the status; keep it current.
 
 ### Outbound email (`src/lib/email.ts`, `src/lib/booking-email.ts`)
 

@@ -1,9 +1,31 @@
 # Go-live checklist
 
-Everything between "the code is done" and "a stranger can pay us". Do the steps in order.
-Step 1 is the only rehearsal; don't skip it.
+Everything between "the code is done" and "a stranger can pay us". There are five phases.
+**Only phase 5 waits on the owners** (insurance, terms, tax). Phases 1–3 can all be done now,
+and phase 4 (the key swap) takes one sitting, about an hour.
 
-*Last checked against the code: 2026-09-29.*
+*Last checked against the code and the live database: 2026-10-25.*
+
+## Where we are (2026-10-25)
+
+The payment code is finished and tested: `npm test` runs the real server code against fake
+Stripe and Supabase, and rehearsals 1–20 passed against the real sandbox. What's left:
+
+| | Phase | State |
+|---|---|---|
+| 1 | **Finish rehearsing** (sandbox, laptop) | Tests 1–20 passed. **Tests 21–26 not run yet.** |
+| 2 | **Do now, still on sandbox keys** | Not started. The big one: **the payments sweep isn't scheduled.** |
+| 3 | **Prepare live Stripe** (nothing switches yet) | Not started. Extended authorization ✅ approved. |
+| 4 | **Swap day** | Waiting on 1–3. |
+| 5 | **Owners' decisions** | Insurance, 12 open terms decisions, lawyer review, tax permit and accountant. |
+
+Already done, so no longer on the list: every migration up to `20261020120000_driver_invites.sql`,
+the `get_available_cars` drop, and rotating every secret after the Railway incident (2026-10-22,
+`CRON_SECRET` included).
+
+**The one rule across all of it:** if code changes after a test passed, re-run the tests for that
+area before deploying. The `/fleet` rebuild (2026-10-25) changes the date search, so re-run
+**Test 20** once it's in.
 
 ---
 
@@ -11,15 +33,9 @@ Step 1 is the only rehearsal; don't skip it.
 
 Test locally **before** deploying anything. Untested code never goes to the live site.
 
-> **Status (2026-09-29): Tests 1–12 all passed.** Fixes made during the rehearsal were
-> re-tested in place. Next: **1c**, then step 2. Re-run any test whose area you change
-> before deploying again.
->
-> **2026-10-07: Tests 13–20 added, not yet run.** They cover the fixes in
-> [pre-launch-audit.md](pre-launch-audit.md). Before them: run
-> `supabase/migrations/20261007120000_prelaunch_hardening.sql` in the SQL editor (the new code
-> needs it), and `npm test` (must pass). Re-run Tests 1, 2, 4, 8 and 10 alongside them: the
-> fixes touched confirmation, deposit placement, extension approval and cancellation.
+> **Status (2026-10-25): Tests 1–20 passed.** Still to run: **21** (CRM and blocking),
+> **22** (pricing rules), **23** (trip messages), **24** (age and driver invites) and **25**
+> (owners extending and adding extras). When they pass, do 1c, then phase 2.
 
 ### 1a. Set up (at the start of each testing session)
 
@@ -716,13 +732,70 @@ No SQL needed. You need a guest account with an inbox you can read, signed out t
 - [ ] **Turn the live endpoint back on:** Stripe (sandbox) → Event destinations →
   `rentbluefin.com` → **Enable**.
 - [ ] Only now: commit and deploy.
-- [ ] **After the 2026-10-07 deploy:** run
-  `supabase/migrations/20261007130000_drop_get_available_cars.sql`, then `npm run gen:types`.
 
 ---
 
-## 2. Stripe: switch to live mode
+## 2. Do now, still on sandbox keys
 
+None of this needs insurance or live keys. Production still runs on sandbox keys with bookings
+paused, so these are safe to switch on now, and running them for a few days on the sandbox is
+the best rehearsal they'll get.
+
+- [ ] **Schedule the payments sweep.** Do this **after** Tests 21–25: your laptop and Railway
+  share one database, so a scheduled sweep would race the sweeps you run by hand in Test 23.
+  Without it, nothing happens on a timer:
+  - no deposit hold for a trip booked more than a day ahead;
+  - no automatic hold release;
+  - no finishing a cancellation the server dropped halfway;
+  - no return instructions or thank-you emails.
+
+  In the Supabase SQL editor:
+  1. Create the Vault secret with the live URL (don't commit this):
+     ```sql
+     select vault.create_secret('https://rentbluefin.com/api/cron/payments', 'payments_sweep_url');
+     ```
+  2. Run `supabase/migrations/20260927130000_schedule_payments_sweep.sql`.
+  3. Check it with the two queries at the top of that file. After 15 minutes there should be
+     runs. A run marked `succeeded` only means the request was queued; whether it reached the
+     site is in `net._http_response` (status 200).
+  4. Let it run for a few days. On a sandbox trip booked more than a day out, watch the hold
+     get placed about a day before pickup and released after the trip, with no `curl`.
+- [ ] **Leaked-password protection.** Supabase → Authentication → (Passwords / Attack
+  protection) → turn on leaked-password protection. Stops sign-ups with passwords known from
+  data breaches.
+- [ ] **Railway "Wait for CI"** (service → Settings → Source). `main` has green CI runs now, so
+  a failing commit will no longer deploy.
+- [ ] **Real lockbox codes.** All nine cars still have the test code `0000`. Set each one on
+  its car's Vehicles page (Admin → Vehicles → the car → Lockbox code). Then open any trip page
+  as an admin and check the code shows.
+- [ ] **Deposit amount.** The owners confirm <!-- const:DEPOSIT_AMOUNT -->$1,500<!-- /const -->,
+  or it's changed in `src/lib/deposit.ts#DEPOSIT_AMOUNT`.
+
+## 3. Prepare live Stripe (nothing switches yet)
+
+All of this is in Stripe's **live** mode (the "Test mode"/sandbox switch off). Creating these
+changes nothing for the site until phase 4 puts the keys in Railway.
+
+- [ ] **The account can take money.** Live Dashboard home: no "activate your account" banner,
+  payouts on, the bank account added (Settings → Business → Payouts). Statement descriptor and
+  support email are set (they were on 2026-09-21; check). The first payout on a new account
+  takes about 7–14 days. That's normal.
+- [ ] **Identity is on in live mode.** Stripe Identity has its own activation: Live Dashboard →
+  Identity. If it asks you to get started or apply, do it now. Without it, live guests can't
+  verify their licence, and checkout can't continue past that step.
+- [ ] **Link off.** Live Settings → Payments → Payment methods → Link → off. The code already
+  hides it, but switch it off at the source too.
+- [ ] **Live webhook.** Developers → Event destinations → add an endpoint:
+  `https://rentbluefin.com/api/stripe-webhook` (no `www`), subscribed to **all 14 events**
+  listed in [payments-overview.md §5](payments-overview.md#5-the-stripe-webhook). A missing
+  event doesn't show an error; that feature just silently stops working. It sits idle until
+  live payments exist. Keep its signing secret (`whsec_…`) somewhere safe for swap day.
+- [ ] **Live Identity key.** API keys → Create restricted key, with *Identity Verification
+  Results: Read*, *Recent Detailed Verification Results: Read* and *Files: Write*. Keep the
+  `rk_live_…` for swap day. Without it, live guests' licence numbers are never kept, and a
+  blocked guest can come back under a new email.
+- [ ] Optional, Stripe's recommendation: a **restricted API key** (`rk_live_…`) on the server
+  in place of the full secret key.
 - [x] **Extended authorization.** Ask Stripe support to enable it (or check whether you're on
   IC+ pricing). Without it, holds on long trips are renewed about every 6 days instead of
   monthly. See [deposit.md](deposit.md#long-trips). **Only after Stripe confirms**, set
@@ -740,74 +813,80 @@ No SQL needed. You need a guest account with an inbox you can read, signed out t
   Turo trip export: median trip 3.9 days, 19% over a week, about 5–10 trips a month expected on
   the site, $1,500 holds, released after inspection and at the latest 48 hours after return.
   Waiting on their review. Account MCC confirmed as 7512 (car rental).
-- [ ] **Live webhook.** In Stripe **live** mode → Developers → Event destinations → add an
-  endpoint: `https://rentbluefin.com/api/stripe-webhook` (no `www`), subscribed to **all 14
-  events** listed in [payments-overview.md §5](payments-overview.md#5-the-stripe-webhook).
-  A missing event doesn't show an error; that feature just silently stops working.
-- [ ] **Live keys.** In Railway, change **all three together**, to the live values:
-  `STRIPE_SECRET_KEY`, `VITE_STRIPE_PUBLISHABLE_KEY`, and `STRIPE_WEBHOOK_SECRET` (from the
-  live endpoint you just made). Mixing live and test keys breaks payment.
-- [ ] **Live Identity key.** In Stripe **live** mode → API keys → Create restricted key, with
-  *Identity Verification Results: Read*, *Recent Detailed Verification Results: Read* and
-  *Files: Write*. Put it in Railway as `STRIPE_IDENTITY_RESTRICTED_KEY` (`rk_live_…`). Without
-  it, live guests' licence numbers are never kept, and a blocked guest can come back under a
-  new email.
-- [ ] Optional, Stripe's recommendation: use a **restricted API key** (`rk_…`) on the server
-  instead of the full secret key.
-- [ ] Optional: rotate `CRON_SECRET` (it was pasted in a chat on 2026-09-29). Change it in `.env`,
-  Railway, and the `turo_sync_cron_secret` Vault entry together.
 
-## 3. Clear out sandbox test data
+## 4. Swap day
 
-Test-mode customers, saved cards and ID checks don't exist in live mode, so leftovers would
-point at nothing.
+The day the owners say go, which is once phase 5 is settled: step 4 opens checkout to
+everyone. Do it in one sitting, in this order. Have the live `sk_live_…`/`pk_live_…`, the live webhook's
+`whsec_…` and the `rk_live_…` from phase 3 to hand.
 
-- [ ] **Test bookings** (and their charges, extensions and extras). Ask Claude for the cleanup
-  SQL at this point: it has to delete in the right order, because charges reference bookings.
-- [ ] **Test accounts' ID verification.** Reset `identity_verified` to false on test profiles,
-  or they stay "verified" in live mode.
-- [ ] **Test Stripe customers.** Clear `profiles.stripe_customer_id` on test profiles. (The code
-  also replaces a stale one automatically, so this is tidiness.)
+- [ ] **1. Clear out the sandbox test data.** Test-mode customers, saved cards and ID checks
+  don't exist in live mode, so leftovers would point at nothing. Every booking so far is a
+  test.
+  - Bookings: run section **B** of [delete-test-bookings.sql](delete-test-bookings.sql) (it
+    deletes the child rows in the right order).
+  - Accounts: in the SQL editor, reset every account's ID check and Stripe customer, and
+    delete the sandbox licence records:
+    ```sql
+    begin;
+    set local session_replication_role = 'replica';
+    update public.profiles
+    set identity_verified = false,
+        identity_verified_at = null,
+        stripe_identity_session_id = '',
+        stripe_customer_id = null;
+    delete from public.customer_identities where not livemode;
+    commit;
+    select count(*) filter (where identity_verified) as still_verified,
+           count(stripe_customer_id)                as still_have_customer
+    from public.profiles;
+    ```
+    Both counts should be 0. Also look over Admin → Customers for test blocks or tags left from
+    Test 21.
+- [ ] **2. Swap the keys in Railway, all four together:** `STRIPE_SECRET_KEY`,
+  `VITE_STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` (the live endpoint's) and
+  `STRIPE_IDENTITY_RESTRICTED_KEY`. Mixing live and test keys breaks payment. **Leave
+  `VITE_BOOKINGS_PAUSED=true`** for now. Your laptop's `.env` stays on sandbox keys, always.
+- [ ] **3. Check the site came back.** After the rebuild, on your laptop:
+  `npm run test:smoke:live`. Open the homepage and a car page.
+- [ ] **4. One real booking with your own card.**
+  1. Remove `VITE_BOOKINGS_PAUSED` from Railway (it rebuilds).
+  2. Sign up as a fresh **non-admin** guest. Your owner account gets owner terms when it
+     cancels its own trip, which hides problems.
+  3. Verify your real licence. Book a cheap trip starting **3–24 hours** from now, so the
+     $1,500 deposit hold is placed straight away. The card needs that much available.
+  4. Check: the payment and an **Uncaptured** $1,500 hold in live Stripe; the lockbox code on
+     the trip page; the welcome and "hold placed" emails; Developers → Events → no pending
+     deliveries.
+  5. Cancel from the guest trip page **within the free window**. Check: a full refund in
+     Stripe, the hold canceled, cancellation emails to both sides.
 
-## 4. Turn on the scheduled payments sweep
+  Stripe keeps its processing fee on a refunded payment, so this costs a few dollars.
+- [ ] **5. Tidy up.** Delete `src/lib/bookings-paused.ts` and its importers
+  (`grep -rn BOOKINGS_PAUSED src`) and the paragraph about it in CLAUDE.md. That's a commit,
+  so it goes through CI. When the owners are ready for search engines, set
+  `VITE_ALLOW_INDEXING=true` in Railway.
+- [ ] **6. After the first real deposit hold:** check `booking_charges.capture_before`. About
+  30 days after the hold means extended authorization worked; about 7 means that card didn't
+  get it, which is fine (it renews).
 
-Needs step 1c's deploy first: the `/api/cron/payments` route must be live.
+**If anything looks wrong after the swap:** set `VITE_BOOKINGS_PAUSED=true` in Railway again.
+After one rebuild checkout stops taking payment, and every existing booking, refund and
+webhook keeps working. Don't swap back to test keys once a live booking exists: its payment
+would be invisible to the sandbox.
 
-- [ ] In the Supabase SQL editor, create the Vault secret with the live URL (don't commit this):
-  ```sql
-  select vault.create_secret('https://rentbluefin.com/api/cron/payments', 'payments_sweep_url');
-  ```
-- [ ] Run `supabase/migrations/20260927130000_schedule_payments_sweep.sql` in the SQL editor.
-- [ ] Check it's running with the two queries at the top of that file. After 15 minutes you
-  should see successful runs.
-- [ ] From this point the sweep also sends guests their return instructions and post-trip
-  thank-you (Test 23). Before it's scheduled, neither goes out.
+## 5. The owners' decisions
 
-## 5. Policies and money
+None of these change the payment code, but each is something a guest is promised or the law
+requires, so they come before taking a stranger's money.
 
-- [ ] **Replace the test lockbox code** (`0000`) with the real one. In the Supabase SQL editor,
-  with the real code in place of `REAL_CODE`:
-  ```sql
-  insert into public.car_secrets (car_id, lockbox_code)
-  select id, 'REAL_CODE' from public.cars where is_available
-  on conflict (car_id) do update
-    set lockbox_code = excluded.lockbox_code, updated_at = now();
-  ```
-  Then open any trip page as an admin and check the real code shows.
-- [ ] **Deposit amount.** Confirm it (<!-- const:DEPOSIT_AMOUNT -->$1,500<!-- /const --> for now),
-  or change it in `src/lib/deposit.ts#DEPOSIT_AMOUNT`.
-- [ ] **Decisions.** Review every row marked **Proposed** or **Placeholder** in
-  [decisions-log.md](decisions-log.md).
+- [ ] **Insurance** (`OD-INSURANCE`): what the renter must carry, what the fleet policy covers.
+  Ask the insurer first. The terms' Insurance section waits on it.
 - [ ] **Terms of service and privacy policy.** Both are written in full as drafts (2026-10-12).
   Work through [policy-review.md](policy-review.md): answer every owner decision, have a lawyer
   look at the legal-review items, then remove both "Draft" banners and set the revision dates.
-- [ ] **Tax.** Work through [tax-todo.md](tax-todo.md), at least items 1–5 (the sales tax permit
-  first), then set `TAX_CONFIG_REVIEWED = true` in `src/lib/tax.ts`.
-
-## 6. Open for real bookings
-
-- [ ] Remove `VITE_BOOKINGS_PAUSED` from Railway (it's already absent from `.env`), then delete
-  `src/lib/bookings-paused.ts` and the code that imports it (`grep -rn BOOKINGS_PAUSED src`).
-- [ ] Make one real booking with a real card, then cancel it for a refund. Check Stripe shows
-  the webhook delivered (Developers → Events → the payment → no pending deliveries).
-- [ ] Set `VITE_ALLOW_INDEXING=true` in Railway so search engines can list the site.
+- [ ] **Tax.** The **sales tax permit comes first**: don't collect tax without one. Then
+  [tax-todo.md](tax-todo.md), at least items 1–5, then set `TAX_CONFIG_REVIEWED = true` in
+  `src/lib/tax.ts`.
+- [ ] **Decisions.** Confirm or change every row marked **Proposed** or **Placeholder** in
+  [decisions-log.md](decisions-log.md). Each one is a rule the code already follows.

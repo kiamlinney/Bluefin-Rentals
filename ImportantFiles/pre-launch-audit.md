@@ -94,14 +94,12 @@ testing), then restoring it. One test was missing until that check: cancelling a
 
 ## Still to do before launch
 
-1. **Run `supabase/migrations/20261007120000_prelaunch_hardening.sql`** in the SQL editor,
-   *before* deploying.
-2. Deploy.
-3. **Run `supabase/migrations/20261007130000_drop_get_available_cars.sql`**, then
-   `npm run gen:types`.
-4. Rehearsal tests 13–20 in [go-live-checklist.md](go-live-checklist.md), and re-run 2, 4, 8
-   and 10.
-5. Schedule the payments sweep ([go-live-checklist.md](go-live-checklist.md) step 4). Several
+1. ~~Run `supabase/migrations/20261007120000_prelaunch_hardening.sql`~~ (done 2026-10-08).
+2. ~~Deploy~~ (done).
+3. ~~Run `supabase/migrations/20261007130000_drop_get_available_cars.sql`~~ (done; checked
+   live 2026-10-25).
+4. ~~Rehearsal tests 13–20~~ (passed).
+5. Schedule the payments sweep ([go-live-checklist.md](go-live-checklist.md) phase 2). Several
    safety nets only run there: releasing holds on cancelled or finished trips, expiring
    abandoned extension payments, and finishing interrupted cancellations (C).
 6. First live bookings with people you know; watch Stripe, Railway logs and owner alerts.

@@ -5,12 +5,11 @@ charged, when, on what consent, and what comes back. These documents are for **y
 to review and to hold the code to. The customer-facing pages (`/policies/terms`,
 `/policies/cancellation`, the checkout consent line) are written from them.
 
-> **Status (2026-10-02):** complete for the Stripe overhaul (saved cards, charge
-> ledger, deposits, extensions, extras, cancellation, tax). Written against the final
-> code. The local sandbox rehearsal (go-live checklist step 1, Tests 1–12) passed on
-> 2026-09-29. **Start with [decisions-log.md](decisions-log.md)** (rows marked Proposed or
-> Placeholder are waiting on you), then [go-live-checklist.md](go-live-checklist.md)
-> from step 1c.
+> **Status (2026-10-25):** the payment code is finished, and sandbox rehearsals 1–20
+> passed. **Start with the "Where we are" table at the top of
+> [go-live-checklist.md](go-live-checklist.md)**: it splits what's left into what can be
+> done now and what waits on the owners (insurance, terms, tax). Rows marked Proposed or
+> Placeholder in [decisions-log.md](decisions-log.md) are waiting on you too.
 
 ## The documents
 
