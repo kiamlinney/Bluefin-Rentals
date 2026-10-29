@@ -10,17 +10,20 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { CarPhoto } from './CarPhoto'
 
 // A horizontal swipe shorter than this is treated as a tap, not a swipe.
 const SWIPE_THRESHOLD_PX = 50
 
 export function PhotoGallery({
     title,
+    carId,
     images,
     onClose,
 }: {
     title: string
-    /** Full image URLs, in display order. */
+    carId: number | string
+    /** File names from `cars.gallery_images`, in display order. */
     images: string[]
     onClose: () => void
 }) {
@@ -74,9 +77,9 @@ export function PhotoGallery({
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 mx-auto p-4 gap-4 lg:gap-8">
-                {images.map((src, index) => (
+                {images.map((fileName, index) => (
                     <button
-                        key={src}
+                        key={fileName}
                         type="button"
                         onClick={() => setActive(index)}
                         aria-label={`Open photo ${index + 1} of ${count}`}
@@ -84,8 +87,9 @@ export function PhotoGallery({
                     >
                         {/* 5:3 is the photos' own shape (1242×745), so the
                             grid shows each one whole. */}
-                        <img
-                            src={src}
+                        <CarPhoto
+                            carId={carId}
+                            fileName={fileName}
                             className="w-full h-full object-cover aspect-[5/3]"
                             alt={`${title} - gallery image ${index + 1}`}
                             loading={index < 2 ? 'eager' : 'lazy'}
@@ -95,7 +99,7 @@ export function PhotoGallery({
                 ))}
             </div>
 
-            {active !== null && (
+            {active !== null && images[active] !== undefined && (
                 // A tap on the dark surround closes the lightbox; taps on the
                 // photo and the controls stop here instead.
                 <div
@@ -116,8 +120,9 @@ export function PhotoGallery({
                         if (Math.abs(dx) >= SWIPE_THRESHOLD_PX) step(dx < 0 ? 1 : -1)
                     }}
                 >
-                    <img
-                        src={images[active]}
+                    <CarPhoto
+                        carId={carId}
+                        fileName={images[active]}
                         alt={`${title} - gallery image ${active + 1}`}
                         className="max-h-[85svh] max-w-full lg:max-w-[85vw] object-contain"
                         onClick={e => e.stopPropagation()}

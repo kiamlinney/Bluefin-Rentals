@@ -2,6 +2,9 @@
 paths:
   - "src/routes/fleet/$carSlug.tsx"
   - "src/components/PhotoGallery.tsx"
+  - "src/components/CarPhoto.tsx"
+  - "scripts/car-photo-plan.ts"
+  - "tests/car-photos.test.ts"
   - "src/components/PickupLocationPicker.tsx"
   - "src/components/PriceBreakdown.tsx"
   - "src/components/CarCard.tsx"
@@ -14,7 +17,7 @@ paths:
 
 - **Car page below `lg`** (Turo-style):
   - **Order:** the photo comes first and runs edge to edge, then the title and spec chips, then "Your trip" (`order-first` on the widget column), then features and reviews. Desktop keeps its original layout.
-  - **Main photo:** takes `aspect-[5/3]`, because every main photo is 5:3 (1242×745, or 1240×744 for the Cherokee). A fixed height on a narrow screen cropped the sides off each car.
+  - **Main photo:** takes `aspect-[5/3]`, because every main photo is 5:3 (1242×745, 1240×744 for the Cherokee, 1242×746 when converted from our own originals; the encoder needs even sizes). A fixed height on a narrow screen cropped the sides off each car.
   - **Bottom bar:** a sticky bar carries the total and a single button that walks through "Select dates", "Select times", then "Continue". "Select times" scrolls to the fields and opens the missing time's dropdown (since 2026-10-20; it used to only scroll). It's `sticky`, not `fixed`, so it settles above the site footer instead of covering it.
     **Keep its `transform-gpu` and the `key` on the total** (2026-11-02). On an iPhone,
     changing the pickup collapses the picker's panel above, and Safari left the old total
@@ -35,10 +38,64 @@ All photos live in the **`car-gallery`** bucket. There was a second bucket calle
 `car gallery` — with a space, so every URL carried `%20`; buckets can't be renamed, so the fix
 was a new bucket and a copy. **It holds nothing the site reads; it can be deleted.**
 
-The photos are real Turo listing exports: **`.avif`, 5:3 (1242x745), ~40-190KB each**, replacing phone
-screenshots that were 1206x2622 portrait and ~1.3MB. **Don't convert them to WebP or re-encode
-them** — they're already lossy AVIF at the right size for every slot that renders them, so a
-transcode only loses quality.
+The photos are **`.avif`, 5:3, 1242 wide, ~40-200KB each**, replacing phone screenshots that
+were 1206x2622 portrait and ~1.3MB. Two sources, both handled by `scripts/upload-car-images.ts`
+(rebuilt 2026-10-29):
+- **Turo listing exports** (1242x745). **Never re-encode these**: they're already lossy AVIF at
+  the right size, so a transcode only loses quality. The script uploads them untouched.
+- **Our own originals** (camera JPG, iPhone HEIC, PNG, or an AVIF wider than 1242). The script
+  converts them the way Turo does: upright from the rotation tag, sRGB, centre-cropped to
+  5:3, AVIF (SVT-AV1, CRF 34), metadata stripped. That's encoding once from the master, not
+  a re-encode. Liam asked whether to keep using Turo's downloads. They're fine for now, but
+  they stop once we leave Turo and they're a generation down from the camera file. **Keep the
+  camera originals somewhere safe outside the repo** (they're ~7MB each); they can't be remade.
+
+**Every photo exists twice in the bucket: `name.avif` (1242 wide) and `name@2x.avif` (up to
+2484)**, since 2026-10-29. `CarPhoto` (`src/components/CarPhoto.tsx`) asks for the `@2x` only
+at `lg` and up, through `<picture><source media>`. Below `lg` it's always the standard copy:
+a 3x phone would otherwise pick the `@2x` for a ~430px-wide photo, doubling the LCP download.
+Measured in Chrome: 1440 wide at 2x got `main@2x.avif`, 430 wide at 3x got `main.avif`. A Turo
+export has nothing sharper, so its `@2x` is the same bytes; every photo having both names is
+what lets the site ask without knowing the source. Used by the car page's main photo and
+`PhotoGallery` (grid and lightbox). The four corner thumbnails stay plain `<img>`: at 196px
+tall the standard copy is already sharp. `<picture>` is `display: contents` so the `<img>`
+sizes against its parent as before.
+- **Upload before deploying.** If the site ships `CarPhoto` before a car's `@2x` files exist,
+  desktop retina visitors get a broken main photo and gallery: the browser won't fall back to
+  `src` when the chosen `srcset` URL 404s. **Run the script for every car once** (no folder
+  arguments) before the first deploy with `CarPhoto`, and use the script for every photo
+  after. The dashboard uploader doesn't write `@2x`.
+
+**Replacing a car's photos means a new version folder, never uploading over the old files**
+(since 2026-10-29). `PHOTO_VERSIONS` in `car-images.ts` maps car id to version, and
+`carPhotoFolder` turns that into `car_8` (version 1, where every car's first set lives) or
+`car_8/v2`. Every URL helper goes through it, and `CarCard` now uses `carMainImageUrl` rather
+than `cars.image_url` so it follows too. Two reasons it isn't `?v=2` on the URL:
+- **Photos are served with a one-year `Cache-Control`**, so a browser that has the old
+  `main.avif` keeps showing it after an overwrite.
+- **Supabase's CDN ignores query strings.** Checked 2026-10-29: a never-seen
+  `main.avif?v=probe…` came back `cf-cache-status: HIT`, the same object. Its docs advise a new
+  path for a changed file; with Smart CDN (Pro and up) an overwrite clears the CDN within 60s
+  but never the browser.
+A new path is new to every cache, and the live site keeps showing the old set, whole, until
+the deploy that switches it. File names stay the scheme below; only the folder changes.
+
+**Steps:**
+1. Bump the car's number in `PHOTO_VERSIONS`.
+2. Swap the files in its local folder.
+3. Run the script and run the SQL it prints.
+4. Deploy.
+5. Run the script with `--prune`.
+
+**`--prune`** deletes everything under `car_<id>/` that the current set doesn't use (older
+version folders, unused numbers). It refuses a car until the car's row holds this set's
+`image_url`/`gallery_images` (SQL run) **and** `https://rentbluefin.com/fleet/<id>`'s `og:image`
+shows the current folder (deployed). So it can't delete anything the site or the database still
+shows. Test it with `--dry-run`. It leaves Supabase's `.emptyFolderPlaceholder` alone. On
+2026-10-29 the bucket held nothing else extra. **Cost of pruning:** emails already sent
+point at `cars.image_url` as it was then, so an old email's car photo breaks once its version
+is pruned. Gmail's proxy keeps its own copy, so most won't notice. The old `car gallery`
+bucket (with the space) is still unused and can be deleted in the dashboard.
 
 Every car has them, so the helper is **one bucket and one extension** with no per-car exception.
 It briefly carried both, for the retired Cherokee (car 6), which was totalled before photos were
@@ -58,8 +115,30 @@ real booking exists. Retiring a
 car normally means `is_available = false`, not a delete — and note **`getCarById` doesn't filter
 `is_available`**, so a retired car's page and its trips' pages still render and still need photos.
 
-`scripts/upload-car-images.ts` uploads from `ClaudeFiles/car_images/<Folder>` and prints the SQL
-for `image_url`/`gallery_images`. Two things it exists for:
+`scripts/upload-car-images.ts` converts where needed, uploads from `ClaudeFiles/car_images/<Folder>`
+and prints the SQL for `image_url`/`gallery_images`:
+
+```bash
+node --experimental-strip-types --env-file=.env scripts/upload-car-images.ts [Folder ...] [--dry-run | --convert-only] [--force]
+```
+
+- Needs `ffmpeg` (Homebrew, with libsvtav1; 9.0.1 when built) and macOS `sips`. sips converts
+  the colour to sRGB (iPhones shoot Display P3) and keeps the rotation tag; ffmpeg 9 applies the
+  tag itself. Both were checked with a rotated test JPEG and a HEIC, 2026-10-29.
+- **Converts only if needed:** a Turo-sized AVIF goes up untouched. A converted copy is cached
+  in `<Folder>/.converted/` and reused while it's newer than its source, so a re-run only
+  converts new or replaced photos (`--force` redoes them). Results are written to a temp
+  folder and moved in at the end, so a crash never leaves a half-file that looks up to date.
+- **Refuses rather than guesses**: a 5:3 crop losing over 20% (`MAX_CROP_LOSS`; 3:2 loses 10%,
+  4:3 20%, a portrait shot ~60%), two files with one name (`main.jpg` + `main.avif`), and
+  Turo's random download names (`9xnHTjgzSWObnrH9aVcAeQ.avif`). Rename those into the scheme
+  below first. Spaces around a name are ignored (Finder's batch rename makes `" 1.JPG"`).
+- The decisions are pure functions in `scripts/car-photo-plan.ts`, tested by
+  `tests/car-photos.test.ts`. The script itself isn't part of `npm test` because it needs
+  ffmpeg and real files. `CAR_IMAGES_DIR` points it at a copy of a folder for a trial run.
+- SQL is printed only for a car whose every photo uploaded.
+
+Two things it existed for before it converted anything:
 
 - **`cacheControl: '31536000'`.** The Supabase dashboard uploader sets its own value and gives
   you no way to change it; the old bucket's `max-age=3600` meant a revalidation round trip per

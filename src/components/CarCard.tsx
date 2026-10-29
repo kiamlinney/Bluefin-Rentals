@@ -88,8 +88,10 @@ const CarCard = ({ car, search, trip, rating, showDates = true, booked, classNam
             <div className="relative aspect-[16/10] w-full overflow-hidden bg-subtle">
                 {/* Empty alt: the heading below names the car, and the link would
                     otherwise read the name twice. */}
+                {/* The helper, not `car.image_url`: it follows PHOTO_VERSIONS,
+                    so the card always shows the same set as the car page. */}
                 <img
-                    src={car.image_url ?? carMainImageUrl(car.id)}
+                    src={carMainImageUrl(car.id)}
                     alt=""
                     className={cn("w-full h-full object-cover", booked && "opacity-55 grayscale-[35%]")}
                     loading="lazy"

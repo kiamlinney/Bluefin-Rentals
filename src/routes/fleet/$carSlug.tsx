@@ -7,7 +7,8 @@ import { getBookedDates, getCarPriceOverrides, getReviews } from "@/lib/db.ts";
 import { formatAverage, summarizeRatings } from "@/lib/reviews.ts";
 import { RatingSummary } from "@/components/reviews/RatingSummary.tsx";
 import { ReviewList } from "@/components/reviews/ReviewList.tsx";
-import { carImageUrl, carMainImageUrl, carPhotoUrl } from "@/lib/car-images.ts";
+import { carMainImageUrl, carPhotoUrl } from "@/lib/car-images.ts";
+import { CarPhoto } from "@/components/CarPhoto.tsx";
 import {
     addDays,
     buildOverrideMap,
@@ -852,8 +853,11 @@ function CarDetails() {
                      onClick={() => setShowGallery(true)}>
 
                     <div className="lg:col-span-2 lg:row-span-2 relative aspect-[5/3] lg:aspect-auto lg:h-[400px]" >
-                        <img
-                            src={carMainImageUrl(carId)}
+                        {/* The corners below stay plain <img>: at 196px tall the
+                            standard copy is already sharp at double density. */}
+                        <CarPhoto
+                            carId={carId}
+                            fileName="main.avif"
                             className="w-full h-full object-cover"
                             alt={`${car.make} ${car.model} ${car.year} rental - main view`}
                             fetchPriority="high"
@@ -1362,7 +1366,8 @@ function CarDetails() {
             {showGallery && (
                 <PhotoGallery
                     title={`${car.make} ${car.model} ${car.year}`}
-                    images={images.map(img => carImageUrl(carId, img))}
+                    carId={carId}
+                    images={images}
                     onClose={closeGallery}
                 />
             )}
