@@ -37,7 +37,9 @@ npm test        # type-check (app + tests), then every Vitest suite, including a
 2026-10-07). Vitest since 2026-10-07 (`vitest.config.ts`, separate from `vite.config.ts`).
 `tests/` runs the **real server code** — `cancelBooking`, `confirmBooking`, the webhook route
 (`Route.options.server.handlers.POST`), the ledger, deposits, extensions, extras, the sweep,
-`/fleet`'s search — against `tests/fakes/supabase.ts` and `tests/fakes/stripe.ts`.
+`/fleet`'s search — against `tests/fakes/supabase.ts` and `tests/fakes/stripe.ts`. The
+cookie client (`getSupabaseServerClient`) is `FakeDb.asUser()`, which applies the profiles
+guard trigger to its writes; the service-role client is the db itself (since 2026-10-28).
 `tests/setup.ts` mocks only Stripe, the Supabase clients, `sendEmail` and `createServerFn`
 (which just calls the handler). The fakes deliberately keep the rules the code leans on: the
 partial unique indexes, the bookings status trigger as written in the latest migration,
@@ -292,7 +294,20 @@ Two different Supabase clients are used, and picking the right one matters:
   - **Every event is routed first**: a PaymentIntent with `metadata.chargeId` (or a `kind` other than `'trip'`) is a ledger charge and goes to `syncChargeFromIntent`; anything else is a checkout. Before the ledger, a second PaymentIntent on a booking matched no row, returned 500, and would have been retried for three days.
   - `confirmCheckout` **reads the row before updating**: no row → 500 (the insert may not have committed; retry); `canceled`/`completed` → left alone (a refunded trip is never revived); `pending`/`expired`/`failed` → confirmed.
   - **`payment_intent.payment_failed` no longer marks a checkout `failed`.** Stripe fires it for every declined attempt and the guest can retry on the same intent; marking the row failed made the successful retry unconfirmable.
-- Stripe Identity (`createIdentitySession` / `finalizeIdentitySession`) handles driver's license verification separately from payment, storing `stripe_identity_session_id` on `profiles` and flipping `identity_verified` via webhook or finalize call. **Driver's licence only** (`IDENTITY_DOCUMENT_TYPES`, Liam 2026-10-13): no ID cards or passports. An unfinished session made under a different rule is replaced, not resumed. Stripe's **sandbox ignores this**: every test verification comes back as Jenny Rosen's passport with the same number, which is also why the licence-match blocking test works there.
+- Stripe Identity (`createIdentitySession` / `finalizeIdentitySession`) handles driver's license verification separately from payment, storing `stripe_identity_session_id` on `profiles` and flipping `identity_verified` via webhook or finalize call.
+  - **The session id is stored with the service role.** `profiles_guard_server_columns`
+    refuses a non-admin's own write to that column. From 2026-10-08 to 2026-10-28,
+    `createIdentitySession` wrote it with the guest's client and ignored the error. For every
+    guest the id was never stored, and coming back from Stripe said "Verification session not
+    found", unless the webhook had already marked them verified.
+  - Admins pass the guard, and the owners' rehearsal accounts are admins, so it never showed
+    in rehearsal.
+  - The fakes now model the guard: the cookie client is `FakeDb.asUser()`, and its profile
+    writes go through the same rule. A test that writes a guarded column through the cookie
+    client now fails, as live does.
+  - `tests/identity-session.test.ts`. Fixed and verified against the e2e Stripe sandbox, both
+    the immediate and the async outcome.
+  - **Check every write's `error`.** An ignored one is how this hid. **Driver's licence only** (`IDENTITY_DOCUMENT_TYPES`, Liam 2026-10-13): no ID cards or passports. An unfinished session made under a different rule is replaced, not resumed. Stripe's **sandbox ignores this**: every test verification comes back as Jenny Rosen's passport with the same number, which is also why the licence-match blocking test works there.
 
 ### Pending holds — the rule three places have to agree on
 

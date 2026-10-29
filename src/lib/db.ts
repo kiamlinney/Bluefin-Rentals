@@ -1933,11 +1933,17 @@ export const createIdentitySession = createServerFn({ method: 'POST' })
             return_url: data.returnUrl,
         })
 
-        // Store the session ID on the profile so the webhook can find this user
-        await supabase
+        // Store the session ID on the profile, which is how the page Stripe
+        // returns the guest to finds this verification. Service role: the
+        // column is server-managed (profiles_guard_server_columns refuses a
+        // guest's own write to it). This used the guest's client and ignored
+        // the error, so for every non-admin the id was never stored and the
+        // return page said "Verification session not found" (2026-10-28).
+        const { error: storeErr } = await getServiceRoleClient()
             .from('profiles')
             .update({ stripe_identity_session_id: session.id })
             .eq('id', user.id)
+        if (storeErr) throw new Error(`Couldn't start verification: ${storeErr.message}`)
 
         // client_secret is what Stripe uses for its hosted verification modal
         return { url: session.url, sessionId: session.id }

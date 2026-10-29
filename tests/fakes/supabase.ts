@@ -13,7 +13,9 @@
 //   - pricing periods never overlapping (an exclusion constraint, 23P01);
 //   - upsert as PostgREST does it (merge-duplicates on the conflict target);
 //   - the bookings status trigger, as written in
-//     supabase/migrations/20261007120000_prelaunch_hardening.sql.
+//     supabase/migrations/20261007120000_prelaunch_hardening.sql;
+//   - the profiles guard trigger (profiles_guard_server_columns), for writes
+//     through the cookie client (asUser), which acts as the signed-in user.
 //
 // RLS is not modelled: every server path under test uses the service-role
 // client, and the RLS policies are checked against the live database in the
@@ -226,6 +228,11 @@ function parseEmbeds(select: string): { name: string; inner: boolean; count: boo
     return embeds
 }
 
+// What profiles_guard_server_columns refuses a guest (20261007120000, 20261008120000).
+const SERVER_MANAGED_PROFILE_COLUMNS = [
+    'is_admin', 'identity_verified', 'identity_verified_at', 'stripe_identity_session_id', 'stripe_customer_id',
+]
+
 // ── The query builder ────────────────────────────────────────────────────────
 
 class Query implements PromiseLike<Result> {
@@ -239,7 +246,8 @@ class Query implements PromiseLike<Result> {
     private limitN: number | null = null
     private headCount = false
 
-    constructor(private db: FakeDb, private table: string) {}
+    /** asUser: the cookie client, acting as db.user under the guard triggers. */
+    constructor(private db: FakeDb, private table: string, private asUser = false) {}
 
     select(cols = '*', opts?: { count?: string; head?: boolean }) {
         if (this.op === 'select') this.selectStr = cols
@@ -351,7 +359,7 @@ class Query implements PromiseLike<Result> {
                         ? db.rows(this.table).find(r => cols.every(c => eq(r[c], raw[c])))
                         : undefined
                     if (existing) {
-                        const violation = db.checkWrite(this.table, existing, { ...existing, ...raw })
+                        const violation = db.checkWrite(this.table, existing, { ...existing, ...raw }, this.asUser)
                         if (violation) return { data: null, error: violation }
                         Object.assign(existing, raw)
                         inserted.push(existing)
@@ -364,7 +372,7 @@ class Query implements PromiseLike<Result> {
                     ...(DEFAULTS[this.table]?.() ?? {}),
                     ...raw,
                 }
-                const violation = db.checkWrite(this.table, null, row)
+                const violation = db.checkWrite(this.table, null, row, this.asUser)
                 if (violation) return { data: null, error: violation }
                 db.rows(this.table).push(row)
                 inserted.push(row)
@@ -377,7 +385,7 @@ class Query implements PromiseLike<Result> {
             const targets = this.matching()
             for (const row of targets) {
                 const next = { ...row, ...this.payload }
-                const violation = db.checkWrite(this.table, row, next)
+                const violation = db.checkWrite(this.table, row, next, this.asUser)
                 if (violation) return { data: null, error: violation }
             }
             for (const row of targets) Object.assign(row, this.payload)
@@ -417,7 +425,18 @@ export class FakeDb {
         return full
     }
 
-    checkWrite(table: string, old: Row | null, next: Row): { message: string; code: string } | null {
+    checkWrite(table: string, old: Row | null, next: Row, asUser = false): { message: string; code: string } | null {
+        // profiles_guard_server_columns, as in the live database: a signed-in
+        // non-admin can't set the admin, identity or payment columns on their
+        // own profile. The service role and admins can. ('' counts as unset on
+        // insert: those columns default to it.)
+        if (table === 'profiles' && asUser && !this.callerIsAdmin()) {
+            const set = (v: any) => v != null && v !== '' && v !== false
+            const changed = old
+                ? SERVER_MANAGED_PROFILE_COLUMNS.some(c => c in next && !eq(next[c], old[c]))
+                : SERVER_MANAGED_PROFILE_COLUMNS.some(c => set(next[c]))
+            if (changed) return { message: 'admin, identity and payment fields are server-managed', code: 'P0001' }
+        }
         for (const u of UNIQUES.filter(u => u.table === table)) {
             const key = u.key(next)
             if (key == null) continue
@@ -443,6 +462,26 @@ export class FakeDb {
 
     from(table: string) {
         return new Query(this, table)
+    }
+
+    /** public.is_admin() for the signed-in user. */
+    callerIsAdmin(): boolean {
+        return !!this.user && this.rows('profiles').some(p => p.id === this.user!.id && p.is_admin === true)
+    }
+
+    /**
+     * The cookie client: the same data, but writes go through the guard
+     * triggers as the signed-in user. tests/setup.ts hands this out for
+     * getSupabaseServerClient, and the service-role client gets the db itself.
+     */
+    asUser() {
+        const db = this
+        return {
+            from: (table: string) => new Query(db, table, true),
+            rpc: (name: string, args?: Row) => db.rpc(name, args),
+            get auth() { return db.auth },
+            get storage() { return db.storage },
+        }
     }
 
     rpc(name: string, args: Row = {}): Promise<Result> {

@@ -45,8 +45,10 @@ vi.mock('@supabase/supabase-js', () => ({
     createClient: () => live(() => h.db),
 }))
 
+// The cookie client acts as the signed-in user, so the profiles guard trigger
+// applies to its writes (tests/fakes/supabase.ts#asUser).
 vi.mock('../src/lib/supabase.server', () => ({
-    getSupabaseServerClient: () => live(() => h.db),
+    getSupabaseServerClient: () => live(() => h.db.asUser()),
 }))
 
 vi.mock('../src/lib/email', () => ({
