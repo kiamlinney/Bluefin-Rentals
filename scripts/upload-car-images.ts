@@ -86,6 +86,7 @@ const FOLDER_TO_CAR_ID: Record<string, number> = {
     CRV: 9,
     Outback: 10,
     Corolla: 11,
+    CX5: 14,
 }
 
 const args = process.argv.slice(2)
