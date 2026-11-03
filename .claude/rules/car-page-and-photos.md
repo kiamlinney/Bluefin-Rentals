@@ -16,6 +16,11 @@ paths:
   - **Order:** the photo comes first and runs edge to edge, then the title and spec chips, then "Your trip" (`order-first` on the widget column), then features and reviews. Desktop keeps its original layout.
   - **Main photo:** takes `aspect-[5/3]`, because every main photo is 5:3 (1242×745, or 1240×744 for the Cherokee). A fixed height on a narrow screen cropped the sides off each car.
   - **Bottom bar:** a sticky bar carries the total and a single button that walks through "Select dates", "Select times", then "Continue". "Select times" scrolls to the fields and opens the missing time's dropdown (since 2026-10-20; it used to only scroll). It's `sticky`, not `fixed`, so it settles above the site footer instead of covering it.
+    **Keep its `transform-gpu` and the `key` on the total** (2026-11-02). On an iPhone,
+    changing the pickup collapses the picker's panel above, and Safari left the old total
+    painted on the sticky bar until the next scroll, while Details already showed the new one.
+    React had updated the text; Safari hadn't repainted it. Its own layer and a fresh node per
+    total fix it. Chrome never shows the bug.
   - **Time lists:** unavailable slots stay visible and greyed (Liam's call, 2026-10-20), as native `disabled` buttons. Rows are 44px below `lg`. When another trip or the lead time blocks part of the day, a short sticky note at the top of the list says why (`startTimeNote`/`endTimeNote`). It's the short form of `conflictMessage`.
 - **`PhotoGallery`** (`src/components/PhotoGallery.tsx`) opens *on top of* the car page rather than replacing it, so closing it keeps the scroll position. Tapping a photo opens a lightbox (arrow buttons, arrow keys, swipe), and Esc backs out one layer at a time: lightbox, then grid, then the page.
 

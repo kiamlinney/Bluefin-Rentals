@@ -43,10 +43,12 @@ your dates" band.
   rating summary and up to three quotes (`featuredReviews`: newest, 4+ stars, 40+ characters),
   then links to `/about` for the story. Don't copy the founding story or the large photo onto
   the homepage.
-- **On phones the sheet starts 96px up into the hero** so the first heading shows above the
-  fold, but only while the search bar is closed. That rule dates from when the bar's time lists
-  dropped into that space on phones; since 2026-10-25 the phone times live in the calendar's
-  bottom sheet, so it no longer matters there. Never from `sm` up, for the desktop calendar's sake.
+- **The sheet starts below the fold on every screen** (Liam, 2026-11-02). Until then phones
+  pulled it 96px up into the hero (`-mt-24`) so the first heading showed. Liam read that as
+  content stuck to the bottom of the video, and wants it seen only after scrolling. Don't
+  bring the overlap back. The hero is **`h-lvh`, not `h-svh`**: `svh` is the height with
+  Safari's toolbars showing, and iOS 26's tab bar floats see-through over the page, so a
+  sheet starting at `svh` could still show through it. On desktop the two are equal.
 - **The sheet's corners are set by the scroll effect, not only the class.** They go from 22px
   to 0 over the last `SHEET_DOCK_PX` before docking under the navbar. Rounded corners at the
   docked position (where "Learn more" lands) showed the dark video through two notches.

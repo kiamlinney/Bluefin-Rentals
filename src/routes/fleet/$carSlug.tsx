@@ -1307,16 +1307,21 @@ function CarDetails() {
                 of the screen while the car page is in view, then settles at the
                 end of it, so it never covers the site footer. mt-10 is the gap
                 it leaves above itself once settled. The negative margins cancel
-                the container's padding so it runs edge to edge. */}
+                the container's padding so it runs edge to edge.
+                transform-gpu and the total's key are for iOS Safari: changing the
+                pickup collapses its panel above, and Safari left the old total
+                painted on this sticky bar until the next scroll, while Details
+                already showed the new one. Its own layer, and a fresh node for
+                each total, make it repaint at once. */}
             {isListed && (
-            <div className="lg:hidden sticky bottom-0 z-40 mt-10 -mx-4 md:-mx-8 border-t border-line bg-surface px-4 md:px-8 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-4 shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
+            <div className="lg:hidden sticky bottom-0 z-40 mt-10 -mx-4 md:-mx-8 border-t border-line bg-surface px-4 md:px-8 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-4 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] transform-gpu">
                 {tripPriced ? (
                     <button
                         type="button"
                         onClick={() => setShowPriceDetails(true)}
                         className="min-w-0 text-left cursor-pointer"
                     >
-                        <span className="block text-lg font-bold">
+                        <span key={quote.total.toFixed(2)} className="block text-lg font-bold">
                             ${quote.total.toFixed(2)}
                         </span>
                         <span className="block text-xs text-muted">

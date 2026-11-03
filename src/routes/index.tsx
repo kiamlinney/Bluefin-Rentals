@@ -193,8 +193,12 @@ function Home() {
                 edge to edge. sticky keeps it pinned while the content sheet below
                 scrolls up over it. No overflow-hidden: the video can't overflow
                 (object-cover), and clipping here would cut off the SearchBar's
-                date popover. */}
-            <section className="sticky top-0 h-svh -mt-14">
+                date popover.
+                h-lvh, not h-svh: svh is the height with Safari's toolbars
+                showing, and iOS 26's tab bar floats see-through over the page,
+                so a sheet starting at svh showed through it. lvh puts the
+                sheet's top past the toolbar. On desktop they're the same. */}
+            <section className="sticky top-0 h-lvh -mt-14">
                 <video
                     ref={videoRef}
                     autoPlay
@@ -319,21 +323,17 @@ function Home() {
                 as a layer sliding over the video rather than the video ending.
                 data-nav-solid-from tells the Navbar to switch from its transparent
                 over-video style to solid once this reaches the top of the screen.
-                On phones it starts 96px up into the hero, so the first heading
-                shows above the fold and says there's more. Only until the search
-                bar opens: its time lists drop over the hero's lower half, and the
-                sheet (z-10) would cover their last rows. Not from sm up at all,
-                for the same reason with the desktop calendar. */}
+                It starts below the fold on every screen: the hero is the whole
+                first view, and "Learn more" is the way down. Phones used to pull
+                it 96px up into the hero to show the first heading, which read
+                as content stuck to the bottom of the video. */}
+            {/* text-pretty is inherited by every block in the sheet, so no
+                paragraph or step ends on one stranded word. */}
             <div
                 ref={sheetRef}
                 id="home-content"
                 data-nav-solid-from
-                className={cn(
-                    // text-pretty is inherited by every block in the sheet, so no
-                    // paragraph or step ends on one stranded word.
-                    'relative z-10 sm:mt-0 scroll-mt-14 rounded-t-3xl bg-page text-pretty shadow-[0_-40px_40px_-10px_rgba(0,0,0,0.45)] transition-[margin] duration-300 ease-out motion-reduce:transition-none',
-                    !showBar && '-mt-24',
-                )}
+                className="relative z-10 scroll-mt-14 rounded-t-3xl bg-page text-pretty shadow-[0_-40px_40px_-10px_rgba(0,0,0,0.45)]"
             >
                 <KeyFacts />
                 <FeaturedCars cars={featuredCars} reviews={reviews} />
