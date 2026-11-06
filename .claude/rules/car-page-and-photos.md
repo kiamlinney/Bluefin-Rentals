@@ -145,12 +145,26 @@ Two things it existed for before it converted anything:
   image per page view. **Verify a cache header with GET, not HEAD** — Storage returns `no-cache`
   on HEAD regardless of what's stored, which reads exactly like the setting having failed:
   `curl -s -D- -o /dev/null -r 0-0 '<url>' | grep -i cache-control`.
-- **Gallery order.** The four corners were renamed out of the middle of the numbered run, so each
-  car's numbering has exactly four holes and those holes are where the corners belong
-  (`bottom_left, top_right, top_left, bottom_right`, ascending). The script derives that and
-  throws rather than guessing. Fusion (car 3) is numbered differently and is written out in
-  `MANUAL_ORDER`. It **cannot** detect a deleted numbered file — the hole count comes out to four
-  by construction — so if you remove a photo, re-read the printed SQL.
+- **Gallery order** (Liam's naming rule). Liam numbers a car's photos in gallery order, then
+  renames five of them `main`, `bottom_left`, `top_right`, `top_left`, `bottom_right`. Each
+  named photo keeps the position its number held, so the numbering has holes, and the names
+  fill the holes in that order (ascending).
+  - **`main` is position 1** (the rule from 2026-11-05 on: Prius v2, Fusion Hybrid v2, CX5),
+    so there are five holes and `main` takes the first. Example: CX5 has 3, 4, 6, 7, 9, 10,
+    11, 13, so main 1, bottom_left 2, top_right 5, top_left 8, bottom_right 12.
+  - **The first sets put `main` ahead of the run, uncounted**, so only the four corners fill
+    holes. The script lists them in `MAIN_AHEAD`: Civic, Cherokee, Camry, CR-V, Outback,
+    Corolla. **Don't rename their files to the new rule.** It would put different photos at
+    names browsers have cached for a year, and the order is already right. When one gets a
+    new set (new version folder), name it the new way and take it off the list.
+  - **Fusion (car 3) is numbered differently again** and is written out in `MANUAL_ORDER`.
+  - The last corner can come after the highest number (Prius: bottom_right is 10th, after 9).
+  - Both readings fit a folder with no `1`, so the script can't tell them apart; that's why the
+    list exists. On 2026-11-06 every car's derived order was checked against its live
+    `gallery_images`, and all ten matched.
+  - The script throws rather than guessing when the hole count is wrong. It **cannot** detect a
+    deleted numbered file, because the hole count comes out right by construction. If you
+    remove a photo, re-read the printed SQL.
 
 **Order of operations when adding a car:** upload the files, *then* run the SQL. The page reads
 `image_url`/`gallery_images`, so a row pointing at files that aren't uploaded yet is a broken

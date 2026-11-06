@@ -116,15 +116,28 @@ describe('leftovers', () => {
 })
 
 describe('orderPhotos', () => {
-    it('drops each corner into its hole in the numbering', () => {
-        const names = ['main', 'top_left', 'top_right', 'bottom_left', 'bottom_right', '1', '3', '4', '5', '7', '10']
-        expect(orderPhotos('Fusion Hybrid', names)).toEqual(
-            ['main', '1', 'bottom_left', '3', '4', '5', 'top_right', '7', 'top_left', 'bottom_right', '10'],
+    it('keeps main ahead of the run for the first sets, so their live order never changes', () => {
+        // The Cherokee as live since September: bottom_left is 1.
+        const names = ['main', 'top_left', 'top_right', 'bottom_left', 'bottom_right', '2', '3', '5', '6', '7', '9', '11']
+        expect(orderPhotos('Cherokee', names)).toEqual(
+            ['main', 'bottom_left', '2', '3', 'top_right', '5', '6', '7', 'top_left', '9', 'bottom_right', '11'],
         )
+    })
+
+    it('otherwise counts main as position 1, and the corners fill the other holes', () => {
+        // The CX5 as Liam named it, 2026-11-05: bottom_right is 12th.
+        const names = ['main', 'top_left', 'top_right', 'bottom_left', 'bottom_right', '3', '4', '6', '7', '9', '10', '11', '13']
+        expect(orderPhotos('CX5', names)).toEqual(
+            ['main', 'bottom_left', '3', '4', 'top_right', '6', '7', 'top_left', '9', '10', '11', 'bottom_right', '13'],
+        )
+        // A corner can be last: the Prius's bottom_right is 10th, after 9.
+        expect(orderPhotos('Prius', ['main', 'top_left', 'top_right', 'bottom_left', 'bottom_right', '2', '5', '6', '8', '9']))
+            .toEqual(['main', '2', 'bottom_left', 'top_right', '5', '6', 'top_left', '8', '9', 'bottom_right'])
     })
 
     it('throws rather than guessing when the holes are wrong', () => {
         const names = ['main', 'top_left', 'top_right', 'bottom_left', 'bottom_right', '1', '2', '3']
-        expect(() => orderPhotos('Prius', [...names, '9'])).toThrow(/expected 4 gaps/)
+        expect(() => orderPhotos('Civic', [...names, '9'])).toThrow(/expected 4 gaps/)
+        expect(() => orderPhotos('Prius', [...names, '12'])).toThrow(/expected 5 gaps/)
     })
 })

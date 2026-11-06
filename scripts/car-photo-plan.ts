@@ -28,12 +28,19 @@ export const MAX_CROP_LOSS = 0.2
 export const REQUIRED = ['main', 'top_left', 'top_right', 'bottom_left', 'bottom_right']
 
 /**
- * The four corners were renamed out of the middle of the numbered run, so each
- * car's numbering has exactly four holes in it, and those holes are where the
- * corners belong. Fill them in this order and the gallery reads in the order the
- * photos were shot.
+ * Photos are numbered in gallery order, then five are renamed: `main` and the
+ * four corners. Each keeps its number's position, so the numbering has holes,
+ * filled in the order main, then these. `main` is normally position 1.
  */
 export const CORNERS = ['bottom_left', 'top_right', 'top_left', 'bottom_right']
+
+/**
+ * The first photo sets were numbered the other way: `main` ahead of the run and
+ * not counted, so only the corners fill holes. Renaming them to match would put
+ * different photos at names browsers have cached for a year, for no visible
+ * change. A car leaves this list when it gets a new set, named the usual way.
+ */
+export const MAIN_AHEAD = ['Civic', 'Cherokee', 'Camry', 'CRV', 'Outback', 'Corolla']
 
 /**
  * Fusion's numbering is off by one against every other car: `bottom_left` sits
@@ -190,19 +197,20 @@ export function orderPhotos(folder: string, names: string[]): string[] {
 
 function deriveOrder(folder: string, names: string[]): string[] {
     const nums = names.map((b) => parseInt(b, 10)).filter((n) => !Number.isNaN(n))
-    const highest = nums.length + CORNERS.length
+    const named = MAIN_AHEAD.includes(folder) ? CORNERS : ['main', ...CORNERS]
+    const highest = nums.length + named.length
 
     const holes: number[] = []
     for (let i = 1; i <= highest; i++) if (!nums.includes(i)) holes.push(i)
-    if (holes.length !== CORNERS.length) {
+    if (holes.length !== named.length) {
         throw new Error(
-            `${folder}: expected ${CORNERS.length} gaps in 1..${highest}, found ${holes.length} (${holes.join(', ')}). ` +
-            `Add an entry to MANUAL_ORDER if this car is numbered differently`,
+            `${folder}: expected ${named.length} gaps in 1..${highest} for ${named.join(', ')}, found ${holes.length} ` +
+            `(${holes.join(', ')}). Add an entry to MANUAL_ORDER if this car is numbered differently`,
         )
     }
 
-    const filled = new Map(holes.map((hole, i) => [hole, CORNERS[i]]))
-    const order = ['main']
+    const filled = new Map(holes.map((hole, i) => [hole, named[i]]))
+    const order = named[0] === 'main' ? [] : ['main']
     for (let i = 1; i <= highest; i++) order.push(filled.get(i) ?? String(i))
     return order
 }
