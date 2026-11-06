@@ -30,10 +30,20 @@ paths:
     listed 7 cars whose car pages then had no valid end time.
   - **On phones the bar is one row** (Liam, 2026-10-25): the trip so far ("Oct 29 – Nov 1",
     then the times) and a round search button. Tapping it opens the bottom sheet, which holds
-    the calendar, two native `<select>`s for the times (16px, so iOS doesn't zoom) and a
+    the calendar, the two time lists (below) and a
     **Search** button, so a phone search is one tap, not Save then Search. Desktop keeps the
     From/Until pill and the calendar's Reset/Save. The split is `inSheet`, read with
     `SHEET_QUERY` when the calendar opens, like `TripCalendar` itself.
+  - **The sheet's times are our own lists, not native `<select>`s** (`SheetTimeSelect`, the
+    `'sheet'` variant of `TimeSelect`, since 2026-11-05). Liam's phone bug: pick From, tap Until
+    straight away, and the Until picker opened and then shut by itself (either way round). iOS
+    can't open one picker menu while another is still closing. Blurring on change and freezing
+    the options (2026-11-02) didn't fix it, which pointed at iOS itself. Don't go back to native
+    selects here. The lists look like the car page's `TimeDropdown` (bordered field, 44px+
+    rows) and open **upward** over the calendar, with the greyed-slot note at the top of the
+    list. Picking From opens Until while Until is unset, as on desktop. Which list is open is
+    `sheetTime`, kept apart from `open` (which stays `'dates'` while the sheet is up).
+    Chrome can't reproduce the bug, so check on an iPhone.
   - Once today's last pickup is out of reach, the calendar starts tomorrow (`minDate`).
   - **On the desktop homepage the bar lifts while the calendar is open** (`liftForCalendar` in
     `routes/index.tsx`: the headline fades, the bar slides up under the navbar), because the

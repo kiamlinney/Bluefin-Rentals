@@ -185,6 +185,14 @@ export function SearchBar({
     // happens in one place and one tap runs it.
     const inSheet = datesOpen && typeof window !== 'undefined' && window.matchMedia(SHEET_QUERY).matches
 
+    // Which of the sheet's two time lists is open. Separate from `open`, which
+    // stays 'dates' for as long as the sheet is up. Reset when the sheet
+    // closes, so it never reopens with a list already showing.
+    const [sheetTime, setSheetTime] = useState<'start' | 'end' | null>(null)
+    useEffect(() => {
+        if (!datesOpen) setSheetTime(null)
+    }, [datesOpen])
+
     // Once today's last pickup is out of reach, the calendar starts tomorrow
     // rather than offering a day no search can use. Only read while open.
     const firstDay = useMemo(() => {
@@ -286,12 +294,29 @@ export function SearchBar({
                 footer={inSheet ? (
                     <div className="w-full flex flex-col gap-3">
                         <div className="grid grid-cols-2 gap-3">
-                            <SheetTimeSelect label="From" value={startTime} options={startOptions} onChange={setStartTime} />
-                            <SheetTimeSelect label="Until" value={endTime} options={endOptions} onChange={setEndTime} />
+                            <SheetTimeSelect
+                                label="From"
+                                value={startTime}
+                                options={startOptions}
+                                note={startNote}
+                                open={sheetTime === 'start'}
+                                onOpenChange={o => setSheetTime(cur => (o ? 'start' : cur === 'start' ? null : cur))}
+                                // The same hand-off as the bar: Until is next while it's owed.
+                                onChange={value => {
+                                    setStartTime(value)
+                                    setSheetTime(value && !endTime ? 'end' : null)
+                                }}
+                            />
+                            <SheetTimeSelect
+                                label="Until"
+                                value={endTime}
+                                options={endOptions}
+                                note={endNote}
+                                open={sheetTime === 'end'}
+                                onOpenChange={o => setSheetTime(cur => (o ? 'end' : cur === 'end' ? null : cur))}
+                                onChange={setEndTime}
+                            />
                         </div>
-                        {(startNote || endNote) && (
-                            <p className="text-sm text-muted">{startNote ?? endNote}</p>
-                        )}
                         <div className="flex items-center justify-between gap-3">
                             <button
                                 type="button"
@@ -371,37 +396,30 @@ export function SearchBar({
 
 type TimeOption = { value: string; label: string; disabled: boolean }
 
-// A time inside the phone sheet: the phone's own picker, which is a thumb-sized
-// wheel on iOS, rather than a scrolling list of small rows. 16px text so iOS
-// doesn't zoom in on focus.
+// A time inside the phone sheet: our own list, like the car page's, opening
+// upward over the calendar since the fields sit at the bottom of the screen.
+// It was the phone's native <select> until 2026-11-05. iOS can't open one
+// picker menu while another is still closing, so picking From and then
+// tapping Until straight away opened Until and shut it again.
 function SheetTimeSelect({
     label,
-    value,
-    options,
-    onChange,
+    ...props
 }: {
     label: string
     value: string
     options: TimeOption[]
+    note?: string
+    open: boolean
+    onOpenChange: (open: boolean) => void
     onChange: (value: string) => void
 }) {
     return (
-        <label className="flex flex-col gap-1">
-            <span className="text-xs font-semibold">{label} time</span>
-            <span className="relative">
-                <select
-                    value={value}
-                    onChange={e => onChange(e.target.value)}
-                    className="w-full h-11 appearance-none rounded-lg border border-line bg-surface pl-3 pr-8 text-base cursor-pointer"
-                >
-                    <option value="">Any time</option>
-                    {options.map(opt => (
-                        <option key={opt.value} value={opt.value} disabled={opt.disabled}>{opt.label}</option>
-                    ))}
-                </select>
-                <ChevronDown aria-hidden size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted" />
-            </span>
-        </label>
+        // `relative` here rather than on TimeSelect, so the list opens above the
+        // label as well as the field instead of covering it.
+        <div className="relative flex flex-col gap-1">
+            <span aria-hidden="true" className="text-xs font-semibold">{label} time</span>
+            <TimeSelect variant="sheet" label={`${label} time`} {...props} />
+        </div>
     )
 }
 
@@ -469,6 +487,8 @@ function SearchField({
 
 // A borderless cousin of the car page's TimeDropdown, plus an "Any time" row,
 // since a time here is optional and choosing one shouldn't be a one-way door.
+// The 'sheet' variant is the phone sheet's: a bordered field like the car
+// page's, 44px rows, and the list opening upward.
 function TimeSelect({
     label,
     value,
@@ -477,6 +497,7 @@ function TimeSelect({
     open,
     onOpenChange,
     onChange,
+    variant = 'bar',
 }: {
     label: string
     value: string
@@ -485,7 +506,9 @@ function TimeSelect({
     open: boolean
     onOpenChange: (open: boolean) => void
     onChange: (value: string) => void
+    variant?: 'bar' | 'sheet'
 }) {
+    const sheet = variant === 'sheet'
     const ref = useRef<HTMLDivElement>(null)
     const listRef = useRef<HTMLDivElement>(null)
 
@@ -508,12 +531,15 @@ function TimeSelect({
     }, [open, onOpenChange])
 
     // Centre the chosen slot (or the first one on offer) by setting the list's
-    // own scrollTop. scrollIntoView would scroll the window too.
+    // own scrollTop. scrollIntoView would scroll the window too. "Any time"
+    // doesn't count as chosen here: with the morning greyed out it left the
+    // list showing only greyed slots. When nothing is greyed the first slot
+    // sits at the top, the scroll clamps to 0, and "Any time" stays in view.
     useEffect(() => {
         const list = listRef.current
         if (!open || !list) return
         const target =
-            list.querySelector<HTMLElement>('[data-selected="true"]')
+            list.querySelector<HTMLElement>('[data-slot][data-selected="true"]')
             ?? list.querySelector<HTMLElement>('[data-slot][data-disabled="false"]')
         if (target) list.scrollTop = target.offsetTop - (list.clientHeight - target.offsetHeight) / 2
     }, [open])
@@ -521,7 +547,7 @@ function TimeSelect({
     const chosen = value ? options.find(o => o.value === value)?.label ?? slotLabel(value) : undefined
 
     return (
-        <div ref={ref} className="relative shrink-0 w-32">
+        <div ref={ref} className={sheet ? undefined : 'relative shrink-0 w-32'}>
             <button
                 type="button"
                 aria-haspopup="listbox"
@@ -529,17 +555,19 @@ function TimeSelect({
                 aria-label={chosen ? `${label}: ${chosen}` : `${label} (optional)`}
                 onClick={() => onOpenChange(!open)}
                 className={cn(
-                    'h-full w-full rounded-full pl-4 pr-3 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors',
-                    open ? 'bg-subtle' : 'hover:bg-subtle',
+                    'w-full flex items-center justify-between gap-2 text-left cursor-pointer transition-colors',
+                    sheet
+                        ? cn('h-11 rounded-lg border bg-surface pl-3 pr-3', open ? 'border-ink-400' : 'border-line')
+                        : cn('h-full rounded-full pl-4 pr-3', open ? 'bg-subtle' : 'hover:bg-subtle'),
                 )}
             >
                 <span className="min-w-0 flex flex-col">
-                    <span aria-hidden="true" className="text-xs invisible">&nbsp;</span>
+                    {!sheet && <span aria-hidden="true" className="text-xs invisible">&nbsp;</span>}
                     <span className={cn('text-base whitespace-nowrap', chosen ? 'text-ink' : 'text-muted')}>
-                        {chosen ?? 'Add time'}
+                        {chosen ?? (sheet ? 'Any time' : 'Add time')}
                     </span>
                 </span>
-                <ChevronDown size={14} className={cn('shrink-0 text-muted transition-transform duration-150', open && 'rotate-180')} />
+                <ChevronDown size={sheet ? 16 : 14} className={cn('shrink-0 text-muted transition-transform duration-150', open && 'rotate-180')} />
             </button>
 
             {open && (
@@ -547,7 +575,12 @@ function TimeSelect({
                     ref={listRef}
                     role="listbox"
                     aria-label={label}
-                    className="absolute top-full right-0 mt-2 z-[120] w-44 max-h-72 overflow-y-auto rounded-2xl border border-line bg-surface pb-1 shadow-xl time-dropdown-scroll"
+                    className={cn(
+                        'absolute z-[120] overflow-y-auto border border-line bg-surface pb-1 shadow-xl time-dropdown-scroll',
+                        sheet
+                            ? 'bottom-full left-0 right-0 mb-2 max-h-72 rounded-lg'
+                            : 'top-full right-0 mt-2 w-44 max-h-72 rounded-2xl',
+                    )}
                 >
                     {note && (
                         <p className="sticky top-0 z-10 bg-surface border-b border-line px-4 py-2 text-xs text-muted">{note}</p>
@@ -559,7 +592,8 @@ function TimeSelect({
                         data-selected={value === '' ? 'true' : 'false'}
                         onClick={() => { onOpenChange(false); onChange('') }}
                         className={cn(
-                            'w-full text-left px-4 py-2 mt-1 text-sm text-muted cursor-pointer hover:bg-subtle',
+                            'w-full text-left px-4 mt-1 text-muted cursor-pointer hover:bg-subtle',
+                            sheet ? 'py-3 text-base' : 'py-2 text-sm',
                             value === '' && 'font-semibold',
                         )}
                     >
@@ -581,7 +615,9 @@ function TimeSelect({
                                 if (!opt.disabled) { onOpenChange(false); onChange(opt.value) }
                             }}
                             className={cn(
-                                'w-full text-left px-4 py-2 text-sm',
+                                'w-full text-left px-4',
+                                // 44px rows in the phone sheet, for a thumb.
+                                sheet ? 'py-3 text-base' : 'py-2 text-sm',
                                 opt.disabled
                                     ? 'text-ink-400 cursor-not-allowed'
                                     : opt.value === value
