@@ -2,7 +2,7 @@
 // Deliberately generic: this module knows about messages, not about bookings.
 // The booking-shaped part lives in booking-email.ts.
 
-import { google } from 'googleapis'
+import { auth, gmail } from '@googleapis/gmail'
 
 export type OutboundEmail = {
     to: string
@@ -44,9 +44,9 @@ function gmailClient() {
         throw new Error('Missing GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET / GMAIL_REFRESH_TOKEN')
     }
 
-    const oauth2Client = new google.auth.OAuth2(GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET)
+    const oauth2Client = new auth.OAuth2(GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET)
     oauth2Client.setCredentials({ refresh_token: GMAIL_REFRESH_TOKEN })
-    return google.gmail({ version: 'v1', auth: oauth2Client })
+    return gmail({ version: 'v1', auth: oauth2Client })
 }
 
 // Cached for the life of the process. The sending address changes only if the

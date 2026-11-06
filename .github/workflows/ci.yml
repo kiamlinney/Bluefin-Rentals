@@ -24,10 +24,15 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Both jobs name an Ubuntu version rather than ubuntu-latest. On 2026-11-06
+# GitHub moved ubuntu-latest to 26.04 and every WebKit (phone) smoke test
+# failed to launch: the cached browser was built for 24.04's libicu74, and
+# 26.04 ships libicu78. Move to a newer image on purpose, once Playwright
+# supports it, and change the cache key's ubuntu24 with it.
 jobs:
   test:
     name: Type-check, unit tests, build
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +48,7 @@ jobs:
 
   smoke:
     name: Browser smoke tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     # A normal run is ~5 minutes; downloads on a slow day have taken 15+.
     timeout-minutes: 35
     permissions:
@@ -100,7 +105,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          # The Ubuntu version is in the key because Playwright downloads a
+          # different browser build for each one (see the note above jobs:).
+          key: playwright-${{ runner.os }}-ubuntu24-${{ hashFiles('package-lock.json') }}
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
         timeout-minutes: 20

@@ -3,7 +3,7 @@ import { notFound } from '@tanstack/react-router'
 import { getSupabaseServerClient } from './supabase.server'
 import { createClient } from '@supabase/supabase-js';
 import Stripe from 'stripe'
-import { google } from 'googleapis'
+import { auth as googleAuth, gmail as gmailApi } from '@googleapis/gmail'
 import {
     buildOverrideMap,
     calculateTripPrice,
@@ -2423,9 +2423,9 @@ export const inspectTuroEmail = createServerFn({ method: 'GET' })
             )
         }
 
-        const oauth2Client = new google.auth.OAuth2(GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET)
+        const oauth2Client = new googleAuth.OAuth2(GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET)
         oauth2Client.setCredentials({ refresh_token: GMAIL_REFRESH_TOKEN })
-        const gmail = google.gmail({ version: 'v1', auth: oauth2Client })
+        const gmail = gmailApi({ version: 'v1', auth: oauth2Client })
 
         try {
             const message = await gmail.users.messages.get({ userId: 'me', id: messageId, format: 'full' })

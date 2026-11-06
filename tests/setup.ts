@@ -62,13 +62,11 @@ vi.mock('../src/lib/email', () => ({
     },
 }))
 
-// Only the Turo sync reads Gmail through googleapis directly (sending is
+// Only the Turo sync reads Gmail through @googleapis/gmail directly (sending is
 // sendEmail, above).
-vi.mock('googleapis', () => ({
-    google: {
-        auth: { OAuth2: class { setCredentials() {} } },
-        gmail: () => live(() => h.gmail),
-    },
+vi.mock('@googleapis/gmail', () => ({
+    auth: { OAuth2: class { setCredentials() {} } },
+    gmail: () => live(() => h.gmail),
 }))
 
 vi.mock('@tanstack/react-start', () => ({

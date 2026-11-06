@@ -11,7 +11,7 @@
 // it's missing, or change REDIRECT_URI below to one that's already listed.
 import 'dotenv/config'
 import http from 'node:http'
-import { google } from 'googleapis'
+import { auth } from '@googleapis/gmail'
 import open from 'open'
 
 const REDIRECT_URI = 'http://localhost:3000/oauth2callback'
@@ -23,7 +23,7 @@ if (!GMAIL_CLIENT_ID || !GMAIL_CLIENT_SECRET) {
     process.exit(1)
 }
 
-const oauth2Client = new google.auth.OAuth2(GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, REDIRECT_URI)
+const oauth2Client = new auth.OAuth2(GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, REDIRECT_URI)
 
 const authUrl = oauth2Client.generateAuthUrl({
     access_type: 'offline', // required to get a refresh_token back at all

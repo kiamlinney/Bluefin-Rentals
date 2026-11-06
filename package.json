@@ -19,6 +19,7 @@
     "gen:types": "supabase gen types typescript --linked --schema public > /tmp/db.types.ts && mv /tmp/db.types.ts src/lib/database.types.ts"
   },
   "dependencies": {
+    "@googleapis/gmail": "^22.0.2",
     "@stripe/react-stripe-js": "^6.1.0",
     "@stripe/stripe-js": "^9.0.1",
     "@supabase/ssr": "^0.8.0",
@@ -32,7 +33,6 @@
     "date-fns": "^4.1.0",
     "dotenv": "^17.4.2",
     "google-auth-library": "^10.9.1",
-    "googleapis": "^173.0.0",
     "lucide-react": "^0.575.0",
     "open": "^11.0.0",
     "react": "^19.0.0",

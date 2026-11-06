@@ -24,7 +24,7 @@ paths:
 The site is live at **https://rentbluefin.com** (and `www.`), served from **Railway**,
 Hobby plan, one service deploying `main` from `github.com/kiamlinney/Bluefin-Rentals` on
 every push, gated by GitHub Actions once **Wait for CI** is on (see "CI" under Commands). Railway was chosen over Vercel/Netlify because the app needs a real Node
-runtime (`googleapis` in `turo-sync.server.ts` and `email.ts`, `node:crypto` in the cron
+runtime (`@googleapis/gmail` in `turo-sync.server.ts` and `email.ts`, `node:crypto` in the cron
 route) and an always-on process with no request cap — the Turo cron job budgets up to 60s
 per call, and Netlify's free tier caps synchronous functions at 10s. Vercel's Hobby tier
 forbids commercial use, so a site taking payments would need Pro at $20/mo.

@@ -102,6 +102,20 @@ first run downloads them again. Their system libraries come from Ubuntu every ru
   mirror (actions/runner-images#14823). On 2026-10-22/23 that cancelled two runs, the
   second being the PR #1 merge.
 - The smoke job has 35 minutes.
+- **Both jobs run on `ubuntu-24.04`, never `ubuntu-latest`.** On 2026-11-06 GitHub moved
+  `ubuntu-latest` to 26.04 and all 18 WebKit (phone) smoke tests failed in 2ms:
+  `libicudata.so.74: cannot open shared object file`. The cached WebKit had been downloaded
+  on 24.04 and needs libicu74; 26.04 ships libicu78. The cache key didn't include the Ubuntu
+  version, so the old browser was restored onto the new system. The key now includes
+  `ubuntu24`. Move to a newer image deliberately, once Playwright supports it, and change the
+  key with it.
+- **Keep huge type packages out of `npm test`'s type-check.** The same run's test job died
+  with `JavaScript heap out of memory` before any test ran: `tsc -p tests/tsconfig.json`
+  needed 2.29 GB and CI's Node allows about 2. 172 MB of that was `googleapis`, types for
+  every Google API, when we only use Gmail. It was replaced with `@googleapis/gmail` (same
+  `gmail()` and `auth.OAuth2`), and the type-check dropped to 0.83 GB. Check with
+  `npx tsc --noEmit -p tests/tsconfig.json --extendedDiagnostics` ("Memory used") before
+  adding a big SDK.
 
 Every push and PR to `main` runs two jobs. **test** runs `npm ci`, `npm test` and
 `npm run build`. **smoke** starts the local database and runs `npm run test:smoke`. Neither

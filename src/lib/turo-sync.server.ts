@@ -6,7 +6,7 @@
 // Server-only, and deliberately NOT in db.ts. db.ts is imported by pages that
 // run in the browser; the build strips the bodies of its createServerFn
 // handlers for the client, but keeps plain exported functions. runTuroSync used
-// to be one of those, which dragged googleapis (and node-fetch under it) into
+// to be one of those, which dragged the Gmail client (and node-fetch under it) into
 // the browser bundle and failed `vite build` outright. Here it's only reachable
 // from server code: the syncTuroBookings handler and the cron route.
 //
@@ -15,7 +15,7 @@
 // no session), syncTuroBookings after checking is_admin. The overlap alerts
 // table has no policies, so an admin's own session can't write it.
 
-import { google } from 'googleapis'
+import { auth, gmail as gmailApi } from '@googleapis/gmail'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, TablesUpdate } from './database.types'
 import {
@@ -119,12 +119,12 @@ function findPlainText(payload: any): string | null {
 }
 
 export async function runTuroSync(supabase: Db, lookbackDays: number): Promise<TuroSyncResult> {
-    const oauth2Client = new google.auth.OAuth2(
+    const oauth2Client = new auth.OAuth2(
         process.env.GMAIL_CLIENT_ID,
         process.env.GMAIL_CLIENT_SECRET,
     )
     oauth2Client.setCredentials({ refresh_token: process.env.GMAIL_REFRESH_TOKEN })
-    const gmail = google.gmail({ version: 'v1', auth: oauth2Client })
+    const gmail = gmailApi({ version: 'v1', auth: oauth2Client })
 
     const { data: carRows } = await supabase
         .from('cars')
@@ -234,7 +234,7 @@ export async function runTuroSync(supabase: Db, lookbackDays: number): Promise<T
 }
 
 async function readMessage(
-    gmail: ReturnType<typeof google.gmail>,
+    gmail: ReturnType<typeof gmailApi>,
     messageId: string,
     cars: SyncCar[],
 ): Promise<ReadResult> {
