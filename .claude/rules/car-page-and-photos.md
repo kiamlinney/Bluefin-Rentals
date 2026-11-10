@@ -34,7 +34,9 @@ surfaces show, `carPhotoUrl(carId, 'top_left')` the car page's fixed slots, and
 `carImageUrl(carId, fileName)` exact names out of `cars.gallery_images`. The URL was duplicated
 across ten files before this existed, which is what made changing buckets a day's work.
 
-All photos live in the **`car-gallery`** bucket. There was a second bucket called
+All car photos live in the **`car-gallery`** bucket. (Photos that aren't cars, the owners' so
+far, are in the public **`site`** bucket through `siteImageUrl`; see "About page" in
+`homepage-fleet-about.md`.) There was a second bucket called
 `car gallery` — with a space, so every URL carried `%20`; buckets can't be renamed, so the fix
 was a new bucket and a copy. **It holds nothing the site reads; it can be deleted.**
 
@@ -175,3 +177,8 @@ The car page's four corner thumbnails are `hidden lg:block` and carry `loading="
 280-600KB per car page that never rendered (measured in Chrome — 5 image requests down to 1).
 `fetchPriority="high"` belongs on the main photo **only**; it works by ranking one resource above
 others, so spreading it across all five puts the LCP image back in a five-way contest.
+It sits on `CarPhoto`'s `<img>`, and that covers whichever `<source>` the `<picture>` picks, so
+the `@2x` change needed nothing extra. **Checked 2026-11-10** in Chrome at 1440×900 2x: the main
+photo is in the server HTML, `main@2x.avif` was requested first with the header `priority: u=1`
+(High), and the corners went out with plain `priority: i` (the default, low). That request
+header is the way to check it: Network → the request → Request Headers.

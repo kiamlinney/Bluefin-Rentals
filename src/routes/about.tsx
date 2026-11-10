@@ -3,7 +3,7 @@ import { absoluteUrl } from '@/lib/site'
 import { CONTACT_PHONE, CONTACT_SMS_HREF, HOSTS, seoMeta } from '@/lib/business'
 import { DELIVERY_FEE, DELIVERY_RADIUS_MILES, HOME_BASE, LISTED_PICKUP_FEE } from '@/lib/pickup'
 import { lowerFirst } from '@/lib/homepage'
-import { carMainImageUrl } from '@/lib/car-images'
+import { carMainImageUrl, siteImageUrl } from '@/lib/car-images'
 import { carSlug } from '@/lib/slug'
 import { TESTIMONIALS } from '@/lib/testimonials'
 import { TestimonialQuote } from '@/components/TestimonialQuote'
@@ -167,14 +167,20 @@ function AllSet() {
 // in every crop. Above the heading on phones (order-first), where it's the
 // first thing a guest sees; beside the story, and sticky, from lg up. The
 // caption says who is who, since guests text one or the other.
+// It's the page's largest image in the opening view at every width, so it's
+// the one photo here fetched at high priority; the two below stay lazy.
 function OwnersPhoto() {
     return (
         <figure className="order-first lg:order-none lg:sticky lg:top-24">
+            {/* AVIF, 42KB, encoded from public/owners.jpg (394KB) with the car
+                photos' settings, in the `site` bucket. The JPEG stays as the
+                master copy. */}
             <img
-                src="/owners.jpg"
+                src={siteImageUrl('owners.avif')}
                 alt="Jed, on the left, and Nick, on the right, the owners of Bluefin Rentals."
                 width={1198}
                 height={1380}
+                fetchPriority="high"
                 className="aspect-[4/3] md:aspect-[16/10] lg:aspect-[4/5] w-full rounded-2xl object-cover object-[center_30%]"
             />
             <figcaption className="mt-3 text-sm text-center text-muted">Jed (left) and Nick (right)</figcaption>

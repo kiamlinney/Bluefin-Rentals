@@ -66,6 +66,15 @@ export function carPhotoUrl(carId: CarId, baseName: string): string {
     return carImageUrl(carId, `${baseName}.${EXTENSION}`)
 }
 
+/**
+ * A photo that isn't a car (the owners), from the public `site` bucket.
+ * Uploaded with `scripts/upload-site-image.ts`, which also explains why these
+ * aren't in `public/`. A changed photo gets a new name, never an overwrite.
+ */
+export function siteImageUrl(fileName: string): string {
+    return `https://${PROJECT_ID}.supabase.co/storage/v1/object/public/site/${fileName}`
+}
+
 /** Shorthand for the single photo most surfaces show. */
 export const carMainImageUrl = (carId: CarId) => carPhotoUrl(carId, 'main')
 

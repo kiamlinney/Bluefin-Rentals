@@ -34,6 +34,17 @@ handler, so moving to Fly/Render/a VPS is a host swap, not a port. Railway injec
 and srvx reads it (`process.env.PORT`, 3000 fallback) — **never hardcode `--port` in the
 start script** or Railway can't route traffic.
 
+**srvx 0.11 serves `.avif` from `public/` as `application/octet-stream`** (found 2026-11-10 with
+`public/owners.avif`). Its static handler has a fixed MIME table (`COMMON_MIME_TYPES` in
+`node_modules/srvx/dist/static.mjs`) with no `.avif`, and no option to add one. It sends no
+`Cache-Control` for `public/` files either. Browsers sniff image bytes inside `<img>`, so the
+photo still shows (checked in Chrome on the production build), but the header is wrong.
+**srvx 1.0 adds `.avif`** (1.0.8 checked). It's a major bump, and TanStack Start pins its own
+srvx 0.11 internally, so upgrading needs a production-build test first. So the owners'
+photo lives in Supabase Storage instead, in the public `site` bucket
+(`scripts/upload-site-image.ts`, `siteImageUrl`), which sends the right type and a one-year
+cache. Put any other non-car photo that needs either there too.
+
 **Run only one Railway service.** Two services on the same repo both build on every push
 and both burn the $5 Hobby credit. Hobby's ceiling (8 vCPU / 8 GB per replica) is far
 beyond what this app uses; the realistic reasons to ever reach Pro are a second team

@@ -13,6 +13,7 @@ paths:
   - "tests/homepage.test.ts"
   - "tests/availability.test.ts"
   - "tests/car-specs.test.ts"
+  - "scripts/upload-site-image.ts"
 ---
 
 ### Homepage below the hero (`src/routes/index.tsx`, `src/lib/homepage.ts`)
@@ -125,6 +126,22 @@ book (Liam's choice).
 - **The MR2 has no caption** (Liam commented it out) until the owners tell the story behind
   the BLUEFIN plate. The only copy of `mr2.jpg` is 851px wide, so it's shown no wider than
   `max-w-md`.
+- **The owners' photo has `fetchPriority="high"`** (2026-11-10). It's the page's LCP element at
+  every width (checked in Chrome at 1440: LCP = the owners' photo), above the heading on phones
+  and beside the story on desktop. The Fusion and MR2 photos stay `loading="lazy"`.
+- **The page shows `owners.avif` from the public `site` bucket in Supabase Storage**
+  (`siteImageUrl('owners.avif')`, 42KB, since 2026-11-10), not from `public/`, because srvx 0.11
+  serves `.avif` from `public/` with the wrong type and no cache (see
+  `deployment-and-env.md`). Storage sends `image/avif` and a one-year cache. The bucket was
+  created by `scripts/upload-site-image.ts` on its first run, and that script uploads any
+  non-car photo. **A changed photo gets a new name** (`owners-2.avif`), never an overwrite;
+  the script refuses one, for the same caching reasons as the car photos.
+  It was encoded from `public/owners.jpg` (394KB) at full size, 1198×1380, with the car photos'
+  settings (SVT-AV1 CRF 34, preset 4, full-range BT.601; the JPEG is already sRGB):
+  `ffmpeg -i public/owners.jpg -frames:v 1 -vf "scale=out_range=full:out_color_matrix=bt601,format=yuv420p" -c:v libsvtav1 -crf 34 -preset 4 -color_range pc -colorspace bt470bg owners.avif`.
+  **Keep `owners.jpg`**: it's the master copy, and `owners-thumb.jpg` (homepage, car page and
+  emails) is cropped from it. The thumbnail stays JPEG in `public/`, because email clients
+  handle AVIF badly. Re-encode from the JPEG, never from the AVIF.
 - **The owners' photo is captioned "Jed (left) and Nick (right), the owners."** (confirmed by
   Liam), because guests text one or the other. The alt text says the same.
 - **No pets section, for now** (Liam, 2026-10-22). If it's ever added, keep it small, near the
