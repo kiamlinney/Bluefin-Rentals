@@ -58,6 +58,9 @@ export const Route = createFileRoute('/')({
 // once docked under the navbar (see the scroll effect in Home).
 const SHEET_RADIUS_PX = 22
 const SHEET_DOCK_PX = 160
+// How long the search bar takes to slide up for its calendar. Quick, because
+// the calendar waits for it.
+const LIFT_MS = 200
 
 // The "How it works" link. scrollIntoView rather than a bare #hash jump so it
 // can animate, and so the sheet's scroll-mt-14 keeps it clear of the navbar.
@@ -102,27 +105,53 @@ function Home() {
     }, [])
 
     // The hero centres its copy, which leaves the search bar mid-screen, and
-    // the two-month calendar under it needs ~440px — more than a laptop has
-    // left below. So while the calendar is open, the headline fades and the bar
-    // slides up to just under the navbar; it slides back when the calendar
-    // closes. Phones skip this: their calendar is a bottom sheet.
+    // the two-month calendar under it needs ~440px, more than a laptop has
+    // left below. So when the calendar wouldn't fit, the bar slides up first,
+    // by just what's missing (at most to just under the navbar), and the
+    // calendar appears under it once it stops. A screen with room doesn't move.
+    // The headline fades only if the slide would take it under the navbar.
+    // Phones skip this: their calendar is a bottom sheet.
     const [lift, setLift] = useState(0)
+    const [copyHidden, setCopyHidden] = useState(false)
     const liftRef = useRef<HTMLDivElement>(null)
     const barWrapRef = useRef<HTMLDivElement>(null)
-    const liftForCalendar = useCallback((open: boolean) => {
-        if (!open) {
-            setLift(0)
-            return
-        }
+    const makeRoomForCalendar = useCallback((roomNeeded: number): Promise<void> | void => {
         const bar = barWrapRef.current
         const lifted = liftRef.current
-        if (!bar || !lifted || !window.matchMedia('(min-width: 640px)').matches) return
-        // Where the bar rests, even if it's still sliding back from a moment
+        if (!bar || !lifted) return
+        // Where things rest, even if they're still sliding back from a moment
         // ago: the current offset is read off the transform and added back.
         const transform = getComputedStyle(lifted).transform
         const offset = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform).m42 : 0
-        const restingTop = bar.getBoundingClientRect().top - offset
-        setLift(Math.max(0, Math.round(restingTop - NAV_HEIGHT - 24)))
+        const barRect = bar.getBoundingClientRect()
+        const shortfall = roomNeeded - (window.innerHeight - (barRect.bottom - offset))
+        const most = Math.max(0, barRect.top - offset - NAV_HEIGHT - 24)
+        const next = shortfall > 0 ? Math.round(Math.min(shortfall, most)) : 0
+        setLift(next)
+        setCopyHidden(next > 0 && lifted.getBoundingClientRect().top - offset - next < NAV_HEIGHT + 16)
+
+        // Already there: show it now.
+        if (Math.abs(next + offset) < 1) return
+        // No slide to wait for, but the jump only lands on React's next
+        // render, which comes before this microtask (and before paint).
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve()
+        return new Promise(resolve => {
+            const done = () => {
+                lifted.removeEventListener('transitionend', onEnd)
+                clearTimeout(fallback)
+                resolve()
+            }
+            const onEnd = (e: TransitionEvent) => {
+                if (e.target === lifted && e.propertyName === 'transform') done()
+            }
+            lifted.addEventListener('transitionend', onEnd)
+            // In case the transition is interrupted and never ends.
+            const fallback = setTimeout(done, LIFT_MS + 100)
+        })
+    }, [])
+    const dropAfterCalendar = useCallback(() => {
+        setLift(0)
+        setCopyHidden(false)
     }, [])
 
     // CSS can't pause a video, so prefers-reduced-motion has to be read here.
@@ -246,23 +275,26 @@ function Home() {
                         goes back to left-aligned, matching the left-weighted
                         scrim. */}
                     <div ref={copyRef} className="w-full px-6 pt-8 sm:pt-0 sm:px-12 lg:px-20 pb-42 text-center sm:text-left will-change-[opacity]">
-                        {/* Slides up while the search calendar is open (see
-                            liftForCalendar). Its own element, not copyRef: the
+                        {/* Slides up when the search calendar needs the room (see
+                            makeRoomForCalendar). Its own element, not copyRef: the
                             scroll fade measures copyRef's box, and a transform
                             there would move the box it measures. */}
                         <div
                             ref={liftRef}
-                            style={lift ? { transform: `translateY(-${lift}px)` } : undefined}
-                            className="transition-transform duration-300 ease-out motion-reduce:transition-none"
+                            style={{
+                                transform: lift ? `translateY(-${lift}px)` : undefined,
+                                transitionDuration: `${LIFT_MS}ms`,
+                            }}
+                            className="transition-transform ease-out motion-reduce:transition-none"
                         >
                         {/* One h1 per page; the line break is presentation, not structure. */}
                         {/* Preflight resets h1 to font-size:inherit, so the base size
                             has to be stated or mobile renders this at body size. */}
-                        <h1 className={cn('text-white text-4xl sm:text-4xl md:text-5xl font-semibold mb-4 tracking-tight transition-opacity duration-300', lift > 0 && 'opacity-0')}>
+                        <h1 className={cn('text-white text-4xl sm:text-4xl md:text-5xl font-semibold mb-4 tracking-tight transition-opacity duration-200', copyHidden && 'opacity-0')}>
                             <span className="block mb-4">Less Hassle,</span>
                             <span className="block">More Driving</span>
                         </h1>
-                        <p className={cn('text-base md:text-xl text-white transition-opacity duration-300', lift > 0 && 'opacity-0')}>
+                        <p className={cn('text-base md:text-xl text-white transition-opacity duration-200', copyHidden && 'opacity-0')}>
                             Rent from trusted locals in <span className="whitespace-nowrap">Minneapolis-St.Paul</span>
                         </p>
 
@@ -287,7 +319,7 @@ function Home() {
                                     Book Now <MoveUpRight size={14}/>
                                 </button>
                             ) : (
-                                <SearchBar onCalendarOpenChange={liftForCalendar} />
+                                <SearchBar makeRoomForCalendar={makeRoomForCalendar} onCalendarClose={dropAfterCalendar} />
                             )}
                         </div>
 

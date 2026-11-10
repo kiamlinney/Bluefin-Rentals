@@ -45,11 +45,22 @@ paths:
     `sheetTime`, kept apart from `open` (which stays `'dates'` while the sheet is up).
     Chrome can't reproduce the bug, so check on an iPhone.
   - Once today's last pickup is out of reach, the calendar starts tomorrow (`minDate`).
-  - **On the desktop homepage the bar lifts while the calendar is open** (`liftForCalendar` in
-    `routes/index.tsx`: the headline fades, the bar slides up under the navbar), because the
-    centred hero leaves ~320px below the bar on a laptop and the panel needs ~440. `TripCalendar`
-    re-measures its room on any `transitionend` of the trigger or an ancestor; without that it
-    clamped itself to the pre-slide space and scrolled.
+  - **On the desktop homepage the bar lifts first, then the calendar appears under it**, and
+    only on screens where it wouldn't fit (Liam, 2026-11-10; it used to always slide to the
+    navbar with the calendar already open and riding up with it, which looked clunky).
+    `TripCalendar`'s `makeRoom` prop: the panel mounts `invisible`, measures itself, and calls
+    `makeRoom(roomNeeded)` (height + `GAP` + `EDGE_MARGIN`). The homepage's
+    `makeRoomForCalendar` lifts the bar by just the shortfall (at most to 24px under the
+    navbar) over `LIFT_MS` (200ms) and returns a promise that settles on the transform's
+    `transitionend` (fallback timer). The panel then places itself and fades in (150ms).
+    It returns nothing when nothing moves, so a screen with room shows the calendar at once.
+    The headline fades only if the lift would take it under the navbar. Measured 2026-11-10:
+    1920×1080 no lift, 1440×900 10px (headline stays), 1280×720 100px (headline fades); the
+    calendar is whole, no inner scroll, in all three. **Reduced motion returns
+    `Promise.resolve()`, not nothing**: the jump lands on React's next render, and placing
+    before it clipped the panel to the pre-jump room. `TripCalendar` still re-measures on any
+    `transitionend` of the trigger or an ancestor, as a backstop. `/fleet` passes no
+    `makeRoom` and is unchanged.
 - **`TripCalendar`'s arrows sit on the month-name row.** `nav` is absolutely positioned over the
   caption row inside `months` (which is `relative`), with `pointer-events-none` on the strip and
   `-auto` on the buttons. It used to be its own `h-5` row above the caption: a blank strip that

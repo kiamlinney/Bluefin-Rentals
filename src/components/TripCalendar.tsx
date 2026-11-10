@@ -64,6 +64,16 @@ type TripCalendarBase = {
     sheetTitle?: string
     /** Position / z-index overrides for the popover panel. */
     className?: string
+    /**
+     * Called as the popover opens, with the room it needs below the trigger:
+     * its natural height plus the gap and the edge margin. A page that moves
+     * the trigger to make that room returns a promise that settles once the
+     * move is done. The panel stays hidden until then, then places itself and
+     * fades in, so it appears where it ends up instead of riding along with the
+     * trigger. Return nothing to show it straight away. Never called for the
+     * phone sheet. The homepage's search bar is the one user.
+     */
+    makeRoom?: (roomNeeded: number) => Promise<void> | void
 }
 
 // A discriminated union rather than three optional callbacks, so the compiler
@@ -99,7 +109,12 @@ const NO_SPANS: DateSpan[] = []
 // the same breakpoint, so the bigger cells only ever appear inside the sheet.
 export const SHEET_QUERY = '(max-width: 639px)'
 
-const SHEET_TITLES = { range: 'Choose dates', start: 'Trip start', end: 'Trip end', date: 'Choose a date' } as const
+// The popover's distance from its trigger (mt-2 / mb-2), and how far it stops
+// short of the window's edge ("slightly before the end of the page", not flush).
+const GAP = 8
+const EDGE_MARGIN = 16
+
+const SHEET_TITLES ={ range: 'Choose dates', start: 'Trip start', end: 'Trip end', date: 'Choose a date' } as const
 
 function todayLocalMidnight(): Date {
     const now = new Date()
@@ -237,6 +252,7 @@ export function TripCalendar(props: TripCalendarProps) {
         footer,
         sheetTitle,
         className,
+        makeRoom,
     } = props
     const mode = props.mode
     const title = sheetTitle ?? SHEET_TITLES[mode]
@@ -261,6 +277,10 @@ export function TripCalendar(props: TripCalendarProps) {
     const [placement, setPlacement] = useState<{ anchor: 'below' | 'above'; maxHeight?: number }>(
         { anchor: 'below' },
     )
+
+    // True while `makeRoom`'s promise is pending: the panel is mounted (so it
+    // could be measured) but invisible.
+    const [waitingForRoom, setWaitingForRoom] = useState(false)
 
     // Resolved once per mount so a calendar left open across midnight doesn't
     // shift under the customer mid-session.
@@ -374,9 +394,6 @@ export function TripCalendar(props: TripCalendarProps) {
         const panelEl = panelRef.current
         if (!trigger || !panelEl) return
 
-        const GAP = 8 // matches the mt-2 / mb-2 offset from the trigger
-        const EDGE_MARGIN = 16 // "slightly before the end of the page", not flush with it
-
         // An earlier pass may have clamped the panel; measure it unclamped.
         // The result is written back below as well as into state: React only
         // touches `style` when the prop changes, so a pass that arrives at the
@@ -413,12 +430,36 @@ export function TripCalendar(props: TripCalendarProps) {
     useIsomorphicLayoutEffect(() => {
         if (!open) {
             setPlacement({ anchor: 'below' })
+            setWaitingForRoom(false)
             return
         }
         // The sheet is pinned to the bottom of the screen; nothing to place.
         if (isSheet) return
-        place()
-    }, [open, isSheet, mode, place])
+
+        const panelEl = panelRef.current
+        let making: Promise<void> | void = undefined
+        if (makeRoom && panelEl) {
+            panelEl.style.maxHeight = ''
+            making = makeRoom(panelEl.getBoundingClientRect().height + GAP + EDGE_MARGIN)
+        }
+        if (!making) {
+            place()
+            return
+        }
+        // Set here, before paint, so the panel is never seen at the trigger's
+        // old position.
+        setWaitingForRoom(true)
+        let cancelled = false
+        const reveal = () => {
+            if (cancelled) return
+            place()
+            setWaitingForRoom(false)
+        }
+        making.then(reveal, reveal)
+        return () => {
+            cancelled = true
+        }
+    }, [open, isSheet, mode, place, makeRoom])
 
     useEffect(() => {
         if (!open || isSheet) return
@@ -502,6 +543,12 @@ export function TripCalendar(props: TripCalendarProps) {
                     className={cn(
                         'absolute left-0 z-[110] flex flex-col bg-surface text-ink p-5 shadow-2xl rounded-2xl border border-line',
                         placement.anchor === 'below' ? 'top-full mt-2' : 'bottom-full mb-2',
+                        // Fades in once the page has made room (see makeRoom).
+                        // `invisible` keeps it measurable but not clickable. The
+                        // transition is only on the way in, so hiding is instant.
+                        waitingForRoom
+                            ? 'invisible opacity-0 -translate-y-1'
+                            : makeRoom && 'transition-[opacity,translate] duration-150 ease-out motion-reduce:transition-none',
                         className,
                     )}
                 >

@@ -54,14 +54,20 @@ export function SearchBar({
                               initial,
                               className = '',
                               openOnMount = false,
-                              onCalendarOpenChange,
+                              makeRoomForCalendar,
+                              onCalendarClose,
                           }: {
     initial?: SearchBarInitial
     className?: string
     /** /fleet's Change chip swaps in the bar with its calendar already open. */
     openOnMount?: boolean
-    /** The homepage slides the bar up while the calendar is open, to make room for it. */
-    onCalendarOpenChange?: (open: boolean) => void
+    /**
+     * The homepage slides the bar up when the calendar wouldn't fit under it,
+     * before the calendar shows (TripCalendar's `makeRoom`), and back down on
+     * close.
+     */
+    makeRoomForCalendar?: (roomNeeded: number) => Promise<void> | void
+    onCalendarClose?: () => void
 }) {
     const navigate = useNavigate()
 
@@ -200,11 +206,9 @@ export function SearchBar({
         return dateKeyToLocalDate(addDays(todayInBusinessTz(), 1)) ?? undefined
     }, [datesOpen])
 
-    // After TripCalendar's own layout pass, so the panel is placed first and
-    // re-places itself once the page has finished moving the bar.
     useEffect(() => {
-        onCalendarOpenChange?.(datesOpen)
-    }, [datesOpen, onCalendarOpenChange])
+        if (!datesOpen) onCalendarClose?.()
+    }, [datesOpen, onCalendarClose])
 
     // The phone row's two lines: the days, then the times.
     const tripDays = startKey && endKey ? formatTripDays(startKey, endKey) : startKey ? `${formatTriggerDate(start!)} –` : null
@@ -289,6 +293,7 @@ export function SearchBar({
                     setFocus(nextFocus)
                 }}
                 sheetTitle="Your trip"
+                makeRoom={makeRoomForCalendar}
                 // Stretched across the whole bar, under it.
                 className="right-0 mt-3 z-50"
                 footer={inSheet ? (
