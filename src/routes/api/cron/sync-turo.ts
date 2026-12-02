@@ -14,6 +14,7 @@ import {
     TURO_SYNC_CATCHUP_LOOKBACK_DAYS,
     TURO_SYNC_SCHEDULED_LOOKBACK_DAYS,
 } from '../../../lib/turo-sync.server'
+import { pingHealthcheck, turoSyncFailureReason } from '../../../lib/healthcheck.server'
 
 // Constant-time, so response timing can't be used to guess the secret a byte
 // at a time. timingSafeEqual throws on unequal lengths, hence the length check.
@@ -70,10 +71,15 @@ export const Route = createFileRoute('/api/cron/sync-turo')({
                     if (results.errors.length > 0) {
                         console.error('Turo sync finished with errors:', results.errors)
                     }
+                    await pingHealthcheck(process.env.HEALTHCHECK_TURO_SYNC_URL, { ok: true })
                     return Response.json({ lookbackDays, ...results })
                 } catch (err: unknown) {
                     const message = err instanceof Error ? err.message : 'unknown error'
                     console.error('Turo sync failed:', message)
+                    await pingHealthcheck(process.env.HEALTHCHECK_TURO_SYNC_URL, {
+                        ok: false,
+                        reason: turoSyncFailureReason(message),
+                    })
                     return new Response(`Turo sync failed: ${message}`, { status: 500 })
                 }
             },

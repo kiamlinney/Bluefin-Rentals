@@ -168,6 +168,13 @@ Google its official home is `http://localhost:5173`.
 
 `CRON_SECRET` authenticates both scheduled endpoints (`/api/cron/sync-turo` and `/api/cron/payments`), and must match the `turo_sync_cron_secret` Vault secret. If it's unset the endpoint refuses every request with a 500 rather than running unauthenticated.
 
+`HEALTHCHECK_TURO_SYNC_URL` and `HEALTHCHECK_PAYMENTS_SWEEP_URL` are optional and **Railway
+only**: the ping URLs of two healthchecks.io checks (Liam's account, alerts to his own email),
+read by the two cron routes through `src/lib/healthcheck.server.ts`. Leave them out of `.env`,
+so a sweep run on the laptop during a rehearsal never reports for production. Unset means no
+pings. Each check: period 15 minutes, grace about 45 minutes. A payments sweep that finishes
+with any error reports a failure; only the error count is sent, never booking ids.
+
 `GMAIL_REFRESH_TOKEN` must carry **both** `gmail.readonly` (for `syncTuroBookings`) and `gmail.send` (for the admin booking email in `src/lib/email.ts`). `scripts/gmail-refresh-token.mjs` requests both; a token minted before that script gained the `send` scope fails with "insufficient authentication scopes" and has to be re-minted.
 
 `ADMIN_NOTIFICATION_EMAIL` is who the booking-confirmed email goes to, and `SITE_URL` is only used to build the "View reservation" link inside it. Both are server-side only (no `VITE_` prefix, same as `MAPBOX_TOKEN`) and both have code defaults, so a missing one degrades rather than throws.

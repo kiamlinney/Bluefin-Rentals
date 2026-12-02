@@ -21,6 +21,9 @@ import { DraftBanner, LegalReview, OwnerDecision, PlainSection as Section } from
 //   - owners' records            customer_notes, customer_tags, customer_blocks
 //   - fonts                      Google Fonts, src/routes/__root.tsx
 //   - no analytics or ad pixels  (none in src/ as of this date)
+//   - job monitoring             src/lib/healthcheck.server.ts (healthchecks.io). Gets a ping per
+//                                scheduled run with no personal data, so it isn't listed below.
+//                                If a ping ever carries guest data, it must be.
 
 export const Route = createFileRoute('/policies/privacy')({
     head: () => ({

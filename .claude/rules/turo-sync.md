@@ -22,6 +22,17 @@ It reads Gmail via the `@googleapis/gmail` OAuth2 client (the Gmail-only package
 
 **The scheduled window is 1 day, so an outage longer than that loses trips until someone presses Sync.** That happened 2026-10-07 → 10-09: the domain was suspended (unverified registrant email at Namecheap), every pg_net call timed out in the TLS handshake, and `cron.job_run_details` still said `succeeded` — that only means the request was queued. Whether a call reached the site is in `net._http_response` (kept ~6 hours). Liam chose a manual 30-day button over widening the 15-minute run.
 
+**A failed sync alerts Liam through healthchecks.io, not Gmail** (since 2026-12-01). On
+2026-11-30 the bluefinbiz Gmail password was changed. That revokes every refresh token with
+Gmail access, so every run failed with `invalid_grant`, and nobody noticed: the only alert
+path was the email that broke. The cron route now pings `HEALTHCHECK_TURO_SYNC_URL`
+(`src/lib/healthcheck.server.ts`): success after a run, `/fail` with what to do when it throws,
+and healthchecks.io alerts on its own if no ping arrives at all. **Changing that Gmail password
+always means re-running `scripts/gmail-refresh-token.mjs`**, then updating Railway and `.env`,
+then the 30-day Sync. The token doesn't otherwise expire: the OAuth app is "In production",
+and the sync uses it every 15 minutes. Per-email errors (an unknown template) still only log,
+and don't count as a failed run. `tests/healthcheck.test.ts`, mutation-checked.
+
 **What each email does is decided by its `Notification-Name` header (`turoEmailKind`), never by "it has trip dates".** The old rule stored a Turo-initiated cancellation as a booking and applied a renter's change request before it was answered.
 
 | Kind | Notification-Name | Sync does |

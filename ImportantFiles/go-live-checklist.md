@@ -4,28 +4,29 @@ Everything between "the code is done" and "a stranger can pay us". There are fiv
 **Only phase 5 waits on the owners** (insurance, terms, tax). Phases 1–3 can all be done now,
 and phase 4 (the key swap) takes one sitting, about an hour.
 
-*Last checked against the code and the live database: 2026-10-25.*
+*Last checked against the code and the live database: 2026-12-01.*
 
-## Where we are (2026-10-25)
+## Where we are (2026-12-01)
 
 The payment code is finished and tested: `npm test` runs the real server code against fake
-Stripe and Supabase, and rehearsals 1–20 passed against the real sandbox. What's left:
+Stripe and Supabase, and rehearsals 1–20 passed against the real sandbox. The owners have
+their insurance (2026-12-01). What's left:
 
 | | Phase | State |
 |---|---|---|
-| 1 | **Finish rehearsing** (sandbox, laptop) | Tests 1–20 passed. **Tests 21–26 not run yet.** |
-| 2 | **Do now, still on sandbox keys** | Not started. The big one: **the payments sweep isn't scheduled.** |
-| 3 | **Prepare live Stripe** (nothing switches yet) | Not started. Extended authorization ✅ approved. |
-| 4 | **Swap day** | Waiting on 1–3. |
-| 5 | **Owners' decisions** | Insurance, 12 open terms decisions, lawyer review, tax permit and accountant. |
+| 0 | **Fix first** | ✅ Done 2026-12-01. The 2026-11-30 Gmail password change revoked the token; a new one is in Railway and `.env`, and the 30-day sync ran. The healthchecks.io "Turo sync" check exists. |
+| 1 | **Finish rehearsing** (sandbox, laptop) | Tests 1–20 passed in October. **To run: 21–26. To re-run, because their code changed since: 1, 12, 19, 20** (see the 1b status). |
+| 2 | **Do now, still on sandbox keys** | Not started (checked live 2026-12-01): **the payments sweep isn't scheduled**, 8 of the 9 listed cars still have lockbox code `0000`, and the **Mazda CX-5 (car 14) has no code at all**. Leaked-password protection is off. Wait for CI: unknown. |
+| 3 | **Prepare live Stripe** (nothing switches yet) | Not started, as far as we know. Extended authorization ✅ approved. |
+| 4 | **Swap day** | Waiting on 1–3 and 5. Every booking is still a test (the newest is from 2026-10-29), so the cleanup SQL applies as written. |
+| 5 | **Owners' decisions** | Insurance is decided; its details still have to go into the terms (`OD-INSURANCE`, `LR-INSURANCE`) and the trip page's "No protection plan is included" line. Also 13 other owner decisions, 8 more legal-review items, the tax permit and the accountant. |
 
 Already done, so no longer on the list: every migration up to `20261020120000_driver_invites.sql`,
 the `get_available_cars` drop, and rotating every secret after the Railway incident (2026-10-22,
-`CRON_SECRET` included).
+`CRON_SECRET` included). If your laptop's `.env` predates that rotation, update it before testing.
 
 **The one rule across all of it:** if code changes after a test passed, re-run the tests for that
-area before deploying. The `/fleet` rebuild (2026-10-25) changes the date search, so re-run
-**Test 20** once it's in.
+area before deploying.
 
 ---
 
@@ -33,9 +34,32 @@ area before deploying. The `/fleet` rebuild (2026-10-25) changes the date search
 
 Test locally **before** deploying anything. Untested code never goes to the live site.
 
-> **Status (2026-10-25): Tests 1–20 passed.** Still to run: **21** (CRM and blocking),
-> **22** (pricing rules), **23** (trip messages), **24** (age and driver invites) and **25**
-> (owners extending and adding extras). When they pass, do 1c, then phase 2.
+> **Status (2026-12-01): Tests 1–20 passed in October.** Start with `npm test` and
+> `npm run test:e2e` (automatic, a few minutes).
+>
+> **Never run:** **21** (CRM and blocking), **22** (pricing rules), **23** (trip messages),
+> **24** (age and driver invites), **25** (owners extending and adding extras), **26** (checkout
+> keeps the card, forgot password).
+>
+> **Re-run, because their code changed after they passed:**
+> - **Test 1**, as a brand-new account that signs up on the checkout page. Since October:
+>   - checkout changes the amount on its existing PaymentIntent instead of making a new one
+>     (`src/lib/db.ts#intentForBooking`), so check the card is still saved;
+>   - the sign-up form was rewritten;
+>   - starting ID verification now stores the session with the service role (fix of 2026-10-29).
+> - **Test 12**, during Test 1's checkout. The payment step's summary (`TripSummaryCard`) was
+>   rebuilt, so check its tax lines and that the total equals Stripe's.
+> - **Test 19.** The payment step (`PaymentStep`) was rewritten, and it runs the "are these dates
+>   still free?" check before charging.
+> - **Test 20.** `/fleet`'s search was rewritten (`searchFleetCars`, 2026-10-25).
+>
+> **Not needed again:** 2–11 and 13–18. The server code they exercise (`payments.server.ts`,
+> cancellation, deposits, extensions, the trip and reservation pages) hasn't changed since they
+> passed. Test 1 re-checks the saved card that deposits and later charges rely on, and 25
+> charges it off-session. The Gmail library changed on 2026-11-06, but every test that sends an
+> email covers that.
+>
+> When all of these pass, do 1c, then phase 2.
 
 ### 1a. Set up (at the start of each testing session)
 
@@ -760,6 +784,16 @@ the best rehearsal they'll get.
      site is in `net._http_response` (status 200).
   4. Let it run for a few days. On a sandbox trip booked more than a day out, watch the hold
      get placed about a day before pickup and released after the trip, with no `curl`.
+- [ ] **Alerts for the scheduled jobs** (healthchecks.io, free). Steps 1–2 done 2026-12-01;
+  step 3 is still to do, with the sweep. Gmail can't tell you Gmail
+  is broken, so this emails your own address instead.
+  1. Sign up at healthchecks.io with your personal email. Create a check called
+     **"Turo sync"**: period 15 minutes, grace 45 minutes.
+  2. Copy its ping URL into Railway as `HEALTHCHECK_TURO_SYNC_URL`. Railway only, never `.env`.
+  3. When you schedule the payments sweep, make a second check, **"Payments sweep"**, with
+     the same timings, and put its URL in Railway as `HEALTHCHECK_PAYMENTS_SWEEP_URL`.
+  4. Check it: within 15 minutes the Turo check turns green. A failure email says what went
+     wrong. For a revoked Gmail token it says how to fix it.
 - [ ] **Leaked-password protection.** Supabase → Authentication → (Passwords / Attack
   protection) → turn on leaked-password protection. Stops sign-ups with passwords known from
   data breaches.

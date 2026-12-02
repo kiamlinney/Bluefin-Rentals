@@ -19,6 +19,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { timingSafeEqual } from 'node:crypto'
 import { runPaymentsSweep, serviceRoleClient } from '../../../lib/payments.server'
+import { pingHealthcheck } from '../../../lib/healthcheck.server'
 
 // Constant-time, so response timing can't be used to guess the secret a byte
 // at a time. timingSafeEqual throws on unequal lengths, hence the length check.
@@ -56,10 +57,27 @@ export const Route = createFileRoute('/api/cron/payments')({
                     if (result.errors.length > 0) {
                         console.error('Payments sweep finished with errors:', result.errors)
                     }
+                    // Unlike a Turo email it can't parse, every sweep error is a
+                    // hold, release or refund that didn't happen, so it reports as a
+                    // failure. The errors name bookings, so only the count leaves.
+                    await pingHealthcheck(
+                        process.env.HEALTHCHECK_PAYMENTS_SWEEP_URL,
+                        result.errors.length === 0
+                            ? { ok: true }
+                            : {
+                                ok: false,
+                                reason: `The payments sweep finished with ${result.errors.length} error(s). ` +
+                                    'They\'re in Railway\'s logs ("Payments sweep finished with errors").',
+                            },
+                    )
                     return Response.json(result)
                 } catch (err: unknown) {
                     const message = err instanceof Error ? err.message : 'unknown error'
                     console.error('Payments sweep failed:', message)
+                    await pingHealthcheck(process.env.HEALTHCHECK_PAYMENTS_SWEEP_URL, {
+                        ok: false,
+                        reason: 'The payments sweep failed. The error is in Railway\'s logs ("Payments sweep failed:").',
+                    })
                     return new Response(`Payments sweep failed: ${message}`, { status: 500 })
                 }
             },

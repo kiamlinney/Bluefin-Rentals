@@ -95,6 +95,10 @@ plus a `payments_sweep_url` Vault entry. It needs the Stripe API, hence an app r
 it. It's go-live checklist phase 2, deliberately after rehearsal Test 23, because laptop and
 Railway share one database. Until it runs, deposit holds are only placed when a booking confirms
 within a day of pickup, and nothing is released automatically.
+**Scheduling it also means a second healthchecks.io check** ("Payments sweep", period 15
+minutes, grace 45) with its ping URL in Railway as `HEALTHCHECK_PAYMENTS_SWEEP_URL`. The
+route already pings it (`src/lib/healthcheck.server.ts`); without the variable a failing sweep
+alerts nobody. Remind Liam in the same step. The Turo sync's check has existed since 2026-12-01.
 
 **The go-live checklist is in five phases** (rewritten 2026-10-25, because it had grown to
 mix rehearsals, prep, the swap and owner decisions): 1 rehearse, 2 do now on sandbox keys,
