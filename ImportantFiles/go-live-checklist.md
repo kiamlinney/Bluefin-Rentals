@@ -665,37 +665,58 @@ Needs `supabase/migrations/20261019120000_trip_messages.sql` run first (its chec
 **Pass** if all of the above.
 
 #### Test 24: Minimum age, driver invites, and the smoking fee (added 2026-10-20)
-Needs `supabase/migrations/20261020120000_driver_invites.sql` run first (its check should
-print "OK"). You need two **non-admin** accounts: "the guest" and "the driver", each with an
-inbox you can read (Gmail plus-addressing works: `you+guest@gmail.com`, `you+driver@gmail.com`).
-Use a private window for the driver.
+The SQL it needs was run on 2026-10-20. You need three **brand-new, non-admin** accounts,
+each with an inbox you can read (Gmail plus-addressing works): `you+guest@gmail.com`,
+`you+driver@gmail.com` and `you+driver2@gmail.com`. Don't make the driver accounts yet; the
+invite emails do that. Use a private window for the drivers.
+
+The guest must be new because the age check uses the licence's birth date once an account has
+passed the ID check, and the date you type only before that. The typed date is on checkout's
+first step, **Driver info**, and on **Profile → Edit** (the same form). This test uses the
+checkout one; Test 26 step 5 covers a birth date already saved on the profile.
 
 **Do:**
-1. As the guest, on **Profile → Edit**, set your date of birth so you turn 25 a week after a
-   trip's start. Start a checkout for that trip.
-2. Fix the date of birth to an adult one and book the trip with `4242…`.
-3. On the trip page, **Add a driver**: the driver's name and email, born 2005-01-01. Then
-   again with an adult date of birth.
-4. In the private window, open the invite email's **Verify your licence** link. Sign up as the
-   driver, accept, and run the Stripe Identity check (the sandbox passes any test document).
-5. Back on the guest's trip page, press **Resend invite** on a second driver you add, then
-   open the *first* email's link for that driver.
-6. As an owner, move the trip's start into the past (the SQL from Test 23 step 5, without
-   `status = 'completed'`). Open **Charge guest**, choose **Smoking**, change the amount to
-   $100 and charge it.
+1. Pick a car and a trip starting about a week from today. Note the start date. Press
+   Continue and create the guest account.
+2. On **Driver info**, fill everything in with a birth date that makes you 24 on the trip's
+   start: the start date plus one week, 25 years earlier. A trip starting Dec 10, 2026 means
+   **Dec 17, 2001**. Press Continue.
+3. Change the birth date to **Jan 1, 1990**, press Continue, pass the ID check (the sandbox
+   accepts any test document), and book with `4242…`.
+4. On the guest's trip page, press **Add a driver**. Enter a name, `you+driver@gmail.com`
+   and a birth date of **Jan 1, 2005**. Press Add.
+5. Change the birth date to **Jan 1, 1990** and press Add again.
+6. In the private window, open the driver's email and press **Verify your licence**. Sign up
+   as the driver with that email, accept, and pass the ID check.
+7. Back as the guest, add a second driver: `you+driver2@gmail.com`, born Jan 1, 1990. When
+   it shows **Invite sent**, press **Resend invite** on that driver. That inbox now has two
+   invite emails. Open the link in the **older** one, then the link in the newer one.
+8. In the Supabase SQL editor, move the trip's start to an hour ago so it's under way
+   (owners can only charge from pickup on). Use the trip's id from its page's address:
+   ```sql
+   begin; set local session_replication_role = 'replica';
+   update bookings set start_time = now() - interval '1 hour' where id = 'BOOKING_ID';
+   commit;
+   ```
+9. Signed in as yourself (an owner), open the trip under **Admin → Trips**. Press **Charge
+   guest**, choose **Smoking**, change the amount to $100 and charge it.
 
 **Expect:**
-- Step 1: the driver form refuses before the ID step: "You must be at least 25 years old on
-  the day your trip starts". No booking row is created.
-- Step 3: the 2005 driver is refused ("at least 25 on the day the trip starts"); the adult one
-  is added and shows **Invite sent**. An "added you as a driver" email reaches the driver.
-  The owners' "added a driver" email still arrives.
-- Step 4: the invite page names the car and dates, with no lockbox code. After the check, it
-  reads "Your licence is verified", and both trip pages (guest and admin) show **Licence
-  verified** for that driver.
-- Step 5: the old link says "This link no longer works"; the new one works.
-- Step 6: Smoking pre-fills $250.00. The $100 charge goes through, with tax as cleaning is
-  taxed.
+- Step 2: the form refuses on the spot, under the birth date: "You must be at least 25 years
+  old on the day your trip starts to rent a car." You stay on Driver info. No ID check, no card
+  form, and no trip under the guest's **Trips**.
+- Step 3: the refusal clears and the booking goes through normally.
+- Step 4: refused: "Drivers must be at least 25 years old on the day the trip starts."
+  Nothing is added.
+- Step 5: the driver is added and shows **Invite sent**. An "added you as a driver" email
+  reaches `you+driver@gmail.com`, and the owners get an "added a driver" email.
+- Step 6: the invite page names the car and dates and shows no lockbox code. After the ID
+  check it reads "Your licence is verified". Both trip pages (the guest's and the admin's)
+  show **Licence verified** for that driver.
+- Step 7: the older link says "This link no longer works". The newer one opens the invite
+  (you don't need to finish it).
+- Step 9: Smoking fills in $250.00 by itself. The $100 charge goes through, and the receipt
+  shows tax on it at the cleaning rate.
 
 **Pass** if all of the above.
 
