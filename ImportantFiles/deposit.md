@@ -1,13 +1,13 @@
 # Security deposit
 
-*Last checked against the code: 2026-09-29 (release window updated 2026-10-13).* Constants: `src/lib/deposit.ts#DEPOSIT_AMOUNT`
+*Last checked against the code: 2026-09-29 (release window updated 2026-10-13, amount 2026-12-03).* Constants: `src/lib/deposit.ts#DEPOSIT_AMOUNT`
 and the lines below it. Engine: `src/lib/payments.server.ts#ensureDepositHold`.
 
 ## The rules
 
 | Rule | Value | Status |
 |---|---|---|
-| Amount, every car | <!-- const:DEPOSIT_AMOUNT -->$1,500<!-- /const --> | Decided 2026-09-25, **expected to change** |
+| Amount, every car | <!-- const:DEPOSIT_AMOUNT -->$250<!-- /const --> | Decided 2026-12-03 (was $1,500 from 2026-09-25) |
 | Placed before pickup | <!-- const:DEPOSIT_PLACE_BEFORE_HOURS -->24<!-- /const --> hours | Decided |
 | Released after return, at the latest | <!-- const:DEPOSIT_RELEASE_AFTER_HOURS -->48<!-- /const --> hours (usually released by hand after inspection, often the same day) | Decided 2026-10-13 (was 72) |
 | Renewed when this close to Stripe's deadline | <!-- const:DEPOSIT_RENEW_BEFORE_HOURS -->24<!-- /const --> hours | Implementation choice |
@@ -20,9 +20,11 @@ read the constant, so they change together. Holds already placed keep their amou
 
 ## What a hold is, for the guest
 
-A hold (a card "authorization") reserves the amount on the card without taking it. On a
-credit card it lowers the available credit; **on a debit card it sets aside real money**
-from the balance. After the trip the hold is released, or some or all of it is kept
+A hold (a card "authorization") reserves the amount on the card without taking it: it
+lowers the available credit. It's only ever placed on a credit card (since 2026-12-03,
+[payments-overview.md](payments-overview.md) section 2): on a debit card it would set
+aside the guest's own cash. A trip whose card isn't credit has no card on file, so its
+hold can't be placed until the guest adds a credit card. After the trip the hold is released, or some or all of it is kept
 ("captured"). Nothing is charged unless captured.
 
 ## When the hold is placed

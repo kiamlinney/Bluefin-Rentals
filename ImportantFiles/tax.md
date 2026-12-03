@@ -174,7 +174,7 @@ its own receipt):
 | Security deposit, when kept for damage | **No** | Same as damage | Unconfirmed |
 | "Other" (anything the owners can't categorise) | Yes | Taxed so as not to under-collect; the owner sees the tax before charging | Unconfirmed |
 
-**The security deposit.** A hold of <!-- const:DEPOSIT_AMOUNT -->$1,500<!-- /const --> is placed on the guest's card before pickup and
+**The security deposit.** A hold of <!-- const:DEPOSIT_AMOUNT -->$250<!-- /const --> is placed on the guest's card before pickup and
 normally released untouched. It becomes a sale only if part of it is captured, and that is
 only done for damage. See [deposit.md](deposit.md).
 

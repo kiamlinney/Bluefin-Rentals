@@ -4,7 +4,8 @@ import { ArrowLeft } from 'lucide-react'
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { finishChargePayment, getChargePayLink } from '@/lib/payments'
 import { SIGNED_OUT } from '@/lib/signed-out'
-import { paymentElementOptions, stripeAppearance, stripePromise } from '@/lib/stripe-client'
+import { cardElementsOptions, paymentElementOptions, stripePromise } from '@/lib/stripe-client'
+import { CREDIT_CARDS_ONLY_MESSAGE } from '@/lib/card-funding'
 import { chargeKindLabel, chargeTotal } from '@/lib/charges'
 import { formatBusinessDateTime } from '@/lib/dates'
 import { displayTaxLines } from '@/lib/tax'
@@ -82,7 +83,7 @@ function PayChargePage() {
                                 We couldn't charge your saved card: "{charge.failure_message}"
                             </p>
                         )}
-                        <Elements stripe={stripePromise} options={{ clientSecret, appearance: stripeAppearance }}>
+                        <Elements stripe={stripePromise} options={{ clientSecret, ...cardElementsOptions }}>
                             <PayForm bookingId={bookingId} chargeId={charge.id} total={chargeTotal(charge)} onPaid={() => setDone(true)} />
                         </Elements>
                     </>
@@ -143,7 +144,7 @@ function PayForm({
         <div className="bg-surface border border-line rounded-2xl p-6 space-y-4">
             <PaymentElement options={paymentElementOptions} />
             <p className="text-xs text-muted">
-                The card you pay with is saved to this trip and used as your{' '}
+                {CREDIT_CARDS_ONLY_MESSAGE} The card you pay with is saved to this trip and used as your{' '}
                 <Link to="/policies/terms" target="_blank" className="underline">terms of service</Link> describe.
             </p>
             <DialogError message={error} />

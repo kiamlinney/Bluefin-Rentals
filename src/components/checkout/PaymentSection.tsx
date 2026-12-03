@@ -1,10 +1,12 @@
 import { Elements } from '@stripe/react-stripe-js'
-import type { Appearance, Stripe } from '@stripe/stripe-js'
+import type { Stripe } from '@stripe/stripe-js'
 import { FieldAlert } from '@/components/FieldAlert.tsx'
 import { needsNewTripTimes } from '@/lib/availability'
+import { cardElementsOptions } from '@/lib/stripe-client'
 import { alertActionClass, PaymentStep } from './PaymentStep'
 
-// Card only (credit/debit, Apple Pay, Google Pay). There used to be a "Choose
+// Credit cards only (and Apple Pay): no debit or prepaid cards, see
+// src/lib/card-funding.ts. There used to be a "Choose
 // when to pay" chooser here with Cash App, Amazon Pay, Affirm and Klarna behind
 // it; it went when checkout started saving the card for the deposit hold and
 // later charges, which those methods can't support. See PAYMENT_METHOD_TYPES in
@@ -18,7 +20,6 @@ import { alertActionClass, PaymentStep } from './PaymentStep'
 
 export function PaymentSection({
     stripePromise,
-    appearance,
     loading,
     error,
     onRetry,
@@ -32,7 +33,6 @@ export function PaymentSection({
     onChooseOtherDates,
 }: {
     stripePromise: Promise<Stripe | null>
-    appearance: Appearance
     /** The first PaymentIntent is still being made. */
     loading: boolean
     error: string | null
@@ -86,7 +86,7 @@ export function PaymentSection({
                 // key on the secret: a rebuilt PaymentIntent needs a fresh
                 // Elements instance. Stripe.js will not re-point a mounted
                 // Element at a different intent.
-                <Elements key={clientSecret} stripe={stripePromise} options={{ clientSecret, appearance }}>
+                <Elements key={clientSecret} stripe={stripePromise} options={{ clientSecret, ...cardElementsOptions }}>
                     <PaymentStep
                         bookingId={bookingId}
                         clientSecret={clientSecret}

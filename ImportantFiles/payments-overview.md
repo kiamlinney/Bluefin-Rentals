@@ -35,14 +35,33 @@ then **where the code enforces it** and **where customers are told**. Rules mark
   → `src/lib/db.ts#intentForBooking`, `src/lib/checkout-intent.ts#checkoutIntentAmountUpdatable`,
   `src/components/checkout/PaymentStep.tsx#PaymentStep`
 - **The security hold is stated once at checkout**, in the consent line right above Book:
-  the <!-- const:DEPOSIT_AMOUNT -->$1,500<!-- /const --> amount and when it's placed. The
+  the <!-- const:DEPOSIT_AMOUNT -->$250<!-- /const --> amount and when it's placed. The
   summary doesn't repeat it (decisions-log 89). → `src/components/checkout/PaymentStep.tsx#PaymentStep`
 - **Customers are told:** the checkout summary and the receipt page.
 
-## 2. Payment methods: cards only
+## 2. Payment methods: credit cards only
 
-- Credit and debit cards, including **Apple Pay and Google Pay** (they are cards). The
-  old "Other payment options" (Cash App, Amazon Pay, Affirm, Klarna) were removed on
+- **Credit cards only** (since 2026-12-03), including **Apple Pay**. No debit or prepaid
+  cards, for the trip, the deposit hold or any later charge. **Why:** a hold on a debit
+  card sets aside the guest's own cash, and a charge after the trip (damage, tolls) is
+  far likelier to fail on one. The owners may revisit this if it costs bookings.
+  - Every card form (checkout, the pay link, Update card) refuses debit and prepaid
+    cards as they're typed (Stripe's `disallowedCardFundingTypes`; message "Debit cards
+    are not accepted."). That check runs in the browser only, and Stripe's form lets
+    through a card whose type it can't tell.
+  - **Google Pay is off**, because Stripe can't stop a debit card being picked from it.
+    Apple Pay can be filtered for debit (not for prepaid).
+  - **The server has the last word**: a card is kept as the trip's card on file only if
+    Stripe reports it as `credit`. A debit, prepaid or unknown card that got past the
+    form can still pay, but is never saved to the trip, so the hold never goes on it.
+    The trip then has no card on file, the hold can't be placed and the lockbox code is
+    withheld until the guest adds a credit card (the trip page asks them to). Update
+    card refuses such a card outright, and a pay-link payment with one leaves the
+    existing card on file.
+  → `src/lib/card-funding.ts#isCreditCard`, `src/lib/payments.server.ts#recordBookingPaymentMethod`,
+  `src/lib/stripe-client.ts#cardElementsOptions`
+- Stated in the terms ("Payment"), the FAQ and above every card form.
+- The old "Other payment options" (Cash App, Amazon Pay, Affirm, Klarna) were removed on
   2026-09-25. **Why:** the deposit hold and every later charge need a saved card;
   Affirm can't be saved at all, and none of the others can hold a deposit for a trip's
   length.
@@ -66,7 +85,7 @@ then **where the code enforces it** and **where customers are told**. Rules mark
   → `src/lib/db.ts#checkoutIntentParams`, `src/lib/payments.server.ts#getOrCreateCustomer`
 - **What the guest agrees to** (the checkout checkbox): pay the total, and let Bluefin
   save the card and use it for this trip as the terms describe: a
-  <!-- const:DEPOSIT_AMOUNT -->$1,500<!-- /const --> refundable hold about
+  <!-- const:DEPOSIT_AMOUNT -->$250<!-- /const --> refundable hold about
   <!-- const:DEPOSIT_PLACE_BEFORE_HOURS -->24<!-- /const --> hours before pickup,
   extensions and extras they ask for, and charges for damage, mileage, fuel, tolls or
   other costs from the trip.

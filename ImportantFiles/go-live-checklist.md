@@ -15,8 +15,8 @@ their insurance (2026-12-01). What's left:
 | | Phase | State |
 |---|---|---|
 | 0 | **Fix first** | ✅ Done 2026-12-01. The 2026-11-30 Gmail password change revoked the token; a new one is in Railway and `.env`, and the 30-day sync ran. The healthchecks.io "Turo sync" check exists. |
-| 1 | **Finish rehearsing** (sandbox, laptop) | ✅ Done 2026-12-03. Tests 21–26 run for the first time, and 1, 12, 19 and 20 re-run, all passed, with the webhook answering `[200]`. Before pushing: turn the sandbox's rentbluefin.com event destination back on (1c). |
-| 2 | **Do now, still on sandbox keys** | **Payments sweep scheduled 2026-12-03** (first run 09:30 UTC answered 200), with its healthchecks.io check. Wait for CI is on. Still to do: all 10 listed cars, the CX-5 included, have the test lockbox code `0000` (checked live 2026-12-03; real codes come from the owners) and the owners confirm the deposit amount. Leaked-password protection skipped (needs Supabase Pro). |
+| 1 | **Finish rehearsing** (sandbox, laptop) | ✅ Done 2026-12-03. Tests 21–26 run for the first time, and 1, 12, 19 and 20 re-run, all passed, with the webhook answering `[200]`. Test 27 (credit cards only, the $250 hold) passed 2026-12-03. Before pushing: turn the sandbox's rentbluefin.com event destination back on (1c). |
+| 2 | **Do now, still on sandbox keys** | **Payments sweep scheduled 2026-12-03** (first run 09:30 UTC answered 200), with its healthchecks.io check. Wait for CI is on. Still to do: all 10 listed cars, the CX-5 included, have the test lockbox code `0000` (checked live 2026-12-03; real codes come from the owners). The deposit is $250, credit cards only (2026-12-03). Leaked-password protection skipped (needs Supabase Pro). |
 | 3 | **Prepare live Stripe** (nothing switches yet) | Not started, as far as we know. Extended authorization ✅ approved. |
 | 4 | **Swap day** | Waiting on 1–3 and 5. Every booking is still a test (the newest is from 2026-10-29), so the cleanup SQL applies as written. |
 | 5 | **Owners' decisions** | Insurance is decided; its details still have to go into the terms (`OD-INSURANCE`, `LR-INSURANCE`) and the trip page's "No protection plan is included" line. Also 13 other owner decisions, 8 more legal-review items, the tax permit and the accountant. |
@@ -35,7 +35,7 @@ area before deploying.
 Test locally **before** deploying anything. Untested code never goes to the live site.
 
 > **Status (2026-12-03): every test has passed.** 1–20 in October; 21–26 for the first
-> time and the re-runs of 1, 12, 19 and 20 on 2026-12-02/03. If code changes again, re-run
+> time and the re-runs of 1, 12, 19 and 20 on 2026-12-02/03; 27 on 2026-12-03. If code changes again, re-run
 > the tests that cover it, starting with `npm test` and `npm run test:e2e`.
 >
 > Rehearsal found two bugs, both fixed and committed: toggling an extra on, off and on left
@@ -137,7 +137,7 @@ happened.
 - The listener shows only `[200]`s.
 - In Supabase, the new booking's `payment_method_id` is filled in (`pm_…`), and the guest's
   profile has a `stripe_customer_id` (`cus_…`).
-- The guest trip page shows **Security deposit**: "A $1,500 refundable hold will be placed…"
+- The guest trip page shows **Security deposit**: "A $250 refundable hold will be placed…"
   and **no lockbox code** yet.
 
 Keep this booking; Test 3 uses it.
@@ -147,7 +147,7 @@ Keep this booking; Test 3 uses it.
 1. Book a trip starting **between 3 and 24 hours** from now (3 hours is the minimum) with `4242…`.
 
 **Expect:**
-- In Stripe → Payments, a **$1,500 "Uncaptured"** payment for this trip.
+- In Stripe → Payments, a **$250 "Uncaptured"** payment for this trip.
 - The guest trip page shows the hold as placed, and the **lockbox code (`0000`) shows**.
 - A "Your security hold is placed" email to the guest, including the code.
 
@@ -168,7 +168,7 @@ Keep this booking; Test 3 uses it.
 **Expect:**
 - The response includes `"holdsAttempted":1` and `"errors":[]`. (A `%` at the very end is just
   your terminal marking a missing newline.)
-- A $1,500 uncaptured payment in Stripe, the lockbox code on the trip page, and the
+- A $250 uncaptured payment in Stripe, the lockbox code on the trip page, and the
   "hold is placed" email.
 
 #### Test 4: A declined deposit
@@ -784,6 +784,29 @@ No SQL needed. You need a guest account with an inbox you can read, signed out t
 
 **Pass** if all of the above.
 
+#### Test 27: Credit cards only, and the $250 hold (added 2026-12-03) ✅ passed 2026-12-03
+No SQL needed. Use Chrome on a laptop.
+
+**Do:**
+1. On a checkout's payment step, type the Visa **debit** test card `4000 0566 5566 5556`
+   (any future date, any CVC), tick the terms box and press Book.
+2. Replace it with the **prepaid** test card `5105 1051 0510 5100` and press Book.
+3. Replace it with `4242…` and book a trip starting **between 3 and 24 hours** from now.
+4. On that trip's page, press **Update card** and type the debit card from step 1.
+
+**Expect:**
+- Below the card form: "We take credit cards only. Debit and prepaid cards can't be used."
+- No Google Pay button (Chrome would normally offer one).
+- Step 1: the card field turns red with "Debit cards are not accepted." and nothing is
+  charged (Stripe → Payments shows nothing new). Step 2: the same for prepaid.
+- Step 3: the trip books, and a **$250 "Uncaptured"** hold appears in Stripe → Payments.
+  The trip page's Security deposit says $250.
+- Step 4: the same "not accepted" message in the dialog; the trip keeps its `4242` card.
+- What the form can't catch (a card Stripe can't classify) is covered by `npm test`
+  (`tests/credit-cards-only.test.ts`).
+
+**Pass** if all of the above.
+
 ### 1c. When you're done
 
 - [ ] Stop the listener (Ctrl+C). Nothing to change back in `.env`.
@@ -843,8 +866,10 @@ the best rehearsal they'll get.
   2026-12-03). Set each one on
   its car's Vehicles page (Admin → Vehicles → the car → Lockbox code). Then open any trip page
   as an admin and check the code shows.
-- [ ] **Deposit amount.** The owners confirm <!-- const:DEPOSIT_AMOUNT -->$1,500<!-- /const -->,
-  or it's changed in `src/lib/deposit.ts#DEPOSIT_AMOUNT`.
+- [x] **Deposit amount.** <!-- const:DEPOSIT_AMOUNT -->$250<!-- /const --> (Liam, 2026-12-03;
+  was $1,500). Set in `src/lib/deposit.ts#DEPOSIT_AMOUNT`.
+- [x] **Debit cards and the deposit.** Credit cards only, no debit or prepaid (Liam,
+  2026-12-03; decisions-log 93). Built; Test 27 passed 2026-12-03.
 
 ## 3. Prepare live Stripe (nothing switches yet)
 
@@ -929,8 +954,8 @@ everyone. Do it in one sitting, in this order. Have the live `sk_live_…`/`pk_l
   2. Sign up as a fresh **non-admin** guest. Your owner account gets owner terms when it
      cancels its own trip, which hides problems.
   3. Verify your real licence. Book a cheap trip starting **3–24 hours** from now, so the
-     $1,500 deposit hold is placed straight away. The card needs that much available.
-  4. Check: the payment and an **Uncaptured** $1,500 hold in live Stripe; the lockbox code on
+     $250 deposit hold is placed straight away. The card needs that much available.
+  4. Check: the payment and an **Uncaptured** $250 hold in live Stripe; the lockbox code on
      the trip page; the welcome and "hold placed" emails; Developers → Events → no pending
      deliveries.
   5. Cancel from the guest trip page **within the free window**. Check: a full refund in

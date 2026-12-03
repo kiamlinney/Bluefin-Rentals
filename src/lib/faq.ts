@@ -43,7 +43,7 @@ export const FAQS: FaqItem[] = [
     {
         question: 'What do I need in order to book?',
         answer:
-            "A valid driver's license and a credit or debit card. Your license is verified through Stripe Identity during checkout — you'll photograph the front and back and take a selfie, and it's usually confirmed within a minute.",
+            "A valid driver's license and a credit card. We don't accept debit or prepaid cards. Your license is verified through Stripe Identity during checkout — you'll photograph the front and back and take a selfie, and it's usually confirmed within a minute.",
     },
     {
         question: 'What is the minimum age to rent?',

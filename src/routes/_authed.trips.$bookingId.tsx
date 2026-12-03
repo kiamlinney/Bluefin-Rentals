@@ -235,6 +235,7 @@ function TripPage() {
                             bookingId={booking.id}
                             deposit={payments.deposit}
                             card={payments.card}
+                            hasCard={payments.hasCard}
                             voice="guest"
                             tripStart={booking.start_time}
                             tripEnd={booking.end_time}

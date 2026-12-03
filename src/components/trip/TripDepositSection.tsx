@@ -18,6 +18,7 @@ import {
     type DepositState,
 } from '@/lib/deposit'
 import { formatBusinessDateTime } from '@/lib/dates'
+import { CREDIT_CARDS_ONLY_MESSAGE } from '@/lib/card-funding'
 import { TripSection } from './TripSection'
 import { CardUpdateDialog } from './CardUpdateDialog'
 import {
@@ -48,6 +49,7 @@ export function TripDepositSection({
     bookingId,
     deposit,
     card,
+    hasCard,
     voice,
     tripStart,
     tripEnd,
@@ -57,6 +59,8 @@ export function TripDepositSection({
     bookingId: string
     deposit: TripDeposit
     card: { brand: string; last4: string } | null
+    /** A credit card is on file. A debit or prepaid card is never saved (card-funding.ts). */
+    hasCard: boolean
     voice: 'guest' | 'host'
     tripStart: string
     tripEnd: string
@@ -80,6 +84,9 @@ export function TripDepositSection({
             : `${whose} ${card.brand.charAt(0).toUpperCase()}${card.brand.slice(1)} card ending ${card.last4}`
         : `${whose} card on file`
     const releaseAt = formatBusinessDateTime(depositReleaseAt(new Date(tripEnd)))
+    // Owed a hold, with nothing to place it on: the guest paid with a card that
+    // isn't a credit card, so it wasn't kept.
+    const needsCard = !hasCard && (deposit.state === 'not-yet' || deposit.state === 'missing')
 
     const run = async (fn: () => Promise<unknown>, done?: string) => {
         setWorking(true)
@@ -103,7 +110,7 @@ export function TripDepositSection({
             action={
                 !isHost && active && deposit.state !== 'done' ? (
                     <button type="button" className={linkButton} onClick={() => setUpdatingCard(true)}>
-                        Update card
+                        {hasCard ? 'Update card' : 'Add card'}
                     </button>
                 ) : undefined
             }
@@ -114,7 +121,17 @@ export function TripDepositSection({
                 </p>
             )}
 
-            {deposit.state === 'not-yet' && (
+            {active && needsCard && (
+                <div className="bg-amber-100 border border-amber-700 rounded-xl p-3 text-sm text-ink max-w-md">
+                    {isHost ? (
+                        <>No credit card is on file, so the {amount} hold can't be placed and the lockbox code is withheld from the guest. They can add one on their trip page, or you can waive the deposit.</>
+                    ) : (
+                        <>Your trip needs a credit card for its {amount} security hold. {CREDIT_CARDS_ONLY_MESSAGE} Add one here; your lockbox code is sent once the hold is placed.</>
+                    )}
+                </div>
+            )}
+
+            {deposit.state === 'not-yet' && !needsCard && (
                 <p className="text-sm text-muted max-w-md">
                     A {amount} refundable hold will be placed on {cardText} about {DEPOSIT_PLACE_BEFORE_HOURS} hours
                     before pickup ({formatBusinessDateTime(depositPlaceAt(new Date(tripStart)))}).
@@ -139,7 +156,7 @@ export function TripDepositSection({
                 </p>
             )}
 
-            {deposit.state === 'missing' && (
+            {deposit.state === 'missing' && !needsCard && (
                 <div className="bg-amber-100 border border-amber-700 rounded-xl p-3 text-sm text-ink max-w-md">
                     {isHost ? (
                         <>No hold is in place{hold?.failure_message ? ` — last attempt: "${hold.failure_message}"` : ''}. The lockbox code is withheld from the guest. The system retries every {DEPOSIT_RETRY_AFTER_HOURS} hours; the guest has been asked to update their card.</>

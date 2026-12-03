@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { finishChargePayment, finishTripCardUpdate, startTripCardUpdate } from '@/lib/payments'
-import { paymentElementOptions, stripeAppearance, stripePromise } from '@/lib/stripe-client'
+import { cardElementsOptions, paymentElementOptions, stripePromise } from '@/lib/stripe-client'
 import { DEPOSIT_PLACE_BEFORE_HOURS, formatDepositAmount } from '@/lib/deposit'
+import { CREDIT_CARDS_ONLY_MESSAGE } from '@/lib/card-funding'
 import { DialogError, ModalShell, primaryButtonClass, secondaryButtonClass } from './ModalShell'
 
 // Replacing the card on a trip — usually because the security hold was declined
@@ -50,7 +51,7 @@ export function CardUpdateDialog({
     return (
         <ModalShell title="Update your card" onClose={onClose} busy={busy}>
             <p className="text-sm text-muted">
-                This card will be saved to your trip and used as the terms describe: the{' '}
+                {CREDIT_CARDS_ONLY_MESSAGE} This card will be saved to your trip and used as the terms describe: the{' '}
                 {formatDepositAmount()} security hold placed about {DEPOSIT_PLACE_BEFORE_HOURS} hours
                 before pickup, and any extensions, extras or other trip charges. See the{' '}
                 <Link to="/policies/terms" target="_blank" className="underline text-pine-500">
@@ -65,7 +66,7 @@ export function CardUpdateDialog({
             {clientSecret && (
                 // Keyed on the secret: a fresh SetupIntent needs a fresh
                 // Elements instance, since Stripe.js won't re-point a mounted one.
-                <Elements key={clientSecret} stripe={stripePromise} options={{ clientSecret, appearance: stripeAppearance }}>
+                <Elements key={clientSecret} stripe={stripePromise} options={{ clientSecret, ...cardElementsOptions }}>
                     <CardForm
                         bookingId={bookingId}
                         onClose={onClose}

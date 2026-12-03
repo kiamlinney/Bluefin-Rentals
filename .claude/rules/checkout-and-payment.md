@@ -13,6 +13,8 @@ paths:
   - "src/lib/geocode.ts"
   - "src/lib/checkout-*.ts"
   - "src/lib/stripe-client.ts"
+  - "src/lib/card-funding.ts"
+  - "tests/credit-cards-only.test.ts"
   - "src/lib/identity*.ts"
   - "src/lib/eligibility.server.ts"
   - "src/lib/payments.server.ts"
@@ -84,6 +86,24 @@ paths:
   the page shows, and `createCheckoutSession` still enforces both. A `createCheckoutSession`
   failure re-asks it, since a licence's DOB can differ from the typed one.
 - **Cards only, and every card is saved.** `PAYMENT_METHOD_TYPES` in `db.ts` is `['card']` (Apple Pay / Google Pay are cards). **No Link** (Liam, 2026-10-21). Stripe adds `link` to card intents by itself, and Link brings a "Bank" option. Every `PaymentElement` takes `paymentElementOptions` (`src/lib/stripe-client.ts`, `wallets.link: 'never'`), and Link should be off in each Stripe account's Dashboard too. The e2e sandbox deliberately keeps Link on, so `checkout.spec.ts#expectCardsOnly` fails if the code stops hiding it. The "Other payment options" (Cash App / Affirm / Klarna / Amazon Pay) were removed on 2026-09-25 because the deposit hold and every later charge need a saved card, and Affirm can't be saved at all. Every checkout intent is created with the guest's Stripe Customer and `setup_future_usage: 'off_session'` (`checkoutIntentParams`); `intentForBooking` rebuilds any older intent that lacks either, so no booking can be paid without its card being kept. The checkout consent line in `PaymentStep.tsx` is the guest's authorization for that — change it only together with `/policies/terms`.
+- **Credit cards only: no debit, no prepaid** (owners, 2026-12-03, decisions-log 93; "we may
+  change later if this impacts us"). Two halves, both needed:
+  - **Browser:** every Elements group spreads `cardElementsOptions` (`stripe-client.ts`), which
+    sets `disallowedCardFundingTypes` from `REFUSED_CARD_FUNDING` (`card-funding.ts`). Stripe's
+    form then shows "Debit cards are not accepted." and `elements.submit()` fails with
+    `card_funding_blocked` (checked against the sandbox on Stripe.js `dahlia`, 2026-12-03).
+    The option is missing from `@stripe/stripe-js`'s types (10.5 too), which is why it's a
+    spread, not typed. **Google Pay is `never`**: Stripe can't filter debit out of it. Apple
+    Pay can't filter prepaid; unknown funding always passes the form.
+  - **Server:** `recordBookingPaymentMethod` keeps a card only if `card.funding === 'credit'`
+    (`isCreditCard`). Checkout, Update card and the pay link all go through it. A non-credit
+    card that slipped past can pay but never becomes the card on file. `finishCardUpdate`
+    throws `CREDIT_CARDS_ONLY_MESSAGE`, and the pay link leaves the old card in place.
+    `TripDepositSection` (`hasCard`) asks the guest for a credit card when there's none.
+  - **Why not block before paying on the server:** that needs a ConfirmationToken and
+    server-side confirmation in deferred-intent mode, which would rewrite the in-place
+    amount update. Not worth it for the rare card the form misses.
+  - Stripe test cards: debit `4000 0566 5566 5556`, prepaid `5105 1051 0510 5100`.
 - **Every payment method must settle inside `PENDING_HOLD_MS`.** `us_bank_account` (ACH) was removed and must not come back without first changing how a booking holds a car: ACH sits in `processing` for ~4 business days, so the 1-hour hold lapses, the sweep marks the row `expired`, someone else books those dates, and when the debit finally clears the webhook's `payment_intent.succeeded` — which matches on `stripe_payment_intent_id` with no status filter — revives the expired row to `confirmed`. Two paid bookings, one car. (Reviving `expired` rows is correct for a late *card* payment; see below.) ACH can also bounce after the guest has driven off. Anything enabled in the Stripe dashboard is irrelevant unless it is also in that list.
 - `src/routes/api/stripe-webhook.ts` is the source of truth for confirming payment: it verifies the Stripe signature against the **raw request body** (must call `request.text()` before any JSON parsing) and flips bookings to `confirmed` on `payment_intent.succeeded` / `charge.succeeded` (handled as a backup path since event ordering isn't guaranteed). `confirmBooking` in `db.ts` is a client-driven fallback that checks the PaymentIntent status directly.
   - **Which statuses a succeeded checkout payment may confirm is `checkoutPaymentEffect`** (`src/lib/booking-status.ts`): `pending`/`expired`/`failed` confirm, `canceled`/`completed` never do. The webhook and `confirmBooking` both use it. **`confirmBooking` had no status filter until 2026-10-07** — it's callable directly, so a guest could cancel inside the free window, keep the full refund, call it with their succeeded intent and get the trip back (hold, welcome email, lockbox code). Any new confirmation path takes the same rule.
@@ -141,7 +161,7 @@ For the same reason `getBookingById`'s fallback treats `expired` as revivable al
   - **The summary keeps its itemised rows** (days, discounts, fees, extras, tax, Trip total).
     A clickable car-page-style trip box opening `PriceBreakdown` was tried on 2026-10-28 and
     reverted the same day at Liam's request.
-  - **The $1,500 hold is stated once**, in the consent line above Book (decisions-log 89). Don't
+  - **The deposit hold is stated once**, in the consent line above Book (decisions-log 89). Don't
     repeat it in the summary.
   - No "Tick the box above to book" hint (Liam: the button is obviously the booking button).
   - **Loading lives inside the Book button only** (`Spinner` + "Updating your total…" /

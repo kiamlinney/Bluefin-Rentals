@@ -150,9 +150,9 @@ function TermsOfService() {
 
             <Section id="payment">
                 <p>
-                    When you book, you pay the trip total shown at checkout, by credit or debit card (including
-                    Apple Pay and Google Pay). Payments are processed by Stripe; {BUSINESS.name} never sees or
-                    stores your full card number.
+                    When you book, you pay the trip total shown at checkout, by credit card (including Apple Pay).
+                    We don't accept debit or prepaid cards, for the trip, the security deposit or any later charge.
+                    Payments are processed by Stripe; {BUSINESS.name} never sees or stores your full card number.
                 </p>
                 <p>
                     By booking, you authorize {BUSINESS.legalName} to save the card you pay with and to charge it,
@@ -166,7 +166,7 @@ function TermsOfService() {
                 </ul>
                 <p>
                     The saved card is used only for the trip you booked with it. You can replace it at any time from
-                    your trip page; the new card is then used instead. We email you a receipt for every charge.
+                    your trip page with another credit card; the new card is then used instead. We email you a receipt for every charge.
                 </p>
             </Section>
 
@@ -174,9 +174,8 @@ function TermsOfService() {
                 <p>
                     Every trip has a refundable security deposit of <span className="font-semibold">{deposit}</span>.
                     About {DEPOSIT_PLACE_BEFORE_HOURS} hours before pickup, or straight away if you book closer to
-                    pickup than that, we place a hold for this amount on your card. A hold is not a charge: the money
-                    stays in your account but is unavailable to you while the hold is in place. On a debit card, that
-                    means the funds are set aside from your balance.
+                    pickup than that, we place a hold for this amount on your card. A hold is not a charge: it lowers
+                    your available credit while it's in place.
                 </p>
                 <p>
                     Card holds expire on their own after a period set by the card network. On longer trips we place a

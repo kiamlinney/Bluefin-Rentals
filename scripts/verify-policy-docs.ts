@@ -6,7 +6,7 @@
 // Two checks, both failing the script:
 //
 //  1. Every number tagged in a document —
-//         <!-- const:DEPOSIT_AMOUNT -->$1,500<!-- /const -->
+//         <!-- const:DEPOSIT_AMOUNT -->$250<!-- /const -->
 //     — must equal what the constant says right now. Change a constant and
 //     forget the document, and this fails.
 //

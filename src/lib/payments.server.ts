@@ -54,6 +54,7 @@ import {
     type ExtensionQuote,
 } from './extension.ts'
 import { calculateTax, taxContextFromQuote, type TaxContext, type TaxLine } from './tax.ts'
+import { CREDIT_CARDS_ONLY_MESSAGE, isCreditCard } from './card-funding.ts'
 import { storedQuote } from './receipt.ts'
 import { buildOverrideMap, wallClockToUtcIso } from './pricing.ts'
 import { BUSINESS_CLOSE_MINUTES, BUSINESS_OPEN_MINUTES, SLOT_MINUTES } from './availability.ts'
@@ -184,13 +185,28 @@ export async function getOrCreateCustomer(admin: AdminClient, userId: string): P
     return winner.stripe_customer_id as string
 }
 
-/** Records the card this booking's later charges and hold go on. */
+/**
+ * Records the card this booking's later charges and hold go on, if it's a
+ * credit card. Returns false, recording nothing, for any other card.
+ *
+ * Every card form refuses debit and prepaid cards, but only in the browser,
+ * and it lets through a card Stripe can't classify. This is the check that
+ * holds: a debit card that got past it can pay, but never becomes the card on
+ * file, so the hold is never placed on it. The trip then has no card, and the
+ * guest is asked for one (TripDepositSection).
+ */
 export async function recordBookingPaymentMethod(
     admin: AdminClient,
     bookingId: string,
     paymentMethodId: string,
     customerId: string | null,
-): Promise<void> {
+): Promise<boolean> {
+    const paymentMethod = await getStripe().paymentMethods.retrieve(paymentMethodId)
+    if (!isCreditCard(paymentMethod.card?.funding)) {
+        console.warn(`[payments] not saving card ${paymentMethodId} on ${bookingId}: ${paymentMethod.card?.funding ?? 'not a card'}`)
+        return false
+    }
+
     const { error } = await admin.from('bookings').update({ payment_method_id: paymentMethodId }).eq('id', bookingId)
     if (error) throw new Error(error.message)
 
@@ -199,6 +215,7 @@ export async function recordBookingPaymentMethod(
             .update(customerId, { invoice_settings: { default_payment_method: paymentMethodId } })
             .catch((err: any) => console.warn('[payments] could not set default card:', err?.message))
     }
+    return true
 }
 
 /**
@@ -1035,7 +1052,7 @@ async function applyDepositEffects(admin: AdminClient, charge: ChargeRow): Promi
         // A hold that landed after its trip stopped being one: the sweep or the
         // trip page started placing it just as the trip was cancelled, or the
         // guest finished their bank's check afterwards. Let it go straight
-        // away, silently — "your $1,500 hold is placed" for a cancelled trip is
+        // away, silently — "your hold is placed" for a cancelled trip is
         // the email this exists to prevent.
         const { data: booking } = await admin.from('bookings').select('status').eq('id', charge.booking_id).maybeSingle()
         if (booking && !depositHoldBelongs(booking.status)) {
@@ -1666,7 +1683,7 @@ export async function finishCardUpdate(
     const pm = idOf(setupIntent.payment_method as any)
     const customer = idOf(setupIntent.customer as any)
     if (!pm) throw new Error('The card was not saved.')
-    await recordBookingPaymentMethod(admin, bookingId, pm, customer)
+    if (!(await recordBookingPaymentMethod(admin, bookingId, pm, customer))) throw new Error(CREDIT_CARDS_ONLY_MESSAGE)
 
     return ensureDepositHold(admin, bookingId, { onSession: true, force: true, initiatedBy: 'guest' })
 }

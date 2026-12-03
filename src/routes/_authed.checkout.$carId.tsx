@@ -1,6 +1,6 @@
 import { createFileRoute, redirect, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { stripeAppearance, stripePromise } from '@/lib/stripe-client'
+import { stripePromise } from '@/lib/stripe-client'
 import {
     getCarById,
     getCarPriceOverrides,
@@ -570,7 +570,6 @@ function CheckoutFlow() {
                     {step === 'payment' && (
                         <PaymentSection
                             stripePromise={stripePromise}
-                            appearance={stripeAppearance}
                             loading={isLoading}
                             error={paymentError}
                             onRetry={() => setRetryCount(n => n + 1)}

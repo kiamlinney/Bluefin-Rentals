@@ -11,6 +11,8 @@
 //   pm_ok       succeeds (or authorizes, with manual capture)
 //   pm_decline  declined (StripeCardError)
 //   pm_3ds      needs 3D Secure: requires_action on-session, a decline off-session
+//   pm_debit, pm_prepaid, pm_unknown  pay like pm_ok, with that card.funding
+//               (every other card is credit)
 
 let counter = 0
 const nextId = (prefix: string) => `${prefix}_test_${++counter}`
@@ -245,7 +247,11 @@ export class FakeStripe {
     }
 
     paymentMethods = {
-        retrieve: async (id: string) => ({ id, type: 'card', card: { brand: 'visa', last4: '4242' } }),
+        retrieve: async (id: string) => ({
+            id,
+            type: 'card',
+            card: { brand: 'visa', last4: '4242', funding: /^pm_(debit|prepaid|unknown)$/.test(id) ? id.slice(3) : 'credit' },
+        }),
     }
 
     setupIntents = {

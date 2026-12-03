@@ -2,6 +2,7 @@
 // takes a card — checkout, the pay page, updating a trip's card and extending
 // a trip.
 import { loadStripe, type StripePaymentElementOptions } from '@stripe/stripe-js'
+import { REFUSED_CARD_FUNDING } from './card-funding'
 
 // loadStripe is called once at module level — NOT inside a component.
 // If it were inside a component, a new Stripe instance would be created
@@ -40,9 +41,21 @@ export const stripeAppearance = {
     },
 }
 
-// The options every PaymentElement on the site takes, so the three forms that
-// take a card can't drift apart. Module level for the same identity reason as
-// the appearance above.
+// The options every Elements group on the site takes, beside its client secret,
+// so the three forms that take a card can't drift apart.
+//
+// Credit cards only (src/lib/card-funding.ts): the card form refuses debit and
+// prepaid cards as they're typed. This is a browser check, and Stripe's form
+// lets through a card whose type it can't tell, so the server has the last
+// word (recordBookingPaymentMethod). `disallowedCardFundingTypes` is in
+// Stripe.js but not yet in @stripe/stripe-js's types, so it isn't typed here.
+export const cardElementsOptions = {
+    appearance: stripeAppearance,
+    disallowedCardFundingTypes: [...REFUSED_CARD_FUNDING],
+}
+
+// The options every PaymentElement on the site takes. Module level for the
+// same identity reason as the appearance above.
 //
 // Link is off: we take cards only. Stripe adds Link to card-only intents on its
 // own, and Link brings its bank-account option ("Bank", sometimes with a cash
@@ -50,7 +63,9 @@ export const stripeAppearance = {
 // Payment methods) is the other half; this covers an account where it was
 // left on.
 //
-// Apple Pay and Google Pay are cards, and show when the device supports them.
+// Google Pay is off too: Stripe can't stop a debit card being picked from it
+// (it can from Apple Pay), so it was the easy way round credit cards only.
+// Apple Pay shows when the device supports it.
 export const paymentElementOptions: StripePaymentElementOptions = {
-    wallets: { applePay: 'auto', googlePay: 'auto', link: 'never' },
+    wallets: { applePay: 'auto', googlePay: 'never', link: 'never' },
 }

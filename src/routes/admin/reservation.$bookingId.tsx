@@ -369,6 +369,7 @@ function ReservationDetailsPage() {
                             bookingId={booking.id}
                             deposit={payments.deposit}
                             card={payments.card}
+                            hasCard={payments.hasCard}
                             voice="host"
                             tripStart={booking.start_time}
                             tripEnd={booking.end_time}

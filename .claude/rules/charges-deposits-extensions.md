@@ -54,7 +54,10 @@ browser pages import** — type-only imports are fine.
   inspecting the car, often the same day, and customer copy says "once we've inspected the
   car, no later than 48 hours after return". **Keep holding** (`setDepositKeepHolding`)
   emails the guest, because the terms promise it; the switch is a conditional update so a
-  double click sends once. Capture is partial-allowed, once only.
+  double click sends once. Capture is partial-allowed, once only. **$250 since 2026-12-03** (was
+  $1,500), and **only ever on a credit card**: a trip whose card isn't credit has no
+  `payment_method_id`, so `ensureDepositHold` answers `no-card` (see "Credit cards only" in
+  `.claude/rules/checkout-and-payment.md`).
 - **Extensions** (`startExtension`, pricing in `src/lib/extension.ts`): automatic if free,
   a held request inside `EXTENSION_REQUEST_CUTOFF_MINUTES` of the end (never when an owner
   extends a guest's trip), refused if any added time is taken. The `booking_extensions` row is inserted before charging so the time is held;

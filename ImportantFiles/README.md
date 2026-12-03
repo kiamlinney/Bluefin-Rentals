@@ -36,7 +36,7 @@ to review and to hold the code to. The customer-facing pages (`/policies/terms`,
 2. **Code is referenced by file and symbol name**, e.g. `src/lib/deposit.ts` → `DEPOSIT_AMOUNT`,
    not by line number, because line numbers move every edit.
 3. **Numbers are tagged against their constants.** A figure written as
-   `<!-- const:DEPOSIT_AMOUNT -->$1,500<!-- /const -->` is checked by
+   `<!-- const:DEPOSIT_AMOUNT -->$250<!-- /const -->` is checked by
    `scripts/verify-policy-docs.ts`, which fails if the document and the code ever disagree,
    or if a referenced symbol no longer exists:
 

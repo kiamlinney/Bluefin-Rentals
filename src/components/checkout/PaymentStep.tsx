@@ -5,6 +5,7 @@ import { checkCheckoutStillBookable, confirmBooking } from '@/lib/db'
 import { BUSINESS, CONTACT_PHONE } from '@/lib/business'
 import { DEPOSIT_PLACE_BEFORE_HOURS, formatDepositAmount } from '@/lib/deposit'
 import { paymentElementOptions } from '@/lib/stripe-client'
+import { CREDIT_CARDS_ONLY_MESSAGE } from '@/lib/card-funding'
 import { FieldAlert } from '@/components/FieldAlert.tsx'
 import { Spinner } from '@/components/Spinner.tsx'
 import { CAR_TAKEN_MESSAGE, needsNewTripTimes } from '@/lib/availability'
@@ -235,10 +236,12 @@ export function PaymentStep({
                     src/lib/db.ts. In card mode that means the card fields render bare,
                     which is the whole point; nothing here filters them.
 
-                    Apple Pay and Google Pay show automatically when the device and
-                    browser support them.
+                    Apple Pay shows automatically when the device and browser support
+                    it. Google Pay is off, and debit and prepaid cards are refused
+                    (credit cards only, see cardElementsOptions in stripe-client.ts).
                 */}
                 <PaymentElement options={paymentElementOptions} />
+                <p className="text-xs text-muted mt-3">{CREDIT_CARDS_ONLY_MESSAGE}</p>
             </div>
 
             <label className="flex items-start gap-3 mt-6 cursor-pointer">

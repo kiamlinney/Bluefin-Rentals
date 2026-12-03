@@ -11,15 +11,15 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // ▶▶ DEPOSIT AMOUNT — EXPECTED TO CHANGE ◀◀
 //
-// Set by the owners on 2026-09-25 as a starting figure, "most likely going to
-// change". This is the one place it lives. Changing it changes the checkout
+// Set by the owners on 2026-09-25 as a starting figure ($1,500), "most likely
+// going to change"; lowered to $250 on 2026-12-03. This is the one place it lives. Changing it changes the checkout
 // consent line, the terms, the FAQ and every hold placed from then on — holds
 // already placed keep the amount they were placed for.
 //
 // After editing it, run `node --experimental-strip-types
 // scripts/verify-policy-docs.ts` and update ImportantFiles/deposit.md.
 // ═══════════════════════════════════════════════════════════════════════════
-export const DEPOSIT_AMOUNT = 1500
+export const DEPOSIT_AMOUNT = 250
 
 // How far ahead of pickup the hold is placed. A trip booked closer to pickup
 // than this gets its hold as soon as its payment confirms.
@@ -89,7 +89,7 @@ export type DepositState =
     /** Released, captured, or past the window. */
     | 'done'
 
-/** "$1,500" — the one way the amount is written in copy. */
+/** "$250" — the one way the amount is written in copy. */
 export function formatDepositAmount(amount: number = DEPOSIT_AMOUNT): string {
     return `$${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`
 }
