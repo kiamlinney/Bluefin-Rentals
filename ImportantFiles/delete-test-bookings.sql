@@ -11,7 +11,8 @@
 --   ON DELETE CASCADE   trip_media, booking_extras, booking_additional_drivers
 -- booking_extras and booking_extensions also point at booking_charges, so they
 -- go before the charges. booking_charges.renews_charge_id is ON DELETE SET NULL,
--- so charges can go in any order. No table has a delete trigger.
+-- so charges can go in any order. No table has a delete trigger. (All of this
+-- re-checked against the live database on 2026-12-03: still exactly these seven.)
 --
 -- Not touched: uploaded trip photos stay in Storage (delete those folders in
 -- the dashboard), and the Stripe sandbox keeps its PaymentIntents and Customers.
@@ -24,6 +25,35 @@
 -- version of this file, which left the commit to a second run, deleted nothing.)
 -- Everything between begin and commit happens together or not at all. To try a
 -- section without keeping the result, change its `commit;` to `rollback;`.
+
+
+-- ── C. Any bookings you choose, by id (use this one) ────────────────────────
+-- Put the ids on the `insert` line, one ('…') per booking, comma-separated.
+-- Nothing else needs editing. The editor may ask whether to enable RLS for the
+-- `create table`: it's a temporary table, so either answer is fine.
+-- A booking with a security hold still on the card leaves that hold in the
+-- Stripe sandbox; it drops off by itself within about a week.
+
+create temp table bookings_to_delete (id uuid primary key);
+insert into bookings_to_delete (id) values
+    ('PASTE-FIRST-ID-HERE'),
+    ('PASTE-SECOND-ID-HERE');
+
+begin;
+
+delete from public.reviews                    where booking_id in (select id from bookings_to_delete);
+delete from public.booking_vehicle_swaps      where booking_id in (select id from bookings_to_delete);
+delete from public.booking_extras             where booking_id in (select id from bookings_to_delete);
+delete from public.booking_extensions         where booking_id in (select id from bookings_to_delete);
+delete from public.booking_additional_drivers where booking_id in (select id from bookings_to_delete);
+delete from public.trip_media                 where booking_id in (select id from bookings_to_delete);
+delete from public.booking_charges            where booking_id in (select id from bookings_to_delete);
+delete from public.bookings                   where id         in (select id from bookings_to_delete);
+
+commit;
+
+-- The result the editor shows. Expect still_there = 0.
+select count(*) as still_there from public.bookings where id in (select id from bookings_to_delete);
 
 
 -- ── A. The two test bookings overlapping Turo trips (2026-10-12) ─────────────

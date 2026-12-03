@@ -15,7 +15,7 @@ their insurance (2026-12-01). What's left:
 | | Phase | State |
 |---|---|---|
 | 0 | **Fix first** | ✅ Done 2026-12-01. The 2026-11-30 Gmail password change revoked the token; a new one is in Railway and `.env`, and the 30-day sync ran. The healthchecks.io "Turo sync" check exists. |
-| 1 | **Finish rehearsing** (sandbox, laptop) | Tests 1–24 passed (21–24 on 2026-12-02/03). **To run: 25–26. To re-run, because their code changed since: 1, 12, 19, 20** (see the 1b status). |
+| 1 | **Finish rehearsing** (sandbox, laptop) | Tests 1–26 passed (21–26 on 2026-12-02/03). **To re-run, because their code changed since: 1, 12, 19, 20** (see the 1b status). |
 | 2 | **Do now, still on sandbox keys** | Not started (checked live 2026-12-01): **the payments sweep isn't scheduled**, 8 of the 9 listed cars still have lockbox code `0000`, and the **Mazda CX-5 (car 14) has no code at all**. Leaked-password protection is off. Wait for CI: unknown. |
 | 3 | **Prepare live Stripe** (nothing switches yet) | Not started, as far as we know. Extended authorization ✅ approved. |
 | 4 | **Swap day** | Waiting on 1–3 and 5. Every booking is still a test (the newest is from 2026-10-29), so the cleanup SQL applies as written. |
@@ -34,11 +34,9 @@ area before deploying.
 
 Test locally **before** deploying anything. Untested code never goes to the live site.
 
-> **Status (2026-12-03): Tests 1–20 passed in October; 21–24 passed 2026-12-02/03.** Start
-> with `npm test` and `npm run test:e2e` (automatic, a few minutes).
->
-> **Still to run:** **25** (owners extending and adding extras), **26** (checkout keeps the
-> card, forgot password, and since 2026-12-03 step 6, no rate choice within 24 hours).
+> **Status (2026-12-03): Tests 1–20 passed in October; 21–26 passed 2026-12-02/03.** Start
+> with `npm test` and `npm run test:e2e` (automatic, a few minutes). Only the re-runs below
+> are left.
 >
 > Rehearsal found two bugs, both fixed and committed: toggling an extra on, off and on left
 > Book refusing forever (Test 21, pre-launch audit item P), and the refundable rate showed an
