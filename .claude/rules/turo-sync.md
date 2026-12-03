@@ -33,6 +33,15 @@ then the 30-day Sync. The token doesn't otherwise expire: the OAuth app is "In p
 and the sync uses it every 15 minutes. Per-email errors (an unknown template) still only log,
 and don't count as a failed run. `tests/healthcheck.test.ts`, mutation-checked.
 
+**A failed database read throws with Supabase's own error** (`describeDbError`: message, code,
+details, hint), never a bare message. On 2026-12-03, the day the payments sweep was first
+scheduled at the same minutes, about one run in six failed with "Could not load cars". The code
+had thrown away Supabase's error, so the cause was unknown. The real error is now in the 500
+response, which pg_net stores: `select created, status_code, content from net._http_response
+where status_code <> 200 order by created desc`. It's in Railway's log line too. healthchecks.io
+still gets only generic wording. The sweep was moved 7 minutes off the sync the same day.
+**Status 2026-12-03: cause not yet known.** Fill it in here once a failure has been read.
+
 **What each email does is decided by its `Notification-Name` header (`turoEmailKind`), never by "it has trip dates".** The old rule stored a Turo-initiated cancellation as a booking and applied a renter's change request before it was answered.
 
 | Kind | Notification-Name | Sync does |

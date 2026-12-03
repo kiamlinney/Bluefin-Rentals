@@ -118,6 +118,19 @@ function findPlainText(payload: any): string | null {
     return null
 }
 
+/**
+ * Everything Supabase says about a failed request, on one line. A network
+ * failure reads "TypeError: fetch failed" in `message`, and only `details`
+ * says why (a reset connection, a timeout), so all four parts are kept.
+ */
+export function describeDbError(error: { message?: string; code?: string; details?: string; hint?: string } | null | undefined): string {
+    if (!error) return 'no error returned'
+    const parts = [error.message, error.code && `code ${error.code}`, error.details, error.hint]
+        .filter((part): part is string => Boolean(part && String(part).trim()))
+        .map(part => String(part).replace(/\s+/g, ' ').trim())
+    return (parts.join(' | ') || 'no error message').slice(0, 500)
+}
+
 export async function runTuroSync(supabase: Db, lookbackDays: number): Promise<TuroSyncResult> {
     const oauth2Client = new auth.OAuth2(
         process.env.GMAIL_CLIENT_ID,
@@ -126,10 +139,15 @@ export async function runTuroSync(supabase: Db, lookbackDays: number): Promise<T
     oauth2Client.setCredentials({ refresh_token: process.env.GMAIL_REFRESH_TOKEN })
     const gmail = gmailApi({ version: 'v1', auth: oauth2Client })
 
-    const { data: carRows } = await supabase
+    // A failed read throws with Supabase's own error, never a bare "Could not
+    // load cars": on 2026-12-03 about one run in six failed here, and the
+    // discarded error was the only clue to why. The cron route stores the
+    // message in the 500 response (net._http_response); healthchecks.io only
+    // gets generic wording (turoSyncFailureReason).
+    const { data: carRows, error: carsError } = await supabase
         .from('cars')
         .select('id, make, model, year, is_available, license_plate')
-    if (!carRows) throw new Error('Could not load cars')
+    if (!carRows) throw new Error(`Could not load cars: ${describeDbError(carsError)}`)
     const cars: SyncCar[] = carRows
     const carsById = new Map(cars.map(car => [car.id, car]))
 
@@ -137,8 +155,12 @@ export async function runTuroSync(supabase: Db, lookbackDays: number): Promise<T
     // never fetched again. Older emails about a stored trip, and emails that are
     // never stored (reminders, swaps, cancellations), are re-read each run while
     // they're in the window; applying them is a no-op the second time.
-    const { data: existing } = await supabase.from('turo_bookings').select('gmail_message_id')
-    const alreadySynced = new Set(existing?.map(r => r.gmail_message_id) ?? [])
+    //
+    // A failed read stops the run rather than carrying on with an empty set,
+    // which would re-read every email in the window as if none were stored.
+    const { data: existing, error: existingError } = await supabase.from('turo_bookings').select('gmail_message_id')
+    if (!existing) throw new Error(`Could not load stored Turo trips: ${describeDbError(existingError)}`)
+    const alreadySynced = new Set(existing.map(r => r.gmail_message_id))
 
     // Paginated: a single list() call only returns one page, and anything past
     // it used to be silently dropped.

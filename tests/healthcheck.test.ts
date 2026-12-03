@@ -93,6 +93,27 @@ describe('the Turo sync reports to its check', () => {
 
         expect(res.status).toBe(200)
     })
+
+    // 2026-12-03: about one run in six failed with a bare "Could not load cars",
+    // because the code dropped Supabase's error. The cause has to reach the
+    // stored response (net._http_response), and must not reach healthchecks.io.
+    it("keeps the database's own error when a read fails, out of the ping", async () => {
+        const realFrom = h.db.from.bind(h.db)
+        const failedRead = { data: null, error: { message: 'TypeError: fetch failed', details: 'ECONNRESET', hint: '', code: '' } }
+        vi.spyOn(h.db, 'from').mockImplementation(((table: string) =>
+            table === 'cars'
+                ? { select: () => Promise.resolve(failedRead) }
+                : realFrom(table)) as any)
+
+        const res = await cron(TuroCron, '/api/cron/sync-turo')
+        const body = await res.text()
+
+        expect(res.status).toBe(500)
+        expect(body).toBe('Turo sync failed: Could not load cars: TypeError: fetch failed | ECONNRESET')
+        expect(pings()).toHaveLength(1)
+        expect(pings()[0].url).toBe(`${TURO_CHECK}/fail`)
+        expect(pings()[0].body).not.toContain('ECONNRESET')
+    })
 })
 
 describe('the payments sweep reports to its own check', () => {

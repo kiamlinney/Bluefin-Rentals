@@ -16,7 +16,7 @@ their insurance (2026-12-01). What's left:
 |---|---|---|
 | 0 | **Fix first** | ✅ Done 2026-12-01. The 2026-11-30 Gmail password change revoked the token; a new one is in Railway and `.env`, and the 30-day sync ran. The healthchecks.io "Turo sync" check exists. |
 | 1 | **Finish rehearsing** (sandbox, laptop) | ✅ Done 2026-12-03. Tests 21–26 run for the first time, and 1, 12, 19 and 20 re-run, all passed, with the webhook answering `[200]`. Before pushing: turn the sandbox's rentbluefin.com event destination back on (1c). |
-| 2 | **Do now, still on sandbox keys** | **Payments sweep scheduled 2026-12-03** (first run 09:30 UTC answered 200), with its healthchecks.io check. Wait for CI is on. Still to do: all 10 listed cars, the CX-5 included, have the test lockbox code `0000` (checked live 2026-12-03; real codes come from the owners), leaked-password protection is off, and the owners confirm the deposit amount. |
+| 2 | **Do now, still on sandbox keys** | **Payments sweep scheduled 2026-12-03** (first run 09:30 UTC answered 200), with its healthchecks.io check. Wait for CI is on. Still to do: all 10 listed cars, the CX-5 included, have the test lockbox code `0000` (checked live 2026-12-03; real codes come from the owners) and the owners confirm the deposit amount. Leaked-password protection skipped (needs Supabase Pro). |
 | 3 | **Prepare live Stripe** (nothing switches yet) | Not started, as far as we know. Extended authorization ✅ approved. |
 | 4 | **Swap day** | Waiting on 1–3 and 5. Every booking is still a test (the newest is from 2026-10-29), so the cleanup SQL applies as written. |
 | 5 | **Owners' decisions** | Insurance is decided; its details still have to go into the terms (`OD-INSURANCE`, `LR-INSURANCE`) and the trip page's "No protection plan is included" line. Also 13 other owner decisions, 8 more legal-review items, the tax permit and the accountant. |
@@ -833,9 +833,10 @@ the best rehearsal they'll get.
      the same timings, and put its URL in Railway as `HEALTHCHECK_PAYMENTS_SWEEP_URL`.
   4. Check it: within 15 minutes the Turo check turns green. A failure email says what went
      wrong. For a revoked Gmail token it says how to fix it.
-- [ ] **Leaked-password protection.** Supabase → Authentication → (Passwords / Attack
-  protection) → turn on leaked-password protection. Stops sign-ups with passwords known from
-  data breaches.
+- [x] **Leaked-password protection: skipped for now** (Liam, 2026-12-03). It needs Supabase's
+  Pro plan, and the project is on Free. It refuses passwords known from data breaches, checked
+  against HaveIBeenPwned. If the project ever goes Pro, turn it on: Authentication → Sign In /
+  Providers → Email. A free alternative on the same page is a longer minimum password length.
 - [x] **Railway "Wait for CI"** (service → Settings → Source). On (Liam, 2026-12-03), so a
   failing commit doesn't deploy.
 - [ ] **Real lockbox codes.** All 10 listed cars still have the test code `0000` (checked live

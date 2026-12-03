@@ -91,7 +91,10 @@ The exception is work that needs app code, like reaching Gmail. `sync-turo-booki
 (`runPaymentsSweep`), same `CRON_SECRET` (it reuses the `turo_sync_cron_secret` Vault entry)
 plus a `payments_sweep_url` Vault entry. It needs the Stripe API, hence an app route.
 `supabase/migrations/20260927130000_schedule_payments_sweep.sql` **was run on 2026-12-03** (job 4,
-`*/15 * * * *`). The first run, at 09:30 UTC, answered 200 with no errors (verified in
+`*/15 * * * *`). **It's moved to `7,22,37,52 * * * *`** by
+`20261203120000_stagger_payments_sweep.sql`, so it never fires in the same second as the Turo sync.
+That day about one sync in six failed on its first database read while both ran together (see
+`.claude/rules/turo-sync.md`). **Keep scheduled jobs off each other's minutes.** The first run, at 09:30 UTC, answered 200 with no errors (verified in
 `net._http_response`). Its healthchecks.io check ("Payments sweep", period 15, grace 45) and
 `HEALTHCHECK_PAYMENTS_SWEEP_URL` in Railway were set up the same day; the Turo sync's check
 has existed since 2026-12-01.
