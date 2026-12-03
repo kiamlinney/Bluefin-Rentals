@@ -96,6 +96,7 @@ export function PaymentSection({
                         agreedToTerms={agreedToTerms}
                         onAgreedChange={onAgreedChange}
                         onChooseOtherDates={onChooseOtherDates}
+                        onResync={onRetry}
                     />
                 </Elements>
             )}

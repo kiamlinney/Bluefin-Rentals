@@ -733,14 +733,17 @@ async function intentForBooking(
     // Only the amount is wrong, and the payment hasn't started: change it in
     // place. The client secret stays the same, so the card form on the page
     // isn't rebuilt and the card the guest typed survives
-    // (src/lib/checkout-intent.ts). The key names the amount, so a retry of the
-    // same change is one update.
+    // (src/lib/checkout-intent.ts).
+    //
+    // No idempotency key, on purpose. Setting an amount is safe to repeat, and a
+    // retry of the same change already stops at the equality check above. A key
+    // naming the amount broke checkout: an extra ticked on, off and on again sent
+    // the first key a second time, Stripe replayed its old answer without
+    // applying it, and the intent stayed at the previous total. The pay-time
+    // check then refused every Book press for the key's 24 hours
+    // (rehearsal Test 21, 2026-12-02).
     if (intentIsCurrent(existing, customerId) && checkoutIntentAmountUpdatable(existing.status)) {
-        return await stripe.paymentIntents.update(
-            existing.id,
-            { amount },
-            { idempotencyKey: `checkout_amount_${booking.id}_${amount}` },
-        )
+        return await stripe.paymentIntents.update(existing.id, { amount })
     }
 
     const replacement = await stripe.paymentIntents.create({

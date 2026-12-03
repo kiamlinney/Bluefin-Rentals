@@ -73,6 +73,12 @@ server function that touches a booking or money authorizes first (`assertBooking
 **One Supabase setting for Liam:** Auth → "Leaked password protection" is off (advisor
 warning). Turning it on stops sign-ups with passwords known from data breaches.
 
+## Found later in rehearsal
+
+| # | Severity | Problem | Fix |
+|---|---|---|---|
+| P | **High** | **A guest could be unable to book at all** (rehearsal Test 21, 2026-12-02). Checkout changes its PaymentIntent's amount in place when an extra changes, and that update carried an idempotency key naming the amount. Ticking an extra on, off and on again re-sent the first key. Stripe replayed the old answer without applying it, so the intent stayed at the old total, and the check before charging refused every Book press and every refresh for 24 hours. No money moved the wrong way; the check did its job. This is the "runs twice" question: a key must name something that only happens once. | No key on the amount update; a mismatch at Book also re-syncs the intent by itself. → `src/lib/db.ts#intentForBooking`, `src/components/checkout/PaymentStep.tsx#PaymentStep`. Tested in `tests/checkout-intent.test.ts` and `e2e/checkout.spec.ts`, which failed against real Stripe with the key put back. |
+
 ## Tests
 
 Before this there was no test of the server code at all, only of the pure rules. Now

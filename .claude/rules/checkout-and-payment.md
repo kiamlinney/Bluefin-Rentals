@@ -67,6 +67,17 @@ paths:
     now types the card **before** adding an extra and checks the card and the ticked terms box
     survive.
   The terms consent (`agreedToTerms`) lives in `CheckoutFlow`, so a rebuilt form doesn't untick it.
+  - **The amount update carries no idempotency key, and must never get one that names the
+    amount.** Until 2026-12-02 it used `checkout_amount_<booking>_<amount>`. Ticking an extra
+    on, off and on again re-sent the first key, Stripe replayed the old answer without
+    applying it, and the intent stayed at the no-extra amount. The pay-time check refused
+    every Book press, and every refresh re-sent the ignored update, for the key's 24 hours.
+    Found in rehearsal Test 21. Setting an amount is safe to repeat, and an unchanged amount
+    already stops at the equality check. Pinned by "follows an extra toggled on, off and on
+    again" (`tests/checkout-intent.test.ts`) and the on-off-on step in `checkout.spec.ts`,
+    both mutation-checked; the browser test failed with the key back against real Stripe.
+  - **A mismatch at Book re-syncs by itself**: `PaymentStep` calls `onResync` (the page's
+    retry), so the server brings the intent in line and the next press works.
 - **Refusals come before the ID check.** The loader calls `getCheckoutEligibility` (block, then
   age from the licence or profile DOB; a missing DOB isn't a refusal). A refusal replaces the
   steps with `CheckoutRefusal` (reason plus text/call/email). It fails open: it only decides what

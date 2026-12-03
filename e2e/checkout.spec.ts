@@ -228,6 +228,20 @@ async function checkout(page: Page, card: string, opts: { threeDs?: boolean } = 
     await expect.poll(() => bookTotal(page), { message: 'total after adding an extra' })
         .toBeGreaterThan(before)
     await paymentReady(page)
+    const withRefuel = await bookTotal(page)
+
+    // Off and on again, as a guest comparing prices does. The second "on" is the
+    // same change as the first, so it must still reach Stripe: until 2026-12-02
+    // it reused the first update's idempotency key, Stripe replayed the old answer,
+    // and the intent stayed at the no-refuel amount (rehearsal Test 21).
+    await refuelRow.click()
+    await expect(refuelExtra(page)).not.toBeChecked()
+    await expect.poll(() => bookTotal(page), { message: 'total after removing the extra' }).toBe(before)
+    await paymentReady(page)
+    await refuelRow.click()
+    await expect(refuelExtra(page)).toBeChecked()
+    await expect.poll(() => bookTotal(page), { message: 'total after adding it again' }).toBe(withRefuel)
+    await paymentReady(page)
     const shown = await bookTotal(page)
 
     const form = await paymentFrame(page)

@@ -41,6 +41,7 @@ export function PaymentStep({
     agreedToTerms,
     onAgreedChange,
     onChooseOtherDates,
+    onResync,
 }: {
     bookingId: string
     clientSecret: string
@@ -56,6 +57,8 @@ export function PaymentStep({
     onAgreedChange: (agreed: boolean) => void
     /** Back to the car page, for a refusal only new dates can fix. */
     onChooseOtherDates: () => void
+    /** Asks the server to price the selection again and bring the intent in line. */
+    onResync?: () => void
 }) {
     const stripe = useStripe()
     const elements = useElements()
@@ -103,9 +106,14 @@ export function PaymentStep({
         // one bug that matters most here ("Stripe charged the previous total")
         // impossible to ship silently.
         const { paymentIntent: current } = await stripe.retrievePaymentIntent(clientSecret)
+        // On a mismatch, ask the server to bring the intent in line straight
+        // away, so pressing Book again works. Without this, a guest whose intent
+        // had fallen behind (rehearsal Test 21, 2026-12-02) was refused on every
+        // press and every refresh.
         if (current && current.amount !== Math.round(total * 100)) {
             setError('Your total just changed. Check it, then press Book again.')
             setProcessing(false)
+            onResync?.()
             return
         }
 

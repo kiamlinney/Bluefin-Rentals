@@ -40,6 +40,10 @@ browser pages import** — type-only imports are fine.
   never change) and `applyChargeEffects` the only place a change has consequences — the webhook,
   the sweep and the page all behave identically. Every Stripe call carries a per-row
   idempotency key (`charge_<id>`, `capture_<id>`, `refund_<id>_<refundedCents>_<cents>`).
+  **A key must name something that happens once.** Stripe replays a reused key's old answer
+  for 24 hours without applying the request, so a key for a change that can legitimately
+  happen again (an amount going back to a value it had before) silently does nothing. That
+  broke checkout on 2026-12-02 (`.claude/rules/checkout-and-payment.md`, the in-place update).
 - **Deposit** (`ensureDepositHold`): `DEPOSIT_AMOUNT` in `src/lib/deposit.ts` (the one place the
   figure lives), off-session manual-capture PI, placed `DEPOSIT_PLACE_BEFORE_HOURS` before
   pickup — never earlier, because a

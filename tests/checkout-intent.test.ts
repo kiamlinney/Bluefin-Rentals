@@ -116,6 +116,23 @@ describe('re-pricing a checkout', () => {
         expect(h.stripe.intents.get(oldId)!.status).toBe('canceled')
     })
 
+    // Rehearsal Test 21, 2026-12-02: a guest ticked the child seat on, off and
+    // on again. The third update reused the first one's idempotency key
+    // (it named only the amount), so Stripe replayed the old answer and left
+    // the intent at the no-seat amount. The pay-time check then refused every
+    // Book press, and refreshing re-sent the same ignored update for 24 hours.
+    it('follows an extra toggled on, off and on again', async () => {
+        world(NOW)
+        signIn(GUEST)
+        const first = await createCheckoutSession({ data: checkout() })
+        await createCheckoutSession({ data: checkout(['child-seat']) })
+        await createCheckoutSession({ data: checkout() })
+        const again = await createCheckoutSession({ data: checkout(['child-seat']) })
+
+        const intentId = h.db.find('bookings', first.bookingId)!.stripe_payment_intent_id
+        expect(h.stripe.intents.get(intentId)!.amount).toBe(Math.round(again.totalPrice * 100))
+    })
+
     it('makes one update when the same change is sent twice', async () => {
         world(NOW)
         signIn(GUEST)

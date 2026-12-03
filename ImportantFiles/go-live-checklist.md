@@ -742,6 +742,8 @@ No SQL needed. You need a guest account with an inbox you can read, signed out t
   arrives from our Gmail.
 - Step 2: you're signed in and land back on the checkout, trip intact.
 - Step 3: after each change the button reads "Updating your total…", then the new total.
+  Also tick **Child seat** off and on again before booking: until 2026-12-02 that left
+  Stripe on the old total and Book refused with "Your total just changed" forever.
   The card stays typed and the box stays ticked.
 - Step 4: the trip books. In Stripe, **one** succeeded payment for exactly the button's
   total, with no cancelled intents from step 3's changes.
