@@ -105,7 +105,7 @@ testing), then restoring it. One test was missing until that check: cancelling a
 3. ~~Run `supabase/migrations/20261007130000_drop_get_available_cars.sql`~~ (done; checked
    live 2026-10-25).
 4. ~~Rehearsal tests 13–20~~ (passed).
-5. Schedule the payments sweep ([go-live-checklist.md](go-live-checklist.md) phase 2). Several
+5. ~~Schedule the payments sweep~~ (done 2026-12-03, with its healthchecks.io alert). Several
    safety nets only run there: releasing holds on cancelled or finished trips, expiring
    abandoned extension payments, and finishing interrupted cancellations (C).
 6. First live bookings with people you know; watch Stripe, Railway logs and owner alerts.

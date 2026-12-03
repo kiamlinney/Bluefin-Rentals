@@ -90,15 +90,19 @@ The exception is work that needs app code, like reaching Gmail. `sync-turo-booki
 `payments-sweep` is the same shape: every 15 minutes to `/api/cron/payments`
 (`runPaymentsSweep`), same `CRON_SECRET` (it reuses the `turo_sync_cron_secret` Vault entry)
 plus a `payments_sweep_url` Vault entry. It needs the Stripe API, hence an app route.
-`supabase/migrations/20260927130000_schedule_payments_sweep.sql` — **not yet run** (checked live
-2026-10-25: no job, no `payments_sweep_url` Vault entry). The route is deployed, so nothing blocks
-it. It's go-live checklist phase 2, deliberately after rehearsal Test 23, because laptop and
-Railway share one database. Until it runs, deposit holds are only placed when a booking confirms
-within a day of pickup, and nothing is released automatically.
-**Scheduling it also means a second healthchecks.io check** ("Payments sweep", period 15
-minutes, grace 45) with its ping URL in Railway as `HEALTHCHECK_PAYMENTS_SWEEP_URL`. The
-route already pings it (`src/lib/healthcheck.server.ts`); without the variable a failing sweep
-alerts nobody. Remind Liam in the same step. The Turo sync's check has existed since 2026-12-01.
+`supabase/migrations/20260927130000_schedule_payments_sweep.sql` **was run on 2026-12-03** (job 4,
+`*/15 * * * *`). The first run, at 09:30 UTC, answered 200 with no errors (verified in
+`net._http_response`). Its healthchecks.io check ("Payments sweep", period 15, grace 45) and
+`HEALTHCHECK_PAYMENTS_SWEEP_URL` in Railway were set up the same day; the Turo sync's check
+has existed since 2026-12-01.
+- **Since laptop and Railway share one database, the scheduled sweep acts on every sandbox
+  booking.** Never run the sweep by hand during a laptop rehearsal; the scheduled one would
+  race it.
+- **Check a Vault entry by its name.** `vault.create_secret(value, name)` takes the value
+  first. On 2026-12-03 the entry was first saved with the healthchecks.io URL as its name, so
+  the job found no `payments_sweep_url` and its request had no address. It was fixed with
+  `vault.update_secret(id, new_name => …)`. After creating one, run
+  `select name from vault.secrets`.
 
 **The go-live checklist is in five phases** (rewritten 2026-10-25, because it had grown to
 mix rehearsals, prep, the swap and owner decisions): 1 rehearse, 2 do now on sandbox keys,

@@ -16,7 +16,7 @@ their insurance (2026-12-01). What's left:
 |---|---|---|
 | 0 | **Fix first** | ✅ Done 2026-12-01. The 2026-11-30 Gmail password change revoked the token; a new one is in Railway and `.env`, and the 30-day sync ran. The healthchecks.io "Turo sync" check exists. |
 | 1 | **Finish rehearsing** (sandbox, laptop) | ✅ Done 2026-12-03. Tests 21–26 run for the first time, and 1, 12, 19 and 20 re-run, all passed, with the webhook answering `[200]`. Before pushing: turn the sandbox's rentbluefin.com event destination back on (1c). |
-| 2 | **Do now, still on sandbox keys** | Not started (checked live 2026-12-01): **the payments sweep isn't scheduled**, 8 of the 9 listed cars still have lockbox code `0000`, and the **Mazda CX-5 (car 14) has no code at all**. Leaked-password protection is off. Wait for CI: unknown. |
+| 2 | **Do now, still on sandbox keys** | **Payments sweep scheduled 2026-12-03** (first run 09:30 UTC answered 200), with its healthchecks.io check. Wait for CI is on. Still to do: all 10 listed cars, the CX-5 included, have the test lockbox code `0000` (checked live 2026-12-03; real codes come from the owners), leaked-password protection is off, and the owners confirm the deposit amount. |
 | 3 | **Prepare live Stripe** (nothing switches yet) | Not started, as far as we know. Extended authorization ✅ approved. |
 | 4 | **Swap day** | Waiting on 1–3 and 5. Every booking is still a test (the newest is from 2026-10-29), so the cleanup SQL applies as written. |
 | 5 | **Owners' decisions** | Insurance is decided; its details still have to go into the terms (`OD-INSURANCE`, `LR-INSURANCE`) and the trip page's "No protection plan is included" line. Also 13 other owner decisions, 8 more legal-review items, the tax permit and the accountant. |
@@ -799,7 +799,12 @@ None of this needs insurance or live keys. Production still runs on sandbox keys
 paused, so these are safe to switch on now, and running them for a few days on the sandbox is
 the best rehearsal they'll get.
 
-- [ ] **Schedule the payments sweep.** Do this **after** Tests 21–25: your laptop and Railway
+- [x] **Schedule the payments sweep.** ✅ Done 2026-12-03, first run 09:30 UTC, status 200.
+  From now on don't run the sweep by hand during a laptop test: the scheduled one runs too.
+  **In step 1 the URL goes first and the name second.** On 2026-12-03 the healthchecks.io URL
+  went into the name slot, so the job found no `payments_sweep_url` until the entry was
+  renamed (`vault.update_secret(id, new_name => 'payments_sweep_url')`).
+  Do this **after** Tests 21–25: your laptop and Railway
   share one database, so a scheduled sweep would race the sweeps you run by hand in Test 23.
   Without it, nothing happens on a timer:
   - no deposit hold for a trip booked more than a day ahead;
@@ -818,8 +823,8 @@ the best rehearsal they'll get.
      site is in `net._http_response` (status 200).
   4. Let it run for a few days. On a sandbox trip booked more than a day out, watch the hold
      get placed about a day before pickup and released after the trip, with no `curl`.
-- [ ] **Alerts for the scheduled jobs** (healthchecks.io, free). Steps 1–2 done 2026-12-01;
-  step 3 is still to do, with the sweep. Gmail can't tell you Gmail
+- [x] **Alerts for the scheduled jobs** (healthchecks.io, free). Steps 1–2 done 2026-12-01,
+  step 3 done 2026-12-03 with the sweep. Gmail can't tell you Gmail
   is broken, so this emails your own address instead.
   1. Sign up at healthchecks.io with your personal email. Create a check called
      **"Turo sync"**: period 15 minutes, grace 45 minutes.
@@ -831,9 +836,10 @@ the best rehearsal they'll get.
 - [ ] **Leaked-password protection.** Supabase → Authentication → (Passwords / Attack
   protection) → turn on leaked-password protection. Stops sign-ups with passwords known from
   data breaches.
-- [ ] **Railway "Wait for CI"** (service → Settings → Source). `main` has green CI runs now, so
-  a failing commit will no longer deploy.
-- [ ] **Real lockbox codes.** All nine cars still have the test code `0000`. Set each one on
+- [x] **Railway "Wait for CI"** (service → Settings → Source). On (Liam, 2026-12-03), so a
+  failing commit doesn't deploy.
+- [ ] **Real lockbox codes.** All 10 listed cars still have the test code `0000` (checked live
+  2026-12-03). Set each one on
   its car's Vehicles page (Admin → Vehicles → the car → Lockbox code). Then open any trip page
   as an admin and check the code shows.
 - [ ] **Deposit amount.** The owners confirm <!-- const:DEPOSIT_AMOUNT -->$1,500<!-- /const -->,
