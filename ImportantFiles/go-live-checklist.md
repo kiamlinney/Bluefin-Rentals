@@ -6,16 +6,16 @@ and phase 4 (the key swap) takes one sitting, about an hour.
 
 *Last checked against the code and the live database: 2026-12-01.*
 
-## Where we are (2026-12-01)
+## Where we are (2026-12-03)
 
 The payment code is finished and tested: `npm test` runs the real server code against fake
-Stripe and Supabase, and rehearsals 1–20 passed against the real sandbox. The owners have
+Stripe and Supabase, and every rehearsal (1–26) has passed against the real sandbox. The owners have
 their insurance (2026-12-01). What's left:
 
 | | Phase | State |
 |---|---|---|
 | 0 | **Fix first** | ✅ Done 2026-12-01. The 2026-11-30 Gmail password change revoked the token; a new one is in Railway and `.env`, and the 30-day sync ran. The healthchecks.io "Turo sync" check exists. |
-| 1 | **Finish rehearsing** (sandbox, laptop) | Tests 1–26 passed (21–26 on 2026-12-02/03). **To re-run, because their code changed since: 1, 12, 19, 20** (see the 1b status). |
+| 1 | **Finish rehearsing** (sandbox, laptop) | ✅ Done 2026-12-03. Tests 21–26 run for the first time, and 1, 12, 19 and 20 re-run, all passed, with the webhook answering `[200]`. Before pushing: turn the sandbox's rentbluefin.com event destination back on (1c). |
 | 2 | **Do now, still on sandbox keys** | Not started (checked live 2026-12-01): **the payments sweep isn't scheduled**, 8 of the 9 listed cars still have lockbox code `0000`, and the **Mazda CX-5 (car 14) has no code at all**. Leaked-password protection is off. Wait for CI: unknown. |
 | 3 | **Prepare live Stripe** (nothing switches yet) | Not started, as far as we know. Extended authorization ✅ approved. |
 | 4 | **Swap day** | Waiting on 1–3 and 5. Every booking is still a test (the newest is from 2026-10-29), so the cleanup SQL applies as written. |
@@ -34,15 +34,15 @@ area before deploying.
 
 Test locally **before** deploying anything. Untested code never goes to the live site.
 
-> **Status (2026-12-03): Tests 1–20 passed in October; 21–26 passed 2026-12-02/03.** Start
-> with `npm test` and `npm run test:e2e` (automatic, a few minutes). Only the re-runs below
-> are left.
+> **Status (2026-12-03): every test has passed.** 1–20 in October; 21–26 for the first
+> time and the re-runs of 1, 12, 19 and 20 on 2026-12-02/03. If code changes again, re-run
+> the tests that cover it, starting with `npm test` and `npm run test:e2e`.
 >
 > Rehearsal found two bugs, both fixed and committed: toggling an extra on, off and on left
 > Book refusing forever (Test 21, pre-launch audit item P), and the refundable rate showed an
 > impossible deadline on trips booked within 24 hours (decisions-log row 91).
 >
-> **Re-run, because their code changed after they passed:**
+> **Re-run on 2026-12-03 (all passed), because their code had changed since October:**
 > - **Test 1**, as a brand-new account that signs up on the checkout page. Since October:
 >   - checkout changes the amount on its existing PaymentIntent instead of making a new one
 >     (`src/lib/db.ts#intentForBooking`), so check the card is still saved;
@@ -98,6 +98,11 @@ you test, or it acts on your test bookings too.
 **Reading the listener:** each event appears as `--> event_name` followed by
 `<-- [200] POST …`. Every line should say `[200]`. Anything else, paste it to Claude. A
 `[400]` means the signing secret doesn't match, or the dev server needs a restart.
+**Look at the listener during every test: a failing webhook doesn't make tests fail.** Every
+job it does has a backup (the checkout page confirms the booking, the ID step records the
+licence, the pages and sweep re-read Stripe), so everything still looks right. On 2026-12-03
+Tests 21–26 all passed while every webhook answered `[400]`: `.env`'s secret had changed on
+Dec 1. Fix: `stripe listen --print-secret`, put it in `.env`, restart the dev server.
 
 **Times in Supabase are UTC**, 5 hours ahead of Central (6 in winter), so they won't match
 the site. Don't convert by hand: the tests that move a booking's time give SQL to paste into
