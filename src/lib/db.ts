@@ -23,7 +23,7 @@ import { distanceFeeForTrip } from './distance'
 import { recordVerifiedIdentity } from './identity.server'
 import { cancelsAsBusiness, holdHasLapsed } from './booking-status.ts'
 import { DEFAULT_BOOKING_RATE, type BookingRate } from './booking-rate.ts'
-import { cancelDecisionFor, laterChargesRefundTotal, refundForCancellation } from './cancellation-policy.ts'
+import { bookableRate, cancelDecisionFor, laterChargesRefundTotal, refundForCancellation } from './cancellation-policy.ts'
 // Pure module — safe to import here without dragging anything into the browser
 // bundle. It owns the one narrowing of a stored price_quote.
 import { storedQuote } from './receipt'
@@ -923,6 +923,9 @@ export const createCheckoutSession = createServerFn({ method: 'POST' })
                     bookingId: existing.id,
                     totalPrice: Number(existing.total_price),
                     bookingRate: existing.booking_rate as BookingRate,
+                    // When this booking counts as made, for every cancellation
+                    // rule: the page measures its deadlines from it.
+                    bookedAt: existing.created_at,
                     // The row's own extras, for the same reason as the rate: not
                     // re-priced here, so what's returned is what this booking is
                     // actually paying for, and the checkboxes follow it.
@@ -965,7 +968,12 @@ export const createCheckoutSession = createServerFn({ method: 'POST' })
             // matched on data.startTime/endTime, so the request describes this
             // very row's trip. (The bookingId path above has no such guarantee,
             // which is why it doesn't do this.)
-            const requestedRate = data.bookingRate ?? DEFAULT_BOOKING_RATE
+            // Measured from this hold's own created_at, as its cancellation will
+            // be: inside 24 hours of pickup there is no refundable rate.
+            const requestedRate = bookableRate(data.bookingRate ?? DEFAULT_BOOKING_RATE, {
+                bookedAt: new Date(existingBooking.created_at),
+                tripStart: new Date(existingBooking.start_time),
+            })
 
             // Extras are re-priced for exactly the same reason the rate is, and
             // the failure is the same one: tick a $240 extra on a trip that
@@ -1036,6 +1044,7 @@ export const createCheckoutSession = createServerFn({ method: 'POST' })
                 bookingId: bookingRow.id,
                 totalPrice: Number(bookingRow.total_price),
                 bookingRate: bookingRow.booking_rate as BookingRate,
+                bookedAt: bookingRow.created_at,
                 // Off the row, which is now re-priced if the selection changed.
                 extras: storedQuote(bookingRow)?.extras.map(e => e.id) ?? [],
             }
@@ -1077,7 +1086,12 @@ export const createCheckoutSession = createServerFn({ method: 'POST' })
             startTimeIso: data.startTime,
             endTimeIso: data.endTime,
             pickup,
-            bookingRate: data.bookingRate ?? DEFAULT_BOOKING_RATE,
+            // Inside 24 hours of pickup there is no refundable rate
+            // (refundableRateOffered); the row's created_at is now.
+            bookingRate: bookableRate(data.bookingRate ?? DEFAULT_BOOKING_RATE, {
+                bookedAt: new Date(),
+                tripStart: start,
+            }),
             extraIds: data.extras ?? [],
         })
 
@@ -1163,6 +1177,7 @@ export const createCheckoutSession = createServerFn({ method: 'POST' })
             bookingId: booking!.id,
             totalPrice: quote.total,
             bookingRate: quote.bookingRate,
+            bookedAt: booking!.created_at,
             // The server's resolution, not the request's — unknown ids were
             // dropped during pricing, so this is what the guest is paying for.
             extras: quote.extras.map(e => e.id),

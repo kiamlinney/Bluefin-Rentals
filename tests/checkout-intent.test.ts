@@ -144,6 +144,53 @@ describe('re-pricing a checkout', () => {
     })
 })
 
+// Inside 24 hours of pickup there is no rate choice (decided 2026-12-03): the
+// trip is booked at the non-refundable price, whatever the request says. The
+// page hides the choice, but a request can still ask for refundable (an old
+// tab, a hand-edited URL), so the server decides.
+describe('a trip booked within 24 hours of pickup', () => {
+    // NOW is 12:00 Central on Oct 10. Pickup at 10:00 the next day: 22 hours out.
+    const soon = (bookingRate: 'refundable' | 'non-refundable', extras: string[] = []) => ({
+        ...checkout(extras, bookingRate),
+        startTime: '2026-10-11T15:00:00Z',
+        endTime: '2026-10-14T15:00:00Z',
+        startDateLocal: '2026-10-11',
+        endDateLocal: '2026-10-14',
+    })
+
+    it('is booked non-refundable at the non-refundable price when refundable is asked for', async () => {
+        world(NOW)
+        signIn(GUEST)
+        const asked = await createCheckoutSession({ data: soon('refundable') })
+        const row = h.db.find('bookings', asked.bookingId)!
+
+        expect(asked.bookingRate).toBe('non-refundable')
+        expect(row.booking_rate).toBe('non-refundable')
+        expect(row.price_quote.refundableSurchargeAmount).toBe(0)
+        expect(h.stripe.intents.get(row.stripe_payment_intent_id)!.amount)
+            .toBe(Math.round(asked.totalPrice * 100))
+    })
+
+    it('stays non-refundable when an open checkout asks to switch', async () => {
+        world(NOW)
+        signIn(GUEST)
+        const first = await createCheckoutSession({ data: soon('non-refundable') })
+        const switched = await createCheckoutSession({ data: soon('refundable') })
+
+        expect(switched.bookingId).toBe(first.bookingId)
+        expect(switched.bookingRate).toBe('non-refundable')
+        expect(switched.totalPrice).toBe(first.totalPrice)
+        expect(h.db.find('bookings', first.bookingId)!.booking_rate).toBe('non-refundable')
+    })
+
+    it('still offers refundable to a trip booked more than 24 hours ahead', async () => {
+        world(NOW)
+        signIn(GUEST)
+        const result = await createCheckoutSession({ data: checkout([], 'refundable') })
+        expect(result.bookingRate).toBe('refundable')
+    })
+})
+
 // Checkout offers "Choose other dates" instead of "Try again" for these: asking
 // again for the same trip is refused the same way.
 describe('needsNewTripTimes', () => {

@@ -28,6 +28,15 @@ paths:
 Two rules that are easy to get wrong and have both already caused bugs:
 
 - **The two rates measure their free window from opposite ends** — non-refundable runs 24h from *booking*, refundable runs 24h before *trip start*. They cross on any booking made under ~48h ahead, which let a non-refundable guest out-refund the one who paid `REFUNDABLE_SURCHARGE` for flexibility. `effectiveFreeCancellationDeadline` caps non-refundable by the refundable deadline to prevent it. Don't "simplify" that cap away.
+- **Inside 24 hours of pickup there is no rate choice** (Liam, 2026-12-03, as Turo does).
+  `bookableRate` makes such a booking non-refundable on the server, whatever the request asks
+  for. It's measured from the row's `created_at` on the re-price path and from now on insert.
+  `BookingRateSection` shows one "Free cancellation until …" line instead of the radio.
+  `createCheckoutSession` returns `bookedAt` (the row's `created_at`), and the page measures
+  every deadline from it, so what checkout shows is what `cancelBooking` enforces. **Every
+  checkout deadline must come from `effectiveFreeCancellationDeadline`**: the refundable line
+  used the raw `freeCancellationDeadline`, which skips the late-booking grace, and on a trip
+  booked 10 hours ahead it promised a deadline 14 hours in the past (rehearsal, 2026-12-02).
 - **A rule stated without a rate qualifier is probably wrong.** The policy page once claimed "cancel at least 24 hours before trip start" as a general full-refund rule; that's the refundable rule only, and a non-refundable guest reading it would expect money they don't get.
 
 `tests/cancellation.test.ts` runs the real cancellation end to end (every status, guest and owner, every kind of later charge, a refund Stripe refuses, double cancels, crash recovery, preview = refund); see Commands. `scripts/verify-cancellation-policy.ts` (`node --experimental-strip-types scripts/verify-cancellation-policy.ts`) is the standing suite for the pure rules — an invariant sweep over 290 lead-time × cancel-time combinations asserting refundable is never worse than non-refundable, the later-charges rules, which booking statuses can be cancelled (`cancelDecisionFor`), and what a cancellation does to every charge kind × status (`ledgerActionOnCancel`). Run it after touching the deadline logic or the ledger settlement (`npm test` runs it too). It's a plain script that exits non-zero. Its siblings: `verify-booking-status.ts`, `verify-extension-pricing.ts`, `verify-tax.ts`, `verify-pickup-pricing.ts`, `verify-owner-charges.ts`, `verify-policy-docs.ts`. Modules they reach must import with explicit `.ts` extensions (`node --experimental-strip-types` resolves specifiers literally).

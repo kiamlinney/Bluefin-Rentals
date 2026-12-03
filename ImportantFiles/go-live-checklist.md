@@ -736,6 +736,8 @@ No SQL needed. You need a guest account with an inbox you can read, signed out t
 4. Press Book.
 5. Sign out. As a second guest whose profile date of birth makes them 24 on the trip's
    start, open the same checkout.
+6. As the first guest, open checkout for a trip starting **less than 24 hours from now**
+   (added 2026-12-03).
 
 **Expect:**
 - Step 1: "If there's an account for that email…". The email "Reset your Bluefin password"
@@ -749,6 +751,9 @@ No SQL needed. You need a guest account with an inbox you can read, signed out t
   total, with no cancelled intents from step 3's changes.
 - Step 5: "Drivers need to be 25 or older" in place of the steps, before any ID check or
   card form.
+- Step 6: no Non-refundable/Refundable choice. A **Cancellation** box reads "Free cancellation
+  until …", about an hour from when the page loaded. The total has no "Refundable rate" line.
+  Adding `&bookingRate=refundable` to the address and reloading changes nothing.
 
 **Pass** if all of the above.
 

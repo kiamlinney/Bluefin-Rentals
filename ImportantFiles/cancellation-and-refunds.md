@@ -19,6 +19,12 @@ Booked within <!-- const:LATE_BOOKING_WINDOW_HOURS -->24<!-- /const --> hours of
 <!-- const:LATE_BOOKING_GRACE_HOURS -->1<!-- /const --> hour after booking instead.
 → `src/lib/cancellation-policy.ts#effectiveFreeCancellationDeadline`
 
+**Since 2026-12-03 such a trip has no rate choice** (decisions-log row 91). It's booked at the
+non-refundable price, and checkout shows one line ("Free cancellation until …") instead of the
+two options. The server enforces it whatever the request asks for, measured from the booking
+row's `created_at`, the same time every cancellation rule uses.
+→ `src/lib/cancellation-policy.ts#bookableRate`
+
 ## The checkout charge
 
 | When | Outcome |

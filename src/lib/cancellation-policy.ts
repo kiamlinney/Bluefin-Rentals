@@ -110,6 +110,32 @@ export type RefundInput = {
     byAdmin?: boolean
 }
 
+/**
+ * Booked less than LATE_BOOKING_WINDOW_HOURS before pickup. Measured from the
+ * booking's own time (`created_at`), as every cancellation rule is.
+ */
+export function bookedCloseToPickup({ bookedAt, tripStart }: { bookedAt: Date; tripStart: Date }): boolean {
+    return tripStart.getTime() - bookedAt.getTime() < LATE_BOOKING_WINDOW_HOURS * MS_PER_HOUR
+}
+
+/**
+ * Whether checkout offers the refundable rate (decided 2026-12-03, as Turo does).
+ *
+ * Its whole point is "cancel free until 24 hours before pickup", and a trip
+ * booked inside those 24 hours never has that. Both rates get the same one-hour
+ * grace from booking, so offering it showed two options with the same free
+ * window and an impossible deadline (rehearsal, 2026-12-02). Such a trip is
+ * booked at the non-refundable price with one line instead of a choice.
+ */
+export function refundableRateOffered(times: { bookedAt: Date; tripStart: Date }): boolean {
+    return !bookedCloseToPickup(times)
+}
+
+/** The rate a booking is made on: the guest's choice, unless refundable isn't offered. */
+export function bookableRate(requested: BookingRate, times: { bookedAt: Date; tripStart: Date }): BookingRate {
+    return refundableRateOffered(times) ? requested : 'non-refundable'
+}
+
 function roundMoney(amount: number): number {
     return Math.round(amount * 100) / 100
 }
@@ -150,8 +176,7 @@ export function effectiveFreeCancellationDeadline(
     rate: BookingRate,
     { bookedAt, tripStart }: { bookedAt: Date; tripStart: Date },
 ): Date {
-    const bookedWithinWindow =
-        tripStart.getTime() - bookedAt.getTime() < LATE_BOOKING_WINDOW_HOURS * MS_PER_HOUR
+    const bookedWithinWindow = bookedCloseToPickup({ bookedAt, tripStart })
 
     // A trip booked closer to its own start than the standard window buys a
     // short grace from the booking instead. Applies to both rates: it answers
@@ -285,10 +310,7 @@ export function refundForCancellation(input: RefundInput): RefundOutcome {
 
     if (now.getTime() <= deadline.getTime()) {
         if (input.rate === 'non-refundable') return full('non-refundable-grace')
-        const bookedWithinWindow =
-            input.tripStart.getTime() - input.bookedAt.getTime() <
-            LATE_BOOKING_WINDOW_HOURS * MS_PER_HOUR
-        return full(bookedWithinWindow ? 'late-booking-grace' : 'within-free-window')
+        return full(bookedCloseToPickup(input) ? 'late-booking-grace' : 'within-free-window')
     }
 
     // Past the deadline. Non-refundable means exactly that — Turo's wording is

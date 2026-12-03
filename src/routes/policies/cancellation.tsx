@@ -50,7 +50,7 @@ function CancellationPolicy() {
     return (
         <article className="max-w-2xl">
             <h2 className="text-2xl font-bold mb-2">Cancellation policy</h2>
-            <p className="text-sm text-muted mb-8">Last revised: September 27, 2026</p>
+            <p className="text-sm text-muted mb-8">Last revised: December 3, 2026</p>
 
             <Section title="Canceling a trip">
                 <p>
@@ -81,10 +81,11 @@ function CancellationPolicy() {
                         {FREE_CANCELLATION_HOURS} hours before pickup, whichever comes first.
                     </li>
                     <li>
-                        <span className="font-semibold">Either rate, booked close to pickup</span> —
-                        if you book within {LATE_BOOKING_WINDOW_HOURS} hours of your trip start
-                        time, there is no {FREE_CANCELLATION_HOURS}-hour window left to give, so you
-                        have {LATE_BOOKING_GRACE_HOURS} hour after booking instead.
+                        <span className="font-semibold">Booked close to pickup</span> — if you
+                        book within {LATE_BOOKING_WINDOW_HOURS} hours of your trip start time, there
+                        is no {FREE_CANCELLATION_HOURS}-hour window left to give, so there is no
+                        rate to choose. The trip is booked at the non-refundable rate, and you can
+                        cancel for free for {LATE_BOOKING_GRACE_HOURS} hour after booking.
                     </li>
                 </ul>
                 <p>

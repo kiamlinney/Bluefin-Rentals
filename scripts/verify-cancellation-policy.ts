@@ -18,6 +18,8 @@ import {
     laterChargesRefundTotal,
     cancelDecisionFor,
     ledgerActionOnCancel,
+    refundableRateOffered,
+    bookableRate,
     type CancelDecision,
     type LaterCharge,
     type LedgerAction,
@@ -228,6 +230,33 @@ for (const leadH of [3, 4, 6, 8, 12, 16, 20, 23, 24, 25, 26, 30, 36, 42, 47, 48,
 }
 pass(inversions === 0, `no inversion across ${checked} lead-time x cancel-time combinations`,
     inversions ? worst.join('\n        ') : `${checked} combinations checked`)
+
+// ── Which rates checkout offers (refundableRateOffered, bookableRate) ───────
+// Decided 2026-12-03: inside 24 hours of pickup there is no choice, the trip is
+// booked non-refundable with the one-hour grace (as Turo does).
+
+{
+    console.log('\nWhich rates checkout offers')
+    const tripStart = new Date('2026-12-03T16:00:00Z')
+    const ahead = (hours: number) => ({ bookedAt: new Date(tripStart.getTime() - hours * H), tripStart })
+    pass(refundableRateOffered(ahead(48)), 'two days ahead: refundable offered')
+    pass(refundableRateOffered(ahead(24)), 'exactly 24 hours ahead: refundable offered')
+    pass(!refundableRateOffered(ahead(23.99)), 'just inside 24 hours: not offered')
+    pass(!refundableRateOffered(ahead(10.4)), 'the 2026-12-02 rehearsal booking (10.4h ahead): not offered')
+    pass(bookableRate('refundable', ahead(10)) === 'non-refundable', 'a late request for refundable is booked non-refundable')
+    pass(bookableRate('refundable', ahead(30)) === 'refundable', 'an early request for refundable is honoured')
+    pass(bookableRate('non-refundable', ahead(30)) === 'non-refundable', 'non-refundable is always honoured')
+    // Whenever refundable isn't offered, the one window left is the late-booking
+    // grace, so the single line checkout shows is the deadline enforced.
+    let wrong = 0
+    for (let hours = 0.5; hours < 24; hours += 0.5) {
+        const times = ahead(hours)
+        const deadline = effectiveFreeCancellationDeadline('non-refundable', times).getTime()
+        const grace = Math.min(times.bookedAt.getTime() + H, tripStart.getTime())
+        if (refundableRateOffered(times) || deadline !== grace) wrong++
+    }
+    pass(wrong === 0, 'every lead under 24h: no choice, and the free window is the 1-hour grace')
+}
 
 // ── Charges made after booking (laterChargeRefund) ──────────────────────────
 // Extensions follow the trip's outcome; later extras follow the checkout-extras

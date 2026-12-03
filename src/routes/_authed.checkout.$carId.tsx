@@ -19,6 +19,7 @@ import { carSlug } from '@/lib/slug'
 import { resolvePickup, type PickupSelection } from '@/lib/pickup'
 import { checkoutSearchSchema, type Step } from '@/lib/checkout-search'
 import type { BookingRate } from '@/lib/booking-rate'
+import { refundableRateOffered } from '@/lib/cancellation-policy'
 import { parseExtraIds, serializeExtraIds } from '@/lib/extras'
 import { BookingRateSection } from '@/components/checkout/BookingRateSection'
 import { ExtrasSection } from '@/components/checkout/ExtrasSection'
@@ -128,9 +129,10 @@ function CheckoutPage() {
 //
 // This mirrors the car page (src/routes/fleet/$carSlug.tsx), which quotes the
 // same trip the same way; the two must not be allowed to drift.
-function useCheckoutQuote() {
+function useCheckoutQuote(rate?: BookingRate) {
     const { car, priceOverrides, pricingRules } = Route.useLoaderData()
     const search = Route.useSearch()
+    const bookingRate = rate ?? search.bookingRate
 
     const pickupSelection = useMemo<PickupSelection>(() => {
         if (search.pickupKind === 'listed' && search.pickupId) {
@@ -174,7 +176,7 @@ function useCheckoutQuote() {
         extraIds: selectedExtras,
     }), [search.startDate, search.startTime, search.endDate, search.endTime, car.price_per_day, overrides, pricingRules, resolvedPickup, selectedExtras])
 
-    const quote = useMemo(() => quoteFor(search.bookingRate), [quoteFor, search.bookingRate])
+    const quote = useMemo(() => quoteFor(bookingRate), [quoteFor, bookingRate])
 
     return { quote, quoteFor, selectedExtras }
 }
@@ -289,7 +291,24 @@ function CheckoutFlow() {
     // figure on the Book button they then press.
     const [agreedToTerms, setAgreedToTerms] = useState(false)
 
-    const { quote, quoteFor, selectedExtras } = useCheckoutQuote()
+    // When the booking counts as made (its row's created_at), once the server
+    // has answered. Until then, now. Every cancellation deadline is measured
+    // from it, so the page shows the one cancelBooking will enforce.
+    const [bookedAt, setBookedAt] = useState<string | null>(null)
+    const tripStart = useMemo(
+        () => new Date(wallClockToUtcIso(search.startDate.slice(0, 10), search.startTime)),
+        [search.startDate, search.startTime],
+    )
+    const timing = { bookedAt: bookedAt ? new Date(bookedAt) : new Date(), tripStart }
+
+    // Inside 24 hours of pickup there is no rate choice: the trip is booked
+    // non-refundable, whatever the URL says (decided 2026-12-03, as Turo does).
+    // The server applies the same rule (bookableRate); this keeps the summary,
+    // the Book button and the request on the price it will charge.
+    const refundableOffered = refundableRateOffered(timing)
+    const bookingRate: BookingRate = refundableOffered ? search.bookingRate : 'non-refundable'
+
+    const { quote, quoteFor, selectedExtras } = useCheckoutQuote(bookingRate)
 
     const rateTotals = useMemo(() => ({
         'non-refundable': quoteFor('non-refundable').total,
@@ -319,7 +338,7 @@ function CheckoutFlow() {
     // selection" means, or one of them goes stale while the other doesn't.
     //
     // bookingRate and the extras each decide its amount.
-    const initKey = `${search.bookingRate}:${search.extras ?? ''}`
+    const initKey = `${bookingRate}:${search.extras ?? ''}`
 
     // The price the server actually charged. createCheckoutSession recomputes the
     // real total and returns it, and that's the number shown everywhere once it
@@ -392,7 +411,7 @@ function CheckoutFlow() {
                         pickupId: search.pickupId,
                         pickupAddress: search.pickupAddress,
                         bookingId: search.bookingId,
-                        bookingRate: search.bookingRate,
+                        bookingRate,
                         // Ids only. The server re-prices them from its own
                         // catalogue — an amount from here would be a price the
                         // customer could edit in the address bar.
@@ -407,6 +426,7 @@ function CheckoutFlow() {
                 setClientSecret(result.clientSecret)
                 setBookingId(result.bookingId)
                 setServerQuote({ total: result.totalPrice, key: initKey })
+                setBookedAt(result.bookedAt)
 
                 // The server has the last word on which rate this booking is
                 // actually on. It can decline to change one — a resumed booking
@@ -524,11 +544,11 @@ function CheckoutFlow() {
                         changes the total sits above the form that pays it. */}
                     {step === 'payment' && (
                         <BookingRateSection
-                            value={search.bookingRate}
+                            value={bookingRate}
                             onChange={setBookingRate}
-                            tripStart={new Date(
-                                wallClockToUtcIso(search.startDate.slice(0, 10), search.startTime),
-                            )}
+                            tripStart={tripStart}
+                            bookedAt={timing.bookedAt}
+                            refundableOffered={refundableOffered}
                             totals={rateTotals}
                             // Switching mid-fetch would race two
                             // createCheckoutSession calls against one another.
