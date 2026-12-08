@@ -6,17 +6,22 @@ import {carMainImageUrl} from "@/lib/car-images.ts";
 import {money} from "@/lib/email-template.ts";
 import {tripPhase} from "@/lib/booking-status";
 import {CustomerFlags} from "@/components/admin/CustomerFlags";
+import {TRIP_PHASE_COLORS} from "@/components/trip/TripPhaseBadge";
+import {OWNER_READINESS_LABEL, type TripReadiness} from "@/lib/trip-requirements";
 
 export function TripCard({
     booking,
     overlapNote,
     customer,
+    readiness,
 }: {
     booking: BookingWithRelations
     /** What this trip overlaps on the same car (useScheduleFlags), shown in red. */
     overlapNote?: string
     /** The guest's CRM tags and block (getCustomerFlags). */
     customer?: { tags: string[]; blocked: boolean }
+    /** The insurance and agreement step (getTripsReadiness). */
+    readiness?: { readiness: TripReadiness; overdue: boolean }
 }) {
     const car = booking.cars
 
@@ -46,7 +51,7 @@ export function TripCard({
     if (isCompleted) {
         badgeText = `${formatDate(startTime)} - ${formatDate(endTime)}`
 
-        badgeClass = 'bg-gray-700/20 !text-sm'
+        badgeClass = `${TRIP_PHASE_COLORS.ended} !text-sm`
 
     } else if (isCanceled) {
         badgeText = `${formatDate(startTime)} - ${formatDate(endTime)}`
@@ -56,19 +61,19 @@ export function TripCard({
     } else if (phase === 'ended') {
         badgeText = `Ended at ${formatTime(endTime)}`
 
-        badgeClass = 'bg-gray-700/20'
+        badgeClass = TRIP_PHASE_COLORS.ended
 
     } else { // Upcoming or under way
         badgeText = isActive
             ? `Ending at ${formatTime(endTime)}`
             : `Starting at ${formatTime(startTime)}`
 
-        badgeClass = isActive
-            ? 'bg-red-100 text-red-700'
-            : 'bg-green-600/30 text-green-700'
+        // The same colours as the trip pages' badges (TripPhaseBadge). An
+        // under-way trip was red here, the colour of canceled and of errors.
+        badgeClass = TRIP_PHASE_COLORS[phase]
     }
 
-    // Who called it off. This always named the guest, even when we cancelled.
+    // Who called it off. This always named the guest, even when we canceled.
     const canceledByText = booking.canceled_by === 'admin'
         ? 'Canceled by Bluefin'
         : booking.canceled_by === 'system'
@@ -125,6 +130,19 @@ export function TripCard({
                 </div>
 
                 {customer && <CustomerFlags tags={customer.tags} blocked={customer.blocked} className="mt-1" />}
+
+                {readiness && readiness.readiness !== 'not-applicable' && !isCanceled && phase !== 'ended' && (
+                    <span
+                        className={`mt-1 w-fit text-xs font-semibold px-2 py-0.5 rounded-sm ${
+                            readiness.overdue ? 'bg-red-100 text-red-700'
+                                : readiness.readiness === 'verifying' ? 'bg-blue-100 text-blue-800'
+                                    : readiness.readiness === 'ready' ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-amber-100 text-amber-800'
+                        }`}
+                    >
+                        {OWNER_READINESS_LABEL[readiness.readiness]}{readiness.overdue ? ' (overdue)' : ''}
+                    </span>
+                )}
 
                 {overlapNote && (
                     <p className="mt-2 flex items-start gap-1 text-sm font-semibold text-red-700">

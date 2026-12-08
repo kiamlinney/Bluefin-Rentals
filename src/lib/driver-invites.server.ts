@@ -159,7 +159,7 @@ export type DriverInviteView =
         car: DriverEmailBooking['cars']
         start: string
         end: string
-        /** False once the trip is cancelled, completed, or has started. */
+        /** False once the trip is canceled, completed, or has started. */
         open: boolean
         viewerIsRenter: boolean
         acceptedByViewer: boolean
@@ -221,6 +221,24 @@ export async function loadDriverInvite(
         acceptedBySomeoneElse: Boolean(driver.user_id) && !acceptedByViewer,
         status,
     }
+}
+
+/**
+ * The invite's driver row, if the viewer is the account that accepted it, with
+ * their status and the trip. For the driver signing their rental agreement:
+ * the token finds the row, and only the accepting account may act on it.
+ */
+export async function acceptedDriverFor(
+    admin: AdminClient,
+    token: string,
+    viewerId: string,
+    now: Date = new Date(),
+): Promise<{ driverId: string; bookingId: string; status: DriverStatus; open: boolean } | null> {
+    const driver = await findInvite(admin, token)
+    if (!driver || driver.user_id !== viewerId) return null
+    const booking = await inviteBooking(admin, driver.booking_id)
+    const [withStatus] = await withDriverStatuses(admin, [driver], booking.start_time)
+    return { driverId: driver.id, bookingId: driver.booking_id, status: withStatus!.status, open: inviteIsOpen(booking, now) }
 }
 
 /**

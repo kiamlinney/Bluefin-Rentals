@@ -39,7 +39,7 @@ describe('tripPhase', () => {
         expect(TRIP_PHASE_LABEL[phase]).toBe('Completed')
     })
 
-    it('never lets a cancelled trip with future dates read as upcoming', () => {
+    it('never lets a canceled trip with future dates read as upcoming', () => {
         expect(tripPhase(trip('canceled'), BEFORE)).toBe('canceled')
     })
 })

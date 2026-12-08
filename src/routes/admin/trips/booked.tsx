@@ -1,5 +1,6 @@
 import {createFileRoute} from '@tanstack/react-router'
 import {getCars, getConfirmedBookings, getTuroBookings, sendTestBookingEmail} from '@/lib/db'
+import {getTripsReadiness} from '@/lib/trip-documents'
 import { getCustomerFlags } from '@/lib/crm'
 import { TripCard } from 'src/components/admin/TripCard.tsx'
 import { ScheduleOverlapBanner } from '@/components/admin/ScheduleOverlapBanner.tsx'
@@ -9,6 +10,7 @@ import type { BookingWithRelations } from '@/types.ts'
 import { businessDateKey, formatBusinessDate, isBusinessToday } from '@/lib/dates'
 import { addDays, todayInBusinessTz } from '@/lib/pricing.ts'
 import { tripKey } from '@/lib/schedule-overlaps'
+import { Busy } from '@/components/Spinner'
 import { useState } from "react";
 
 type DateGroup = {
@@ -29,8 +31,11 @@ export const Route = createFileRoute('/admin/trips/booked')({
             getTuroBookings({ data: { startDate: today, endDate: addDays(today, 365) } }),
             getCars(),
         ])
-        const customerFlags = await getCustomerFlags({ data: bookings.map(b => b.user_id) })
-        return { bookings, turoBookings, cars, customerFlags }
+        const [customerFlags, readiness] = await Promise.all([
+            getCustomerFlags({ data: bookings.map(b => b.user_id) }),
+            getTripsReadiness({ data: bookings.map(b => b.id) }),
+        ])
+        return { bookings, turoBookings, cars, customerFlags, readiness }
     },
     component: BookedPage,
 })
@@ -173,7 +178,7 @@ function SendTestBookingEmailButton({ bookings }: { bookings: BookingWithRelatio
                     ))}
                 </select>
                 <button onClick={handleClick} className="px-3 py-2 border rounded">
-                    {loading ? 'Sending…' : 'Send test email'}
+                    <Busy on={loading} size={14}>{loading ? 'Sending…' : 'Send test email'}</Busy>
                 </button>
             </div>
             {sent && <div className="text-green-700 text-sm">Sent — check the inbox.</div>}
@@ -253,7 +258,7 @@ function formatGroupLabel(date: Date): string {
 }
 
 function BookedPage() {
-    const { bookings, turoBookings, cars, customerFlags } = Route.useLoaderData();
+    const { bookings, turoBookings, cars, customerFlags, readiness } = Route.useLoaderData();
 
     const groups = groupBookingsByDate(bookings)
     const flags = useScheduleFlags(bookings, turoBookings)
@@ -277,7 +282,7 @@ function BookedPage() {
                 ) : (
                     <div className="space-y-10">
                         {groups.map(group => (
-                            <section>
+                            <section key={group.dateKey}>
                                 <h2 className="text-base text-gray-700 mb-3">
                                     {group.dateLabel}
                                 </h2>
@@ -290,6 +295,7 @@ function BookedPage() {
                                             booking={booking}
                                             overlapNote={flags.overlapNotes.get(tripKey({ source: 'booking', id: booking.id }))}
                                             customer={customerFlags[booking.user_id]}
+                                            readiness={readiness[booking.id]}
                                         />
                                     ))}
                                 </div>

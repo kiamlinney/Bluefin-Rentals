@@ -49,7 +49,8 @@ export function TripMessages({
     ]
 
     return (
-        <TripSection title="Messages">
+        // #messages: the guest's status card links here from the lockbox code.
+        <TripSection title="Messages" id="messages">
             {sent.map(({ kind, at }) => (
                 <div key={kind} className="space-y-3">
                     <p className="text-center text-xs font-bold uppercase tracking-wider text-muted py-1">

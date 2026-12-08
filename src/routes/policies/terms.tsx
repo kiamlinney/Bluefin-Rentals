@@ -9,12 +9,26 @@ import {
 import { EXTENSION_REQUEST_CUTOFF_MINUTES } from '@/lib/extension'
 import { MIN_LEAD_TIME_HOURS, PENDING_HOLD_MS } from '@/lib/availability'
 import { MILES_INCLUDED_PER_DAY } from '@/lib/distance'
-import { CHARGE_CATEGORIES, PET_HAIR_FEE_MINIMUM, SMOKING_FEE_MINIMUM } from '@/lib/charges'
+import {
+    CHARGE_CATEGORIES,
+    LATE_PAYMENT_FEE_PERCENT_PER_MONTH,
+    PET_HAIR_FEE_MINIMUM,
+    RECOVERY_FEE_BASE,
+    RECOVERY_FEE_PER_MILE,
+    SMOKING_FEE_MINIMUM,
+} from '@/lib/charges'
 import { MN_RENTAL_MOTOR_VEHICLE_TAX, SHORT_TERM_MAX_DAYS } from '@/lib/tax'
 import { DELIVERY_FEE, DELIVERY_RADIUS_MILES, LISTED_PICKUP_FEE } from '@/lib/pickup'
 import { EXTRAS, extraPriceLabel } from '@/lib/extras'
 import { MIN_DRIVER_AGE_YEARS } from '@/lib/additional-drivers'
 import { termsSection } from '@/lib/policy-sections'
+import {
+    FAR_PICKUP_DAYS,
+    REQUIREMENTS_DUE_AFTER_BOOKING_FAR_HOURS,
+    REQUIREMENTS_DUE_AFTER_BOOKING_HOURS,
+    REQUIREMENTS_DUE_BEFORE_PICKUP_HOURS,
+    REQUIREMENTS_MIN_HOURS_AFTER_BOOKING,
+} from '@/lib/trip-requirements'
 import {
     DraftBanner,
     LegalReview,
@@ -114,7 +128,7 @@ function TermsOfService() {
                     At pickup we may check the license of whoever is collecting the car against the verified one.
                     If a license is missing, expired, or doesn't match, we may refuse to hand over the car.{' '}
                     <OwnerDecision id="OD-REFUSED-HANDOVER">what is refunded when we refuse to hand over the car
-                    for that reason: treated as the guest cancelling, or something else</OwnerDecision>
+                    for that reason: treated as the guest canceling, or something else</OwnerDecision>
                 </p>
             </Section>
 
@@ -195,7 +209,8 @@ function TermsOfService() {
                 <p>
                     <span className="font-semibold">If the hold can't be placed</span>, for example because your card
                     is declined, we'll email you and try again, and you can add a different card from your trip page.
-                    The lockbox code for the car is released once a hold is in place.
+                    The lockbox code for the car is released once a hold is in place and your insurance is verified
+                    (<SectionLink to="insurance">{termsSection('insurance')}</SectionLink>).
                 </p>
             </Section>
 
@@ -209,7 +224,8 @@ function TermsOfService() {
                     we agree otherwise in writing.
                 </p>
                 <p>
-                    The car's lockbox code is on your trip page and in your emails once your deposit hold is in place.
+                    The car's lockbox code is on your trip page and in your emails once your deposit hold is in place,
+                    we've verified your insurance and you've signed the rental agreement.
                     Keep it to yourself. We may change a code between trips; the code on your trip page is always the
                     current one.
                 </p>
@@ -248,10 +264,7 @@ function TermsOfService() {
                         <li>carry more passengers than there are seat belts, or a child without the car seat the law requires;</li>
                         <li>rent, lend or sublet the car to anyone else;</li>
                         <li>leave the car unlocked, or leave the key in or near it;</li>
-                        <li>
-                            carry passengers or goods for pay, or drive for a rideshare or delivery app:{' '}
-                            <OwnerDecision id="OD-RIDESHARE">whether rideshare and delivery driving is allowed</OwnerDecision>;
-                        </li>
+                        <li>carry passengers or goods for pay, including driving for a rideshare or delivery app;</li>
                         <li>smoke or vape anything in the car, including tobacco and cannabis.</li>
                     </ul>
                 </LegalReview>
@@ -319,20 +332,66 @@ function TermsOfService() {
                         the deposit hold (<SectionLink to="deposit">{termsSection('deposit')}</SectionLink>) and charge
                         your card on file for the rest.
                     </p>
-                    <p>
-                        <OwnerDecision id="OD-LOSS-OF-USE">whether we also charge for the days the car can't be rented
-                        while it's repaired (loss of use), and how that's worked out</OwnerDecision>.
-                    </p>
+                    <p>As the rental agreement also sets out, you're responsible for:</p>
+                    <ul className="list-disc pl-5 space-y-1.5">
+                        <li>
+                            <strong>loss of use</strong>: the days the car can't be rented while it's repaired or
+                            replaced, times its daily rental rate;
+                        </li>
+                        <li><strong>diminished value</strong>: what the car is worth less because of the damage or its repair;</li>
+                        <li>our <strong>administrative costs</strong> of handling the claim, at what they actually cost us;</li>
+                        <li>damage caused by a pet or other animal you carry in the car.</li>
+                    </ul>
                 </LegalReview>
             </Section>
 
             <Section id="insurance">
                 <p>
-                    No protection plan is included with any trip, and {BUSINESS.name} doesn't sell one. Your own auto
-                    insurance applies as it normally would.{' '}
-                    <OwnerDecision id="OD-INSURANCE">whether renters must carry their own auto insurance and show
-                    proof of it, and what, if anything, our own fleet insurance covers for a renter</OwnerDecision>
+                    No protection plan is included with any trip, and {BUSINESS.name} doesn't sell one. The renter
+                    must have their own personal auto insurance, and it covers the car as it normally would.
                 </p>
+                <p>
+                    After booking, your trip page asks for proof of it: your policy's declarations page, or if you
+                    can't find that, a photo of your insurance card and the number of your agent or insurer. You also
+                    authorize us to contact your insurer or agent to confirm your coverage. We check that you are
+                    named on the policy, that it is active through the end of your trip, and that it includes
+                    liability, collision and comprehensive coverage. Only the renter provides insurance.
+                    Additional drivers verify their licence.
+                </p>
+                <p>
+                    Your proof and your signature on the rental agreement are due{' '}
+                    {REQUIREMENTS_DUE_AFTER_BOOKING_HOURS} hours after booking ({REQUIREMENTS_DUE_AFTER_BOOKING_FAR_HOURS}{' '}
+                    hours if pickup is {FAR_PICKUP_DAYS} or more days away), or{' '}
+                    {REQUIREMENTS_DUE_BEFORE_PICKUP_HOURS} hours before pickup if that's sooner (never less than{' '}
+                    {REQUIREMENTS_MIN_HOURS_AFTER_BOOKING} hours after booking; a trip booked less than{' '}
+                    {REQUIREMENTS_DUE_BEFORE_PICKUP_HOURS} hours ahead is due by pickup). Your trip page shows the exact
+                    time, and we email reminders. <strong>Nobody drives, and no lockbox code is released, until we
+                    have verified your insurance and you have signed.</strong> If it isn't done by the deadline, or we
+                    can't verify your insurance, we may cancel the trip. A trip canceled for this reason is refunded
+                    under the{' '}
+                    <Link to="/policies/cancellation" className="underline text-pine-500">cancellation policy</Link>{' '}
+                    exactly as if you had canceled it yourself at that moment, not in full. If the most recent insurance
+                    you sent us was verified for an earlier trip and the policy period we recorded covers the new trip,
+                    we offer to use it again. Sending us a new policy replaces the earlier ones: from then on we only
+                    use the new one, once we've verified it.
+                </p>
+                <LegalReview id="LR-RENTAL-AGREEMENT" block>
+                    <p>
+                        The rental agreement is our insurer's rental contract (form B-105), with its terms edited by
+                        us, filled in with your trip's details. There is one agreement per trip: you sign it on your
+                        trip page, each additional driver signs the same agreement from their invite, and we
+                        countersign once your insurance is verified. It makes these terms and the cancellation policy
+                        part of it, and where the two differ, these terms apply. When anything changes (a vehicle
+                        swap, an extension, the pickup and return checks), we add a new version with every signature
+                        on it; your trip page always has the current one.
+                    </p>
+                    <p>
+                        The agreement's insurance section, as our insurer wrote it, also says that where the law requires it,
+                        or if you have no liability insurance, we provide liability insurance that is secondary to any
+                        other insurance and only up to the minimum limits the law sets. It doesn't replace the
+                        insurance you must carry, and it is void if the agreement is broken.
+                    </p>
+                </LegalReview>
                 <p>
                     <LegalReview id="LR-INSURANCE">
                         Check with your insurer and your card issuer before your trip about whether they cover a car
@@ -373,7 +432,7 @@ function TermsOfService() {
                     ))}
                 </ul>
                 <p>
-                    Extras are priced at checkout and are refunded in full if the trip is cancelled. Extras you ask
+                    Extras are priced at checkout and are refunded in full if the trip is canceled. Extras you ask
                     for after booking are a request. We place a hold on your card on file for each one, charge it if
                     we approve, and release it if we don't. Unlimited mileage can only be added at checkout, and
                     requests must be made before the trip starts.
@@ -397,6 +456,24 @@ function TermsOfService() {
                 <p>
                     If a charge can't be made to your card on file, we'll email you a secure link to pay it.
                 </p>
+                <LegalReview id="LR-AGREEMENT-FEES" block>
+                    <p>As the rental agreement also sets out:</p>
+                    <ul className="list-disc pl-5 space-y-1.5">
+                        <li>
+                            if you don't return the car, or we have to repossess it, we charge{' '}
+                            {money(RECOVERY_FEE_BASE)} plus {money(RECOVERY_FEE_PER_MILE)} a mile from the pickup location
+                            to where the car is found, and what it actually costs us to find and recover it;
+                        </li>
+                        <li>
+                            if we have to collect money you owe, or enforce the agreement, you pay what that costs us,
+                            including attorney fees;
+                        </li>
+                        <li>
+                            an amount left unpaid after it's due carries a late fee of {LATE_PAYMENT_FEE_PERCENT_PER_MONTH}% a
+                            month, or the most the law allows if that's less.
+                        </li>
+                    </ul>
+                </LegalReview>
             </Section>
 
             <Section id="swap">
@@ -413,7 +490,7 @@ function TermsOfService() {
                     <SectionLink to="deposit">{termsSection('deposit')}</SectionLink>.
                 </p>
                 <p>
-                    If the new car doesn't work for you, contact us. Cancelling follows our usual{' '}
+                    If the new car doesn't work for you, contact us. Canceling follows our usual{' '}
                     <Link to="/policies/cancellation" className="underline text-pine-500">cancellation policy</Link>.
                     We don't change your car once your trip has started.
                 </p>
@@ -421,10 +498,13 @@ function TermsOfService() {
 
             <Section id="cancellation">
                 <p>
-                    Cancelling and refunds are covered by our{' '}
+                    Canceling and refunds are covered by our{' '}
                     <Link to="/policies/cancellation" className="underline text-pine-500">cancellation policy</Link>,
-                    including what happens to extensions, extras and holds when a trip is cancelled. If we cancel your
-                    trip, you're refunded in full.
+                    including what happens to extensions, extras and holds when a trip is canceled. If we cancel your
+                    trip, you're refunded in full, unless we cancel it because your insurance wasn't provided or
+                    couldn't be verified, or the rental agreement wasn't signed, by the deadline in{' '}
+                    <SectionLink to="insurance">{termsSection('insurance')}</SectionLink>. Then you're refunded as if
+                    you had canceled it yourself.
                 </p>
             </Section>
 
@@ -434,8 +514,11 @@ function TermsOfService() {
                     trip's total with tax, and checkout and your receipt itemise the tax: sales tax
                     (Minnesota's plus the local sales taxes where you pick the car up, shown as one combined rate)
                     and, for rentals of {SHORT_TERM_MAX_DAYS} days or less, Minnesota's{' '}
-                    {formatPercent(MN_RENTAL_MOTOR_VEHICLE_TAX.rate)} rental vehicle tax. Charges after booking are
-                    taxed the same way where tax applies, and a refund returns the tax on the amount refunded.
+                    {formatPercent(MN_RENTAL_MOTOR_VEHICLE_TAX.rate)} rental vehicle tax. Both apply to everything
+                    you pay us for the rental, including pickup and delivery fees, extras, fuel and cleaning
+                    charges. Damage, tolls, and the costs and late fees described in the rental agreement
+                    aren't taxed. Charges after booking are taxed the same way as your trip, and a refund
+                    returns the tax on the amount refunded.
                 </p>
             </Section>
 
@@ -501,7 +584,7 @@ function TermsOfService() {
                 <LegalReview id="LR-LIABILITY" block>
                     <p>
                         We aren't responsible for property left in a car, or for indirect losses such as missed
-                        travel, lost earnings or other plans affected by a delay or a cancelled trip. If we're
+                        travel, lost earnings or other plans affected by a delay or a canceled trip. If we're
                         responsible for a loss, our liability is limited to what you paid for the trip it concerns.
                     </p>
                     <p>

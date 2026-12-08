@@ -60,13 +60,13 @@ export const LATE_BOOKING_GRACE_HOURS = 1
 export const SHORT_TRIP_DAYS = 2
 
 export type RefundReason =
-    /** Cancelled inside the free window. */
+    /** Canceled inside the free window. */
     | 'within-free-window'
-    /** Booked close to pickup, cancelled inside the short grace that buys. */
+    /** Booked close to pickup, canceled inside the short grace that buys. */
     | 'late-booking-grace'
-    /** Non-refundable, cancelled inside the 24h post-booking grace. */
+    /** Non-refundable, canceled inside the 24h post-booking grace. */
     | 'non-refundable-grace'
-    /** Host cancelled. Always whole, whatever the rate says. */
+    /** Host canceled. Always whole, whatever the rate says. */
     | 'admin-initiated'
     /** Refundable rate, past the window: the one-day / half-day fee applies. */
     | 'late-cancellation'
@@ -158,7 +158,7 @@ function roundMoney(amount: number): number {
  * non-refundable grace outlives the refundable deadline, and the guest who paid
  * REFUNDABLE_SURCHARGE for flexibility gets less back than the one who didn't:
  *
- *     booked 30h ahead, cancelled 10h later
+ *     booked 30h ahead, canceled 10h later
  *       non-refundable  paid $120.00 -> $120.00 back (100%)
  *       refundable      paid $132.00 ->  $60.00 back  (45%)
  *
@@ -294,7 +294,7 @@ export function refundForCancellation(input: RefundInput): RefundOutcome {
         estimated: false,
     })
 
-    // The host cancelling is not the guest failing to meet a deadline, so none
+    // The host canceling is not the guest failing to meet a deadline, so none
     // of the rate rules apply. Turo refunds these in full and so do we.
     if (input.byAdmin) return full('admin-initiated')
 
@@ -365,7 +365,7 @@ export function refundForCancellation(input: RefundInput): RefundOutcome {
 //
 // A trip can carry charges beyond its checkout: an extension, or an extra added
 // later (ImportantFiles/cancellation-and-refunds.md). When the trip is
-// cancelled each follows the trip's own outcome, so a guest is never refunded
+// canceled each follows the trip's own outcome, so a guest is never refunded
 // more generously for the part they bought later than for the trip itself:
 //
 //   Extensions — decided 2026-09-25 ("follow the trip's policy"); the partial
@@ -411,18 +411,18 @@ export function laterChargesRefundTotal(outcome: Pick<RefundOutcome, 'kind'>, ch
     return roundMoney(charges.reduce((sum, charge) => sum + laterChargeRefund(outcome, charge), 0))
 }
 
-// ── Which bookings can be cancelled, and what happens to each charge ─────────
+// ── Which bookings can be canceled, and what happens to each charge ─────────
 //
 // The two decisions cancelBooking and settleLedgerOnCancellation act on, kept
 // here so scripts/verify-cancellation-policy.ts can check every status against
 // them. Both bugs found on 2026-10-06 were a status nobody had thought about.
 
 /**
- * What cancelling a booking in this status means.
+ * What canceling a booking in this status means.
  *
  * Only a paid trip or an unpaid hold is cancellable. Before this existed,
- * cancelBooking claimed whatever status it read, so cancelling a trip that was
- * already cancelled re-ran its refund, and when Stripe refused that refund the
+ * cancelBooking claimed whatever status it read, so canceling a trip that was
+ * already canceled re-ran its refund, and when Stripe refused that refund the
  * row was put back to `confirmed`: a refunded trip back on the calendar.
  */
 export type CancelDecision =
@@ -445,7 +445,7 @@ export function cancelDecisionFor(status: string): CancelDecision {
  *
  * - `release-hold` a deposit on the card is let go (and the guest told).
  * - `abandon`      anything unfinished — a hold or payment still waiting on the
- *                  guest's bank, an unanswered request's hold — is cancelled, so
+ *                  guest's bank, an unanswered request's hold — is canceled, so
  *                  nothing can land on the card after the trip is off.
  * - `refund`       a paid extension or later extra, by laterChargeRefund.
  * - `leave`        owners' charges (refunded by hand if at all), a captured
@@ -475,11 +475,11 @@ export function refundExplanation(outcome: RefundOutcome): string {
         case 'non-refundable-grace':
             return 'This cancellation is within the free cancellation window, so the full amount is refunded.'
         case 'admin-initiated':
-            return 'Bluefin Rentals cancelled this trip, so the full amount is refunded.'
+            return 'Bluefin Rentals canceled this trip, so the full amount is refunded.'
         case 'late-cancellation':
             return 'This cancellation is past the free cancellation window, so a cancellation fee is retained and the rest is refunded.'
         case 'non-refundable':
-            return 'This trip was booked at the non-refundable rate and cancelled after the 24-hour grace period, so no amount is refunded.'
+            return 'This trip was booked at the non-refundable rate and canceled after the 24-hour grace period, so no amount is refunded.'
         case 'after-trip-start':
             return 'This trip had already started, so no amount is refunded.'
     }

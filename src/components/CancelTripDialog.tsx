@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { cancelBooking, previewCancellation } from '@/lib/db.ts'
+import { Busy } from '@/components/Spinner.tsx'
 import type { RefundOutcome } from '@/lib/cancellation-policy.ts'
 
 // The guest's cancel flow, replacing the inline "Are you sure? / Yes / Back"
@@ -114,8 +115,8 @@ function RefundSummary({
                 {outcome.reason === 'after-trip-start'
                     ? 'This trip has already started, so no refund is issued if you cancel.'
                     : outcome.reason === 'non-refundable'
-                        ? 'This trip was booked at the non-refundable rate and the 24-hour grace period has passed, so cancelling returns nothing.'
-                        : 'Cancelling this trip does not return any money.'}
+                        ? 'This trip was booked at the non-refundable rate and the 24-hour grace period has passed, so canceling returns nothing.'
+                        : 'Canceling this trip does not return any money.'}
             </p>
         </div>
     )
@@ -130,7 +131,8 @@ export function CancelTripDialog({
     bookingId: string
     totalPaid: number
     onClose: () => void
-    onCanceled: () => void
+    /** Awaited: the button keeps spinning until the page has refreshed. */
+    onCanceled: () => void | Promise<unknown>
 }) {
     const [preview, setPreview] = useState<{ outcome: RefundOutcome; wasCharged: boolean; laterRefund: number } | null>(null)
     const [loadError, setLoadError] = useState<string | null>(null)
@@ -187,7 +189,7 @@ export function CancelTripDialog({
         setError(null)
         try {
             await cancelBooking({ data: { bookingId, reason: reason.trim() || undefined } })
-            onCanceled()
+            await onCanceled()
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'Could not cancel this trip. Please contact us.')
             setWorking(false)
@@ -244,7 +246,7 @@ export function CancelTripDialog({
                             {preview.wasCharged && (
                                 <p className="text-xs text-muted">
                                     Any security deposit hold on your card is released. Charges Bluefin made for
-                                    damage, tolls or similar aren't affected by cancelling.
+                                    damage, tolls or similar aren't affected by canceling.
                                 </p>
                             )}
 
@@ -257,7 +259,7 @@ export function CancelTripDialog({
 
                             <div>
                                 <label htmlFor="cancel-reason" className="block text-sm font-medium text-ink mb-1.5">
-                                    Reason for cancelling <span className="text-muted font-normal">(optional)</span>
+                                    Reason for canceling <span className="text-muted font-normal">(optional)</span>
                                 </label>
                                 <textarea
                                     id="cancel-reason"
@@ -292,7 +294,7 @@ export function CancelTripDialog({
                         disabled={working || !preview}
                         className="px-6 py-2.5 rounded-lg bg-red-700 text-white text-sm font-semibold hover:bg-red-600 transition-colors cursor-pointer disabled:opacity-50"
                     >
-                        {working ? 'Cancelling…' : 'Cancel trip'}
+                        <Busy on={working}>{working ? 'Canceling…' : 'Cancel trip'}</Busy>
                     </button>
                 </div>
             </div>

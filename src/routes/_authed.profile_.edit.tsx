@@ -14,6 +14,13 @@ import { DriverInfoStep } from '@/components/checkout/DriverInfoStep.tsx'
 // saveDriverInfo upserts the whole set and omitting them would blank the stored
 // address.
 export const Route = createFileRoute('/_authed/profile_/edit')({
+    // ?returnTo=/trips/… brings the guest back to the rental agreement they were
+    // about to sign. Relative paths only, like _authed's redirect, so the link
+    // can never send anyone off the site.
+    validateSearch: (search: Record<string, unknown>): { returnTo?: string } => {
+        const r = search.returnTo
+        return typeof r === 'string' && r.startsWith('/') && !r.startsWith('//') ? { returnTo: r } : {}
+    },
     // getProfile is self-only by construction — there is no id to pass — which
     // is exactly the authorization this page wants.
     loader: async ({ context }) => {
@@ -25,18 +32,30 @@ export const Route = createFileRoute('/_authed/profile_/edit')({
 
 function EditProfilePage() {
     const { profile } = Route.useLoaderData()
+    const { returnTo } = Route.useSearch()
     const navigate = useNavigate()
+    const back = () => (returnTo ? navigate({ href: returnTo }) : navigate({ to: '/profile' }))
 
     return (
         <div className="min-h-screen py-24 px-4 md:px-8">
             <div className="max-w-2xl mx-auto space-y-6">
-                <Link
-                    to="/profile"
-                    className="inline-flex items-center gap-1.5 text-sm font-semibold hover:underline"
-                >
-                    <ArrowLeft size={16} />
-                    Back to profile
-                </Link>
+                {returnTo ? (
+                    <a
+                        href={returnTo}
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold hover:underline"
+                    >
+                        <ArrowLeft size={16} />
+                        Back to your trip
+                    </a>
+                ) : (
+                    <Link
+                        to="/profile"
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold hover:underline"
+                    >
+                        <ArrowLeft size={16} />
+                        Back to profile
+                    </Link>
+                )}
 
                 <div className="bg-surface border border-line rounded-2xl p-8">
                     <DriverInfoStep
@@ -45,7 +64,7 @@ function EditProfilePage() {
                         description="Used for your bookings and ID verification."
                         submitLabel="Save changes"
                         showIdVerificationNote={false}
-                        onComplete={() => navigate({ to: '/profile' })}
+                        onComplete={back}
                     />
                 </div>
             </div>

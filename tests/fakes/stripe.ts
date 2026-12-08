@@ -4,7 +4,7 @@
 //   - idempotency keys return the original object, and a reused key with
 //     different parameters is refused (as Stripe does);
 //   - a refund can't exceed what's left on the payment;
-//   - a succeeded or already-cancelled intent can't be cancelled;
+//   - a succeeded or already-canceled intent can't be canceled;
 //   - a card error carries the intent it happened to (err.raw.payment_intent).
 //
 // Payment methods choose the card's behaviour, like Stripe's test cards:

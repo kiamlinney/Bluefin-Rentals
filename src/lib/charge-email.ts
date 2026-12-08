@@ -29,6 +29,7 @@ import {
 import { chargeKindLabel, chargeTotal, toChargeRow, CHARGE_SELECT, type ChargeRow } from './charges.ts'
 import { formatDepositAmount, DEPOSIT_RELEASE_AFTER_HOURS } from './deposit.ts'
 import { guestLockboxCode } from './lockbox.server'
+import { readinessOf } from './trip-requirements.server'
 import { displayTaxLines } from './tax.ts'
 
 type AdminClient = SupabaseClient<any, any, any>
@@ -48,14 +49,15 @@ const BOOKING_SELECT =
     'id, car_id, status, start_time, end_time, deposit_waived_at, ' +
     'cars(year, make, model), profiles(full_name, email, phone)'
 
-async function loadBooking(admin: AdminClient, bookingId: string): Promise<EmailBooking | null> {
+// Exported for the other plain notices (requirements-email.ts), which share this chrome.
+export async function loadBooking(admin: AdminClient, bookingId: string): Promise<EmailBooking | null> {
     const { data } = await admin.from('bookings').select(BOOKING_SELECT).eq('id', bookingId).maybeSingle()
     return (data as unknown as EmailBooking) ?? null
 }
 
 type Row = { label: string; value: string }
 
-function render({
+export function render({
     heading,
     intro,
     rows = [],
@@ -93,7 +95,7 @@ function render({
     return { html: shell({ bodyRows, footerNote }), text }
 }
 
-function tripRows(booking: EmailBooking): Row[] {
+export function tripRows(booking: EmailBooking): Row[] {
     return [
         { label: 'Vehicle', value: carName(booking.cars) },
         { label: 'Trip', value: `${longDateTime(booking.start_time)} to ${longDateTime(booking.end_time)}` },
@@ -111,7 +113,7 @@ function chargeRows(charge: ChargeRow): Row[] {
     return rows
 }
 
-async function send(to: string | null | undefined, subject: string, body: { html: string; text: string }) {
+export async function send(to: string | null | undefined, subject: string, body: { html: string; text: string }) {
     if (!to) {
         console.warn(`[email] no recipient for "${subject}"; skipped`)
         return
@@ -270,8 +272,24 @@ export async function sendChargeRefundedEmails(
 
 // ── The deposit ──────────────────────────────────────────────────────────────
 
-/** The hold went through. Carries the lockbox code, which it unlocks. */
+/**
+ * The hold went through. Carries the lockbox code if this is what releases it
+ * (the trip's insurance is verified and its agreement signed already).
+ *
+ * Not sent for a first hold placed before the booking email has gone out: a
+ * trip booked inside DEPOSIT_PLACE_BEFORE_HOURS gets its hold during
+ * confirmation, and the booking email says so itself (welcome-email.ts), so the
+ * guest gets one email instead of two in the same second (2026-12-03). That
+ * email claims this row's receipt_sent_at, so nothing sends this one later.
+ */
 export async function sendDepositHeldEmail(admin: AdminClient, chargeId: string, renewal: boolean): Promise<void> {
+    if (!renewal) {
+        const { data: row } = await admin.from('booking_charges').select('booking_id').eq('id', chargeId).maybeSingle()
+        if (row) {
+            const { data: b } = await admin.from('bookings').select('guest_notified_at').eq('id', row.booking_id).maybeSingle()
+            if (b && !b.guest_notified_at) return
+        }
+    }
     const claim = await claimChargeEmail(admin, chargeId, 'receipt_sent_at', 'authorized')
     if (!claim) return
     try {
@@ -295,13 +313,18 @@ export async function sendDepositHeldEmail(admin: AdminClient, chargeId: string,
         }
 
         const code = await guestLockboxCode(admin, booking)
-        await send(booking.profiles?.email, `Your ${carName(booking.cars)} is ready — Bluefin`, render({
+        const waitingOnInsurance = !code && (await readinessOf(admin, booking.id)) !== 'ready'
+        await send(booking.profiles?.email, !waitingOnInsurance
+            ? `Your ${carName(booking.cars)} is ready — Bluefin`
+            : 'Your security hold is placed — Bluefin', render({
             heading: 'Your security hold is placed',
             intro: [
                 `Hi ${who}, we've placed a ${amount} security hold on your card for your trip. This is a hold, not a charge: the money stays in your account but is set aside until we've inspected the car after you return it. We release it then, and no later than ${DEPOSIT_RELEASE_AFTER_HOURS} hours after you return it.`,
                 code
                     ? `Your lockbox code is (${code}). Enter it into the lock box mounted on the driver side window to get the key.`
-                    : 'We will send you the lockbox code before your trip starts.',
+                    : waitingOnInsurance
+                        ? "We'll send your lockbox code once we've verified your insurance and you've signed your rental agreement. If you haven't added them yet, you can do it from your trip page."
+                        : 'We will send you the lockbox code before your trip starts.',
             ],
             rows: tripRows(booking),
             action: { href: `${SITE_URL}/trips/${booking.id}`, text: 'View your trip' },
@@ -526,7 +549,7 @@ export async function sendLatePaymentRefundedEmails(
         await sendAdminAlert(admin, {
             subject: `Late payment refunded: ${carName(booking.cars)}`,
             lines: [
-                `${who} paid ${money(refunded)} for a checkout whose 1-hour hold had already lapsed, and by then the car was booked for those dates. The payment was refunded in full automatically and the booking is marked cancelled.`,
+                `${who} paid ${money(refunded)} for a checkout whose 1-hour hold had already lapsed, and by then the car was booked for those dates. The payment was refunded in full automatically and the booking is marked canceled.`,
                 'Nothing else to do, unless you want to offer them another car or dates.',
             ],
             bookingId,

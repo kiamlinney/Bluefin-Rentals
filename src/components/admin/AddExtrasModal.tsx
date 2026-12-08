@@ -6,6 +6,7 @@ import { roundMoney } from '@/lib/money'
 import { ExtrasSection } from '@/components/checkout/ExtrasSection'
 import { DialogError, ModalShell, Money, primaryButtonClass, secondaryButtonClass } from '@/components/trip/ModalShell'
 import { OwnerChargeWarning } from './OwnerChargeWarning'
+import { Busy } from '@/components/Spinner'
 
 // An owner adding extras for a guest who asked by text or call. Unlike the
 // guest's own request page there's no hold and nothing to approve: each extra
@@ -28,7 +29,8 @@ export function AddExtrasModal({
     billableDays: number
     taxContext: TaxContext
     onClose: () => void
-    onDone: (message: string) => void
+    /** Awaited: the button keeps spinning until the page has refreshed. */
+    onDone: (message: string) => void | Promise<unknown>
 }) {
     const [selected, setSelected] = useState<string[]>([])
     const [working, setWorking] = useState(false)
@@ -53,7 +55,7 @@ export function AddExtrasModal({
                 parts.push(`${guestName}'s card was declined for ${result.awaitingPayment.join(', ')}. They've been emailed a link to pay.`)
             }
             if (result.errors.length > 0) parts.push(`Not added: ${result.errors.join(' ')}`)
-            onDone(parts.join(' '))
+            await onDone(parts.join(' '))
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'Could not add those extras.')
             setWorking(false)
@@ -76,7 +78,7 @@ export function AddExtrasModal({
                         disabled={working || items.length === 0}
                         className={primaryButtonClass}
                     >
-                        {working ? 'Working…' : items.length === 0 ? 'Add extras' : `Add · charge $${total.toFixed(2)}`}
+                        <Busy on={working}>{working ? 'Working…' : items.length === 0 ? 'Add extras' : `Add · charge $${total.toFixed(2)}`}</Busy>
                     </button>
                 </>
             }

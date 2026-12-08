@@ -6,6 +6,7 @@ import { FieldAlert } from '@/components/FieldAlert.tsx'
 import { ageRefusal, MIN_DRIVER_AGE_YEARS } from '@/lib/additional-drivers'
 import { cn } from '@/lib/utils.ts'
 import { fieldHelpClass, fieldInputClass, fieldLabelClass, stepButtonClass } from './field-styles'
+import { Busy } from '@/components/Spinner'
 
 type FormField =
     | 'fullName'
@@ -305,7 +306,7 @@ export function DriverInfoStep({
             {submitError && <FieldAlert className="mt-5">{submitError}</FieldAlert>}
 
             <button type="submit" disabled={saving} className={cn(stepButtonClass, 'mt-6')}>
-                {saving ? 'Saving…' : submitLabel}
+                <Busy on={saving}>{saving ? 'Saving…' : submitLabel}</Busy>
             </button>
         </form>
     )

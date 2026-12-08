@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router'
-import { useState, type ReactNode } from 'react'
-import { AlertTriangle, ArrowLeft, Ban, Check, ExternalLink, RefreshCw, Trash2, X } from 'lucide-react'
+import { useId, useState, type ReactNode } from 'react'
+import { AlertTriangle, ArrowLeft, Ban, Check, ChevronDown, ExternalLink, RefreshCw, Trash2, X } from 'lucide-react'
 import {
     addCustomerNote,
     deleteCustomerNote,
@@ -9,8 +9,11 @@ import {
     refreshCustomerIdentity,
     setCustomerLicenseNumber,
     setCustomerTags,
+    type CustomerAgreement,
     type CustomerDetail,
+    type CustomerDriverTrip,
     type CustomerIdentity,
+    type CustomerInsurance,
 } from '@/lib/crm'
 import { ageOn, MAX_NOTE_LENGTH, SUGGESTED_TAGS } from '@/lib/crm-summary'
 import { formatBusinessDate, formatBusinessDateTime, formatDateKey } from '@/lib/dates'
@@ -18,12 +21,17 @@ import { money } from '@/lib/email-template'
 import { formatPhone } from '@/lib/profile'
 import { TRIP_PHASE_LABEL, tripPhase } from '@/lib/booking-status'
 import { cn } from '@/lib/utils'
+import { TRIP_PHASE_COLORS } from '@/components/trip/TripPhaseBadge'
 import { BlockedChip, TagChip } from '@/components/admin/CustomerFlags'
 import { BlockCustomerModal, UnblockCustomerModal } from '@/components/admin/BlockCustomerModal'
 import { Stars } from '@/components/reviews/Stars'
+import { Busy } from '@/components/Spinner'
 
-// One customer: who they are, their licence as Stripe verified it, every trip,
-// what they've paid, the owners' notes and tags, and blocking.
+// One customer, everything we know about them: who they are, their licence as
+// Stripe verified it, every proof of insurance they sent (files included),
+// every trip, every rental agreement they signed, the trips they were a driver
+// on, what they've paid, the owners' notes and tags, and blocking. A new kind
+// of customer data gets a place here too (.claude/rules/crm-and-blocking.md).
 //
 // The /admin layout has already checked the viewer is an admin, and every
 // function in src/lib/crm.ts checks again, since they can be called directly.
@@ -130,6 +138,7 @@ function CustomerPage() {
                     {/* Left: identity, contact, money */}
                     <div className="space-y-6">
                         <LicenseCard customer={c} onChange={reload} />
+                        <InsuranceCard insurance={c.insurance} trips={c.trips} />
                         <Card title="Contact">
                             <Fields>
                                 <Field label="Email">{p.email ? <a href={`mailto:${p.email}`} className="underline">{p.email}</a> : null}</Field>
@@ -163,6 +172,8 @@ function CustomerPage() {
                         <Card title={`Trips (${c.trips.filter(t => t.status !== 'expired').length})`}>
                             <TripList trips={c.trips} />
                         </Card>
+                        <AgreementsCard agreements={c.agreements} />
+                        {c.drivingOn.length > 0 && <DrivingOnCard trips={c.drivingOn} />}
                         <NotesCard userId={p.id} notes={c.notes} />
                         {c.reviews.length > 0 && (
                             <Card title="Reviews they wrote">
@@ -228,14 +239,30 @@ function CustomerPage() {
 
 // ── Layout pieces ────────────────────────────────────────────────────────────
 
+// Every card folds by its heading (Liam, 2026-12-08: the trip list is long, and
+// on a phone the page is one tall column). Open on load; folding only hides the
+// body, so a half-typed note or a shown licence photo survives it.
 function Card({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+    const [open, setOpen] = useState(true)
+    const bodyId = useId()
     return (
         <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex items-center justify-between gap-3">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-black">{title}</h2>
-                {action}
+            <div className={cn('flex items-center justify-between gap-3', open && 'mb-4')}>
+                <h2>
+                    <button
+                        type="button"
+                        onClick={() => setOpen(o => !o)}
+                        aria-expanded={open}
+                        aria-controls={bodyId}
+                        className="-m-1 inline-flex items-center gap-1.5 rounded p-1 text-xs font-bold uppercase tracking-wider text-black hover:text-gray-600 cursor-pointer"
+                    >
+                        {title}
+                        <ChevronDown size={14} aria-hidden className={cn('transition-transform', open && 'rotate-180')} />
+                    </button>
+                </h2>
+                {open && action}
             </div>
-            {children}
+            <div id={bodyId} hidden={!open}>{children}</div>
         </section>
     )
 }
@@ -424,7 +451,7 @@ function IdentityPhotos({ userId, dashboardUrl }: { userId: string; dashboardUrl
                         disabled={state.kind === 'loading'}
                         className="px-3 py-1.5 rounded-lg border border-line font-semibold hover:bg-subtle cursor-pointer disabled:opacity-50"
                     >
-                        {state.kind === 'loading' ? 'Loading…' : 'Show licence photos'}
+                        <Busy on={state.kind === 'loading'} size={14}>{state.kind === 'loading' ? 'Loading…' : 'Show licence photos'}</Busy>
                     </button>
                 )}
                 <ExternalA href={dashboardUrl}>Open verification in Stripe</ExternalA>
@@ -484,12 +511,188 @@ function ManualLicense({ userId, onSaved }: { userId: string; onSaved: () => Pro
             />
             <span className="flex gap-2">
                 <button type="button" onClick={save} disabled={working || !value.trim()} className="text-xs font-bold underline cursor-pointer disabled:opacity-50">
-                    {working ? 'Saving…' : 'Save'}
+                    <Busy on={working} size={14}>{working ? 'Saving…' : 'Save'}</Busy>
                 </button>
                 <button type="button" onClick={() => setOpen(false)} disabled={working} className="text-xs text-muted cursor-pointer">Cancel</button>
             </span>
             {error && <span className="block text-xs text-red-700">{error}</span>}
         </span>
+    )
+}
+
+// ── Insurance, agreements, driving ───────────────────────────────────────────
+
+const INSURANCE_STATUS: Record<CustomerInsurance['status'], { label: string; className: string }> = {
+    submitted: { label: 'Waiting for review', className: 'bg-amber-100 text-amber-800' },
+    verified: { label: 'Verified', className: 'bg-emerald-100 text-emerald-800' },
+    rejected: { label: 'Rejected', className: 'bg-red-50 text-red-700' },
+}
+
+// Every proof of insurance they've sent, newest first, in full: the CRM is
+// where an owner looks up a customer, so nothing is cut to the last four.
+function InsuranceCard({ insurance, trips }: { insurance: CustomerInsurance[]; trips: CustomerDetail['trips'] }) {
+    if (insurance.length === 0) {
+        return (
+            <Card title="Insurance">
+                <p className="text-sm text-muted">Hasn't sent proof of insurance yet. Every renter sends it after booking.</p>
+            </Card>
+        )
+    }
+    const today = new Date().toISOString().slice(0, 10)
+    const tripById = new Map(trips.map(t => [t.id, t]))
+    return (
+        <Card title={`Insurance (${insurance.length})`}>
+            <ul className="space-y-5 divide-y divide-gray-100">
+                {insurance.map((s, i) => {
+                    const status = INSURANCE_STATUS[s.status]
+                    // Only their newest submission can be active; sending a new
+                    // policy replaces the rest (currentInsurance).
+                    const ended = !!s.policyEndDate && s.policyEndDate < today
+                    const active = s.current && s.status === 'verified' && !!s.policyEndDate && !ended
+                    const lapsed = s.current && s.status === 'verified' && ended
+                    const replaced = !s.current && s.status !== 'rejected'
+                    return (
+                        <li key={s.id} className={cn(i > 0 && 'pt-5')}>
+                            <div className="mb-3 flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-black">{s.company}</span>
+                                <span className={cn('rounded px-2 py-0.5 text-xs font-semibold', status.className)}>{status.label}</span>
+                                {active && <span className="rounded bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Active</span>}
+                                {lapsed && <span className="rounded bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Policy ended</span>}
+                                {replaced && <span className="rounded bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Replaced</span>}
+                            </div>
+                            {s.status === 'rejected' && s.rejectionReason && (
+                                <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">Rejected: {s.rejectionReason}</p>
+                            )}
+                            <Fields>
+                                <Field label="Policy number"><span className="font-mono">{s.policyNumber}</span></Field>
+                                <Field label="Policy ends">{s.policyEndDate ? formatDateKey(s.policyEndDate, LONG_DATE) : null}</Field>
+                                <Field label="Agent or contact">
+                                    {s.contactName || s.contactPhone ? (
+                                        <>
+                                            {s.contactName}{s.contactName && s.contactPhone && ', '}
+                                            {s.contactPhone && <a href={`tel:${s.contactPhone.replace(/[^\d+]/g, '')}`} className="underline">{s.contactPhone}</a>}
+                                        </>
+                                    ) : null}
+                                </Field>
+                                <Field label="Proof">{s.proofKind === 'declarations' ? 'Declarations page' : 'Insurance card'}</Field>
+                                <Field label="Sent">
+                                    {formatBusinessDateTime(s.submittedAt)}
+                                    {s.submittedByName && <span className="text-muted"> by {s.submittedByName}</span>}
+                                </Field>
+                                <Field label={s.status === 'rejected' ? 'Rejected' : 'Verified'}>
+                                    {s.reviewedAt
+                                        ? <>{formatBusinessDateTime(s.reviewedAt)}{s.reviewedByName && <span className="text-muted"> by {s.reviewedByName}</span>}</>
+                                        : s.status === 'submitted' ? <span className="text-amber-800">Not yet</span> : null}
+                                </Field>
+                                <Field label="Files">
+                                    {s.documents.length > 0 ? (
+                                        <span className="flex flex-col gap-1">
+                                            {s.documents.map(d => <ExternalA key={d.url} href={d.url}>{d.label}</ExternalA>)}
+                                        </span>
+                                    ) : null}
+                                </Field>
+                                <Field label="Used for">
+                                    {s.tripIds.length > 0 ? (
+                                        <span className="flex flex-col gap-1">
+                                            {s.tripIds.map(id => {
+                                                const t = tripById.get(id)
+                                                return (
+                                                    <Link key={id} to="/admin/reservation/$bookingId" params={{ bookingId: id }} className="underline">
+                                                        {t?.cars ? `${t.cars.make} ${t.cars.model}` : 'Trip'}
+                                                        {t && `, ${formatBusinessDate(t.start_time, { month: 'short', day: 'numeric', year: 'numeric' })}`}
+                                                    </Link>
+                                                )
+                                            })}
+                                        </span>
+                                    ) : null}
+                                </Field>
+                            </Fields>
+                        </li>
+                    )
+                })}
+            </ul>
+            <p className="mt-4 text-xs text-muted">File links last 10 minutes. Reload the page for new ones.</p>
+        </Card>
+    )
+}
+
+// One line per trip they signed, linking the trip's current agreement: the
+// newest version carries every signature, so it's the complete record.
+function AgreementsCard({ agreements }: { agreements: CustomerAgreement[] }) {
+    return (
+        <Card title={`Rental agreements (${agreements.length})`}>
+            {agreements.length === 0 ? (
+                <p className="text-sm text-muted">Hasn't signed a rental agreement yet.</p>
+            ) : (
+                <ul className="divide-y divide-line">
+                    {agreements.map(a => (
+                        <li key={a.bookingId} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                            <div className="min-w-0 text-sm">
+                                <Link to="/admin/reservation/$bookingId" params={{ bookingId: a.bookingId }} className="font-semibold text-black hover:underline">
+                                    {a.car ?? 'Trip'}
+                                    {a.tripStart && `, ${formatBusinessDate(a.tripStart, { month: 'short', day: 'numeric', year: 'numeric' })}`}
+                                </Link>
+                                <p className="text-muted">
+                                    {a.role === 'renter' ? 'Signed as the renter' : 'Signed as an additional driver'}
+                                    {a.renter && (
+                                        <> on{' '}
+                                            <Link to="/admin/customers/$userId" params={{ userId: a.renter.id }} className="underline">
+                                                {a.renter.name ?? 'another customer'}
+                                            </Link>
+                                            's trip
+                                        </>
+                                    )}
+                                    {a.signedAt && <> • {formatBusinessDateTime(a.signedAt)}</>}
+                                    {a.signedName && <> • typed “{a.signedName}”</>}
+                                </p>
+                            </div>
+                            <div className="shrink-0 text-right text-sm">
+                                {a.currentUrl ? <ExternalA href={a.currentUrl}>PDF</ExternalA> : <span className="text-muted">No PDF</span>}
+                                <p className="text-xs text-muted">{a.versions} version{a.versions === 1 ? '' : 's'}</p>
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </Card>
+    )
+}
+
+function DrivingOnCard({ trips }: { trips: CustomerDriverTrip[] }) {
+    return (
+        <Card title={`Additional driver on (${trips.length})`}>
+            <ul className="divide-y divide-line">
+                {trips.map(t => {
+                    const phase = tripPhase({ status: t.status, start_time: t.start, end_time: t.end })
+                    return (
+                        <li key={t.bookingId} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0 text-sm">
+                            <div className="min-w-0">
+                                <Link to="/admin/reservation/$bookingId" params={{ bookingId: t.bookingId }} className="font-semibold text-black hover:underline">
+                                    {t.car ?? 'Trip'}
+                                </Link>
+                                <p className="text-muted">
+                                    {formatBusinessDateTime(t.start)} to {formatBusinessDateTime(t.end)}
+                                </p>
+                                <p className="text-xs text-muted">
+                                    {t.renter && (
+                                        <>Renter:{' '}
+                                            <Link to="/admin/customers/$userId" params={{ userId: t.renter.id }} className="underline">
+                                                {t.renter.name ?? 'another customer'}
+                                            </Link>
+                                            {' • '}
+                                        </>
+                                    )}
+                                    {t.acceptedAt ? `Accepted ${formatBusinessDate(t.acceptedAt, LONG_DATE)}` : 'Invited, not accepted'}
+                                </p>
+                            </div>
+                            <span className={cn('shrink-0 rounded px-2 py-0.5 text-xs font-semibold', TRIP_PHASE_COLORS[phase])}>
+                                {TRIP_PHASE_LABEL[phase]}
+                            </span>
+                        </li>
+                    )
+                })}
+            </ul>
+        </Card>
     )
 }
 
@@ -524,7 +727,7 @@ function TripList({ trips }: { trips: CustomerDetail['trips'] }) {
                                     <p className="text-xs text-muted">#{t.id.slice(0, 8).toUpperCase()}{t.pickup_location && ` • ${t.pickup_location}`}</p>
                                 </div>
                                 <div className="text-right shrink-0">
-                                    <span className={cn('inline-block rounded px-2 py-0.5 text-xs font-semibold', phaseClass(phase))}>
+                                    <span className={cn('inline-block rounded px-2 py-0.5 text-xs font-semibold', TRIP_PHASE_COLORS[phase])}>
                                         {TRIP_PHASE_LABEL[phase]}
                                     </span>
                                     <p className="mt-1 text-sm tabular-nums">{money(Number(t.total_price))}</p>
@@ -544,16 +747,6 @@ function TripList({ trips }: { trips: CustomerDetail['trips'] }) {
             )}
         </>
     )
-}
-
-function phaseClass(phase: ReturnType<typeof tripPhase>): string {
-    switch (phase) {
-        case 'upcoming': return 'bg-green-100 text-green-800'
-        case 'in-progress': return 'bg-red-100 text-red-700'
-        case 'canceled': return 'bg-gray-200 text-gray-700 line-through'
-        case 'awaiting-payment': return 'bg-amber-100 text-amber-800'
-        default: return 'bg-gray-100 text-gray-700'
-    }
 }
 
 // ── Notes and tags ───────────────────────────────────────────────────────────
@@ -607,7 +800,7 @@ function NotesCard({ userId, notes }: { userId: string; notes: CustomerDetail['n
                     disabled={working || !body.trim()}
                     className="px-3 py-1.5 rounded-lg bg-black text-white text-sm font-semibold cursor-pointer disabled:opacity-50"
                 >
-                    {working ? 'Saving…' : 'Add note'}
+                    <Busy on={working} size={14}>{working ? 'Saving…' : 'Add note'}</Busy>
                 </button>
             </div>
             {error && <p className="mt-2 text-sm text-red-700">{error}</p>}

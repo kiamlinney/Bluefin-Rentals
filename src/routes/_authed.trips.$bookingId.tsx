@@ -37,9 +37,15 @@ import { ExtendTripDialog } from '@/components/trip/ExtendTripDialog'
 import { TripVehicleSwapSection } from '@/components/trip/TripVehicleSwapSection'
 import { getTripPayments } from '@/lib/payments'
 import { paidAfterCheckout } from '@/lib/charges'
-import { TRIP_PHASE_LABEL, tripPhase, type TripPhase } from '@/lib/booking-status'
-import { BUSINESS } from '@/lib/business'
+import { tripPhase } from '@/lib/booking-status'
+import { TripPhaseBadge } from '@/components/trip/TripPhaseBadge'
+import { BUSINESS, CONTACT_PHONE, CONTACT_SMS_HREF } from '@/lib/business'
+import { getPickupRecord } from '@/lib/inspections'
+import { DEPOSIT_PLACE_BEFORE_HOURS } from '@/lib/deposit'
 import { SIGNED_OUT } from '@/lib/signed-out'
+import { getTripRequirements } from '@/lib/trip-documents'
+import { GUEST_READINESS_LABEL, renterMustAct } from '@/lib/trip-requirements'
+import { requirementsCardShown, TripInsuranceSummary, TripRequirementsGuest } from '@/components/trip/TripRequirementsGuest'
 
 // The guest's permanent page for one trip. This replaced /booking-confirmed,
 // which was a one-shot receipt with no authorization of its own and no idea
@@ -60,32 +66,22 @@ export const Route = createFileRoute('/_authed/trips/$bookingId')({
     loader: async ({ params, context }) => {
         // Every guest email links here, often opened while signed out.
         if (!context.isLoggedIn) return SIGNED_OUT
-        const [trip, review, drivers, extras, payments] = await Promise.all([
+        const [trip, review, drivers, extras, payments, requirements, pickupRecord] = await Promise.all([
             getTripForGuest({ data: params.bookingId }),
             getBookingReview({ data: params.bookingId }),
             getAdditionalDrivers({ data: params.bookingId }),
             getTripExtras({ data: params.bookingId }),
             getTripPayments({ data: params.bookingId }),
+            getTripRequirements({ data: params.bookingId }),
+            getPickupRecord({ data: params.bookingId }),
         ])
-        return { ...trip, review, drivers, extras, payments }
+        return { ...trip, review, drivers, extras, payments, requirements, pickupRecord }
     },
     component: TripPage,
 })
 
-// Keyed by phase, not status: a trip that has ended reads "Completed" from the
-// moment it ends, not an hour later when the job updates its status.
-const PHASE_BADGE: Record<TripPhase, string> = {
-    upcoming: 'bg-pine-500/80 text-pine-950',
-    'in-progress': 'bg-pine-500/80 text-pine-950',
-    canceled: 'bg-red-900/30 text-red-800',
-    ended: 'bg-blue-900/30 text-blue-800',
-    'awaiting-payment': 'bg-amber-300/60 text-ink',
-    // Reachable directly by URL even though the trips list hides these.
-    'not-paid': 'bg-cream-200 text-muted',
-}
-
 function TripPage() {
-    const { booking, paymentState, card, review, isAdmin, drivers, extras, lockboxCode, payments } =
+    const { booking, paymentState, card, review, isAdmin, drivers, extras, lockboxCode, payments, requirements, pickupRecord } =
         Route.useLoaderData()
     const { booked } = Route.useSearch()
     const router = useRouter()
@@ -117,7 +113,7 @@ function TripPage() {
     const [modalDismissed, setModalDismissed] = useState(false)
     const showBookedModal = booked === '1' && paymentState === 'confirmed' && !modalDismissed
 
-    const [cancelling, setCancelling] = useState(false)
+    const [canceling, setCanceling] = useState(false)
     const [extending, setExtending] = useState(false)
     const [notice, setNotice] = useState<string | null>(null)
 
@@ -139,7 +135,7 @@ function TripPage() {
         tripStart: startDate,
     })
 
-    const title = phase === 'canceled' ? 'Cancelled trip' : phase === 'ended' ? 'Past trip' : 'Booked trip'
+    const title = phase === 'canceled' ? 'Canceled trip' : phase === 'ended' ? 'Past trip' : 'Booked trip'
 
     return (
         // py-24 is navbar clearance on desktop; a phone doesn't need 6rem of it
@@ -177,7 +173,16 @@ function TripPage() {
                     </div>
                 </div>
 
-                {/* The action card comes first on a phone — cancelling, adding
+                {/* The insurance and agreement step, above everything while
+                    it's to do: nothing else on the page matters until it is.
+                    Once ready it moves into the list (TripInsuranceSummary). */}
+                {isPaid && !hasEnded && requirementsCardShown(requirements) && (
+                    <div className="pt-6 sm:pt-8">
+                        <TripRequirementsGuest bookingId={booking.id} view={requirements} />
+                    </div>
+                )}
+
+                {/* The action card comes first on a phone — canceling, adding
                     extras and the countdown are what someone opens this page
                     for, and burying them under ten reference sections means
                     scrolling past all of it every time. */}
@@ -202,6 +207,34 @@ function TripPage() {
                         </TripSection>
 
                         <TripVehicleSwapSection swaps={booking.vehicle_swaps} voice="guest" />
+
+                        {/* What we recorded when the car was handed over (the
+                            owners' pickup check, inspection.ts). High on the
+                            page: the guest reads it standing at the car, and
+                            it was missed further down (Test 28, 2026-12-04). */}
+                        {pickupRecord && (
+                            <TripSection title="The car at pickup">
+                                <p className="text-lg text-ink">
+                                    {pickupRecord.odometer.toLocaleString('en-US')} miles · fuel {pickupRecord.fuel === 'F' ? 'full' : pickupRecord.fuel === 'E' ? 'empty' : pickupRecord.fuel}
+                                </p>
+                                {pickupRecord.damageNotes ? (
+                                    <>
+                                        <p className="text-sm text-muted mt-1">Damage we've already noted:</p>
+                                        <ul className="text-sm text-ink list-disc pl-5">
+                                            {pickupRecord.damageNotes.split('\n').map(l => l.trim()).filter(Boolean).map(line => (
+                                                <li key={line}>{line}</li>
+                                            ))}
+                                        </ul>
+                                    </>
+                                ) : (
+                                    <p className="text-sm text-ink mt-1">No damage noted.</p>
+                                )}
+                                <p className="text-sm text-muted max-w-md mt-2">
+                                    Spot anything not listed?{' '}
+                                    <a href={CONTACT_SMS_HREF} className="font-semibold text-pine-500 hover:underline">Text us</a> at {CONTACT_PHONE} before you drive.
+                                </p>
+                            </TripSection>
+                        )}
 
                         <TripSection title="Total miles included">
                             <p className="text-lg text-ink">
@@ -276,6 +309,13 @@ function TripPage() {
                             </p>
                         </TripSection>
 
+                        {/* The finished insurance step: the policy we verified and
+                            the signed agreement. Here, not at the top, once
+                            there's nothing left to do. */}
+                        {!(isPaid && !hasEnded && requirementsCardShown(requirements)) && (
+                            <TripInsuranceSummary view={requirements} />
+                        )}
+
                         {/* Present and deliberately empty: BlueFin has no
                             protection product yet. Worded as a plain statement
                             rather than "coming soon", because a heading with
@@ -284,7 +324,7 @@ function TripPage() {
                         <TripSection title="Protection options">
                             <p className="text-sm text-muted max-w-md">
                                 No protection plan is included with this trip. Your own auto
-                                insurance applies as it normally would.
+                                insurance covers it, which is why we verify it before pickup.
                             </p>
                         </TripSection>
 
@@ -352,11 +392,23 @@ function TripPage() {
                     <div className="space-y-5 sm:space-y-6 order-1 lg:order-2 lg:sticky lg:top-6">
 
                         <div className="bg-surface border border-line rounded-2xl p-5 sm:p-6 space-y-4">
-                            <span
-                                className={`inline-block text-xs font-bold px-3 py-1 rounded-full ${PHASE_BADGE[phase]}`}
-                            >
-                                {TRIP_PHASE_LABEL[phase].toUpperCase()}
-                            </span>
+                            <div className="flex flex-wrap gap-2">
+                                {/* Keyed by phase, not status: a trip that has ended reads
+                                    "Completed" from the moment it ends, not an hour later. */}
+                                <TripPhaseBadge phase={phase} />
+                                {/* "Ready for pickup" only until pickup: during the trip,
+                                    "In progress" says it. A trip that started without
+                                    being ready still shows what's missing. */}
+                                {isPaid && !hasEnded && requirements.readiness !== 'not-applicable'
+                                    && !(hasStarted && requirements.readiness === 'ready') && (
+                                    <a
+                                        href="#insurance"
+                                        className={`inline-block text-xs font-bold px-3 py-1 rounded-full ${renterMustAct(requirements.readiness) ? 'bg-amber-300/60 text-ink' : 'bg-subtle text-ink'}`}
+                                    >
+                                        {GUEST_READINESS_LABEL[requirements.readiness].toUpperCase()}
+                                    </a>
+                                )}
+                            </div>
 
                             {isCanceled ? (
                                 booking.canceled_by === 'system' ? (
@@ -382,13 +434,34 @@ function TripPage() {
                                             </>
                                         )}
                                     </p>
-                                    <p className="text-sm text-muted">
-                                        {!GUEST_TRIP_MEDIA_UPLOADS_ENABLED
-                                            ? (hasStarted ? null : 'Bring your driver’s license.')
-                                            : hasStarted
+                                    {GUEST_TRIP_MEDIA_UPLOADS_ENABLED && (
+                                        <p className="text-sm text-muted">
+                                            {hasStarted
                                                 ? 'Take photos of the car before you hand it back — they’re your record of how you returned it.'
-                                                : 'Bring your driver’s license. Take a few photos of the car when you pick it up, so its condition at handover is on record.'}
-                                    </p>
+                                                : 'Take a few photos of the car when you pick it up, so its condition at handover is on record.'}
+                                        </p>
+                                    )}
+                                    {/* The code is what a guest opens this page for
+                                        at the car, and it used to be only in the
+                                        last section (critique, 2026-12-07).
+                                        lockboxCode is already gated
+                                        (guestLockboxCode): null until the hold is
+                                        in and the trip is ready. While it isn't
+                                        ready, the insurance card above says why. */}
+                                    {lockboxCode ? (
+                                        <div className="border-t border-line pt-4 space-y-1">
+                                            <p className="text-xs font-bold uppercase tracking-wider text-muted">Lockbox code</p>
+                                            <p className="text-3xl font-bold tracking-wider text-ink">{lockboxCode}</p>
+                                            <a href="#messages" className="inline-block text-sm font-semibold text-pine-500 hover:underline">
+                                                {hasStarted ? 'Trip messages' : 'Pickup instructions'}
+                                            </a>
+                                        </div>
+                                    ) : requirements.readiness === 'ready' || requirements.readiness === 'not-applicable' ? (
+                                        <p className="text-sm text-muted">
+                                            Your lockbox code arrives by email once your security hold is in place, about{' '}
+                                            {DEPOSIT_PLACE_BEFORE_HOURS} hours before pickup.
+                                        </p>
+                                    ) : null}
                                 </>
                             ) : phase === 'ended' ? (
                                 // Used to fall through to nothing: just a badge.
@@ -435,13 +508,13 @@ function TripPage() {
                                 </Link>
                             )}
 
-                            {/* Cancelling lives here now rather than on the
+                            {/* Canceling lives here now rather than on the
                                 my-bookings card: it belongs with the trip it
                                 cancels, next to the policy that governs it. */}
                             {canCancel && (
                                 <button
                                     type="button"
-                                    onClick={() => setCancelling(true)}
+                                    onClick={() => setCanceling(true)}
                                     className="w-full px-4 py-2.5 rounded-xl border border-line text-red-700 text-sm font-bold hover:bg-red-50 hover:border-red-700 transition-colors cursor-pointer"
                                 >
                                     Cancel trip
@@ -477,6 +550,7 @@ function TripPage() {
                     startTime={booking.start_time}
                     endTime={booking.end_time}
                     pickupLocation={booking.pickup_location}
+                    stepLeft={renterMustAct(requirements.readiness)}
                     onClose={() => {
                         setModalDismissed(true)
                         // Drop the param so a refresh doesn't re-open it. The
@@ -496,22 +570,24 @@ function TripPage() {
                     bookingId={booking.id}
                     currentEnd={booking.end_time}
                     onClose={() => setExtending(false)}
-                    onDone={(message) => {
+                    onDone={async (message) => {
+                        // Refresh, then close: the dialog's button spins until
+                        // the page shows the new end.
+                        await router.invalidate()
                         setExtending(false)
                         setNotice(message)
-                        router.invalidate()
                     }}
                 />
             )}
 
-            {cancelling && (
+            {canceling && (
                 <CancelTripDialog
                     bookingId={booking.id}
                     totalPaid={Number(booking.total_price)}
-                    onClose={() => setCancelling(false)}
-                    onCanceled={() => {
-                        setCancelling(false)
-                        router.invalidate()
+                    onClose={() => setCanceling(false)}
+                    onCanceled={async () => {
+                        await router.invalidate()
+                        setCanceling(false)
                     }}
                 />
             )}

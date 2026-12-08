@@ -24,6 +24,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { notifyAdminBookingConfirmed } from './booking-email'
 import { notifyGuestBookingConfirmed } from './welcome-email'
 import { notifyGuestTripMessage } from './trip-message-email'
+import { sendRequirementsNotices } from './trip-requirements.server'
+import { sendRequirementsNotice } from './requirements-email'
 import { POST_TRIP_MESSAGE_WINDOW_DAYS, tripMessageDue } from './trip-messages.ts'
 import {
     CHARGE_SELECT,
@@ -67,10 +69,12 @@ import {
     type LaterCharge,
     type RefundOutcome,
 } from './cancellation-policy.ts'
-import { actsAsBusiness, checkoutPaymentEffect, depositHoldBelongs, holdHasLapsed, ownerChargeAllowed } from './booking-status.ts'
+import { actsAsBusiness, checkoutPaymentEffect, depositHoldBelongs, holdHasLapsed, ownerChargeAllowed, refundsAsBusiness } from './booking-status.ts'
 import { assertCarIsAvailable, findCarConflict, PENDING_HOLD_MS } from './availability.server'
 import { loadPricingRules } from './pricing-rules.server'
 import { notifyBookingCanceled } from './cancellation-email'
+import { recordAgreementChange } from './rental-agreement.server'
+import { refreshCloseout } from './inspection.server'
 import {
     sendAdminAlert,
     sendLatePaymentRefundedEmails,
@@ -275,10 +279,10 @@ export type CheckoutConfirmation =
     | 'confirmed'
     /** Was already confirmed; the follow-ups were re-run (each claims itself). */
     | 'already-confirmed'
-    /** Cancelled, completed, or already refunded: left exactly as it was. */
+    /** Canceled, completed, or already refunded: left exactly as it was. */
     | 'left'
     /** Paid after its hold lapsed, for dates someone else had booked since:
-     * refunded in full, marked cancelled, both sides emailed. */
+     * refunded in full, marked canceled, both sides emailed. */
     | 'refunded-conflict'
     /** No booking has this PaymentIntent (yet). */
     | 'not-found'
@@ -350,7 +354,7 @@ export async function confirmPaidCheckout(
 }
 
 /**
- * Refunds a late payment whose dates were taken, marks the booking cancelled by
+ * Refunds a late payment whose dates were taken, marks the booking canceled by
  * `system`, and emails both sides. Keyed so every confirmation path that sees the
  * same payment gets the same refund. Never throws once the refund exists: a
  * failure to record it is reported to the owners, because throwing would make
@@ -387,7 +391,7 @@ async function refundLatePayment(
             subject: 'A late payment was refunded but not recorded',
             lines: [
                 `The payment was refunded (${refund.id}, ${money(amount)}) because the dates had been taken, but the booking row couldn't be updated: ${error?.message ?? 'its status had changed'}.`,
-                'Mark the booking cancelled by hand, and check the guest was told.',
+                'Mark the booking canceled by hand, and check the guest was told.',
             ],
             bookingId: row.id,
         })
@@ -582,6 +586,11 @@ async function applyChargeEffects(admin: AdminClient, charge: ChargeRow, previou
         // A guest-initiated charge that needs them is handled on the page they're on.
         if (charge.status === 'requires_payment' && charge.initiated_by !== 'guest' && charge.kind !== 'deposit') {
             await sendPayLinkEmail(admin, charge.id)
+        }
+        // A returned trip's close-out agreement shows owners' charges and what
+        // became of the deposit. Only writes a version when the block changed.
+        if (charge.kind === 'adjustment' || charge.kind === 'deposit') {
+            await refreshCloseout(admin, charge.booking_id)
         }
     } catch (err: any) {
         console.error(`[payments] effects of ${previous} -> ${charge.status} failed for charge ${charge.id}:`, err?.message || err)
@@ -812,6 +821,8 @@ export async function refundCharge(
     const updated = data ? toChargeRow(data) : charge
 
     if (options.notify) await sendChargeRefundedEmails(admin, updated, amount, reason)
+    // A returned trip's close-out agreement shows refunds. Never throws.
+    if (updated.kind === 'adjustment') await refreshCloseout(admin, updated.booking_id)
     return updated
 }
 
@@ -857,7 +868,7 @@ export async function createAdjustmentCharge(
 ): Promise<ChargeAttempt> {
     if (!(input.amount > 0)) throw new Error('Enter an amount above $0.')
     const { booking, customerId, paymentMethodId } = await loadBillingContext(admin, input.bookingId)
-    // Confirmed, completed, or cancelled after it had started (the guest had the
+    // Confirmed, completed, or canceled after it had started (the guest had the
     // car). The page offered the button on the same rule; this is the check a
     // direct call can't skip.
     if (!ownerChargeAllowed(booking.status, booking.start_time, booking.canceled_at)) {
@@ -1028,8 +1039,8 @@ async function abandonCharge(admin: AdminClient, charge: ChargeRow, reason: stri
     const intentId = charge.stripe_payment_intent_id
     if (intentId) {
         const stripe = getStripe()
-        const cancelled = await stripe.paymentIntents.cancel(intentId).then(() => true, () => false)
-        if (!cancelled) {
+        const canceled = await stripe.paymentIntents.cancel(intentId).then(() => true, () => false)
+        if (!canceled) {
             const intent = await stripe.paymentIntents.retrieve(intentId, { expand: ['latest_charge'] })
             if (intent.status !== 'canceled') {
                 const synced = await syncChargeFromIntent(admin, intent)
@@ -1050,9 +1061,9 @@ async function applyDepositEffects(admin: AdminClient, charge: ChargeRow): Promi
 
     if (charge.status === 'authorized') {
         // A hold that landed after its trip stopped being one: the sweep or the
-        // trip page started placing it just as the trip was cancelled, or the
+        // trip page started placing it just as the trip was canceled, or the
         // guest finished their bank's check afterwards. Let it go straight
-        // away, silently — "your hold is placed" for a cancelled trip is
+        // away, silently — "your hold is placed" for a canceled trip is
         // the email this exists to prevent.
         const { data: booking } = await admin.from('bookings').select('status').eq('id', charge.booking_id).maybeSingle()
         if (booking && !depositHoldBelongs(booking.status)) {
@@ -1116,6 +1127,9 @@ export async function releaseDepositHold(
     }
 
     if (options.notifyGuest) await sendDepositReleasedEmail(admin, toChargeRow(claimed))
+    // The button, the return check and the sweep all release here, and none of
+    // them goes through applyChargeEffects. Never throws.
+    await refreshCloseout(admin, charge.booking_id)
     return true
 }
 
@@ -1465,6 +1479,10 @@ async function confirmExtension(admin: AdminClient, extension: ExtensionRow): Pr
         return
     }
 
+    // A new version of the signed rental agreement with "Extend To Date" and
+    // the extension's rate. Never throws; nothing before the renter has signed.
+    await recordAgreementChange(admin, extension.booking_id, 'amendment')
+
     await sendExtensionEmail(admin, toExtensionRow(claimed), 'confirmed')
 }
 
@@ -1509,7 +1527,7 @@ export async function decideExtension(
     if (approve) {
         // confirmExtension only moves the end of a confirmed trip. Approving on
         // one that has since been completed (the hourly job closes a trip at its
-        // end even with a request open) or cancelled would capture the guest's
+        // end even with a request open) or canceled would capture the guest's
         // money and then fail to apply it.
         const { data: booking } = await admin.from('bookings').select('status').eq('id', extension.booking_id).single()
         if (booking?.status !== 'confirmed') {
@@ -1689,7 +1707,7 @@ export async function finishCardUpdate(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// Cancelling a trip with charges after checkout
+// Canceling a trip with charges after checkout
 // ═══════════════════════════════════════════════════════════════════════════
 
 /**
@@ -1730,12 +1748,12 @@ export async function laterChargesFor(admin: AdminClient, bookingId: string): Pr
 export class CheckoutRefundError extends Error {}
 
 /**
- * Everything a cancelled trip is owed once its row says `canceled`: the
+ * Everything a canceled trip is owed once its row says `canceled`: the
  * checkout refund the policy gives, the later charges settled, both emails.
  *
  * cancelBooking calls it straight after claiming the row, and the payments
  * sweep calls it for any cancellation that didn't finish (the server died
- * halfway, or the email didn't send) — so a crash between "marked cancelled"
+ * halfway, or the email didn't send) — so a crash between "marked canceled"
  * and "refunded" can no longer leave a guest unpaid. Safe to repeat:
  *
  * - the outcome is recomputed as of `canceled_at`, so a rerun reaches the same
@@ -1754,7 +1772,7 @@ export async function completeCancellation(
     const { data: b, error } = await admin
         .from('bookings')
         .select('id, status, stripe_payment_intent_id, booking_rate, created_at, start_time, end_time, total_price, ' +
-            'price_quote, canceled_at, canceled_by, refund_id, refunded_amount')
+            'price_quote, canceled_at, canceled_by, cancellation_terms, refund_id, refunded_amount')
         .eq('id', bookingId)
         .maybeSingle()
     if (error) throw new Error(error.message)
@@ -1776,7 +1794,9 @@ export async function completeCancellation(
         tripEnd: new Date(bookedEnd),
         quote: storedQuote(booking),
         totalPaid: Number(booking.total_price),
-        byAdmin: booking.canceled_by === 'admin',
+        // An owner's cancellation is a full refund unless it was made under the
+        // guest's terms (no insurance, or no response by the deadline).
+        byAdmin: refundsAsBusiness(booking.canceled_by, booking.cancellation_terms),
         now: booking.canceled_at ? new Date(booking.canceled_at) : new Date(),
     })
 
@@ -1789,7 +1809,7 @@ export async function completeCancellation(
             throw new CheckoutRefundError(err?.message ?? 'Could not read the payment')
         }
 
-        // Never paid: a checkout cancelled before its payment went through.
+        // Never paid: a checkout canceled before its payment went through.
         // There is no trip to tell anyone about. Marked notified so the sweep
         // stops looking at it.
         if (intent.status !== 'succeeded') {
@@ -1835,7 +1855,7 @@ export async function completeCancellation(
 /**
  * Cancels a charge that never finished — a hold, or a payment still waiting on
  * the guest's bank — and closes its row, but only once Stripe says the intent
- * really is cancelled.
+ * really is canceled.
  *
  * This used to swallow the cancel's error and close the row regardless. An
  * intent Stripe won't cancel (one still processing, say) can then go on to
@@ -1849,7 +1869,7 @@ async function abandonUnfinishedCharge(admin: AdminClient, charge: ChargeRow, fr
         const stripe = getStripe()
         const gone = await stripe.paymentIntents.cancel(intentId).then(
             () => true,
-            // Already cancelled is fine; anything else isn't.
+            // Already canceled is fine; anything else isn't.
             async () => (await stripe.paymentIntents.retrieve(intentId)).status === 'canceled',
         )
         if (!gone) {
@@ -1861,15 +1881,15 @@ async function abandonUnfinishedCharge(admin: AdminClient, charge: ChargeRow, fr
 }
 
 /**
- * Everything a cancelled trip's ledger needs, after the checkout charge has been
+ * Everything a canceled trip's ledger needs, after the checkout charge has been
  * refunded (ImportantFiles/cancellation-and-refunds.md):
- *   - deposit holds released, and unfinished hold attempts cancelled;
+ *   - deposit holds released, and unfinished hold attempts canceled;
  *   - holds for unanswered extras and extension requests released, and
  *     unfinished extension payments abandoned;
  *   - paid extensions and later extras refunded by laterChargeRefund;
  *   - owners' charges left alone — refunded by hand if at all.
  *
- * Never throws: the trip is cancelled whatever happens here, and a refund that
+ * Never throws: the trip is canceled whatever happens here, and a refund that
  * fails is reported to the owners to settle by hand. Returns what was refunded.
  */
 export async function settleLedgerOnCancellation(
@@ -1896,14 +1916,14 @@ export async function settleLedgerOnCancellation(
                         // Includes a deposit hold still waiting on the guest's
                         // bank (3D Secure). Left alone, the guest could finish it
                         // after the trip was called off: a deposit held against a
-                        // cancelled trip, and a "hold placed" email to match.
+                        // canceled trip, and a "hold placed" email to match.
                         await abandonUnfinishedCharge(admin, charge, ['authorized', 'requires_payment', 'processing'])
                         break
                     case 'refund': {
                         const input = later.find(l => l.id === charge.id)
                         const amount = input ? laterChargeRefund(outcome, input) : 0
                         if (amount > 0) {
-                            await refundCharge(admin, charge, amount, 'Trip cancelled')
+                            await refundCharge(admin, charge, amount, 'Trip canceled')
                             refunded = roundMoney(refunded + amount)
                         }
                         break
@@ -1928,8 +1948,8 @@ export async function settleLedgerOnCancellation(
 
     if (problems.length) {
         await sendAdminAlert(admin, {
-            subject: 'A cancelled trip’s later charges need attention',
-            lines: ['The trip was cancelled, but some of its later charges could not be settled automatically:', ...problems],
+            subject: 'A canceled trip’s later charges need attention',
+            lines: ['The trip was canceled, but some of its later charges could not be settled automatically:', ...problems],
             bookingId,
         })
     }
@@ -1948,13 +1968,14 @@ export type SweepResult = {
     cancellationsFinished: number
     returnMessagesSent: number
     postTripMessagesSent: number
+    requirementNoticesSent: number
     errors: string[]
 }
 
 export async function runPaymentsSweep(admin: AdminClient, now: Date = new Date()): Promise<SweepResult> {
     const result: SweepResult = {
         holdsAttempted: 0, holdsRenewed: 0, holdsReleased: 0, extensionsExpired: 0, cancellationsFinished: 0,
-        returnMessagesSent: 0, postTripMessagesSent: 0, errors: [],
+        returnMessagesSent: 0, postTripMessagesSent: 0, requirementNoticesSent: 0, errors: [],
     }
     const note = (what: string, err: any) => result.errors.push(`${what}: ${err?.message ?? String(err)}`)
 
@@ -2018,7 +2039,7 @@ export async function runPaymentsSweep(admin: AdminClient, now: Date = new Date(
     } catch (err) { note('renewing holds', err) }
 
     // 4. Release holds once the inspection window after the trip has passed,
-    //    and any hold left on a trip that was cancelled.
+    //    and any hold left on a trip that was canceled.
     try {
         const { data: held } = await admin
             .from('booking_charges')
@@ -2066,7 +2087,7 @@ export async function runPaymentsSweep(admin: AdminClient, now: Date = new Date(
     } catch (err) { note('expiring extensions', err) }
 
     // 6. Cancellations that didn't finish. The emails are the last step of a
-    //    cancellation, so a cancelled trip with none sent stopped somewhere: the
+    //    cancellation, so a canceled trip with none sent stopped somewhere: the
     //    server died between marking it and refunding, or Gmail failed.
     //    completeCancellation is safe to repeat. Left alone for the first 10
     //    minutes so it never races a cancellation still in progress; given up on
@@ -2090,9 +2111,9 @@ export async function runPaymentsSweep(admin: AdminClient, now: Date = new Date(
                 const { data: c } = await admin.from('bookings').select('canceled_at').eq('id', row.id).maybeSingle()
                 const age = c?.canceled_at ? now.getTime() - new Date(c.canceled_at).getTime() : 0
                 if (age < 25 * 60 * 1000) await sendAdminAlert(admin, {
-                    subject: 'A cancelled trip could not be refunded',
+                    subject: 'A canceled trip could not be refunded',
                     lines: [
-                        'This trip is marked cancelled, but its refund failed when it was retried automatically. The guest has not been refunded yet.',
+                        'This trip is marked canceled, but its refund failed when it was retried automatically. The guest has not been refunded yet.',
                         `Stripe said: ${(err as any)?.message ?? err}`,
                         'It is retried every 15 minutes for a week without another email. Refund by hand in Stripe if it keeps failing.',
                     ],
@@ -2131,6 +2152,15 @@ export async function runPaymentsSweep(admin: AdminClient, now: Date = new Date(
             if (await notifyGuestTripMessage(admin, booking.id, 'post-trip', now)) result.postTripMessagesSent++
         }
     } catch (err) { note('post-trip messages', err) }
+
+    // 9. The insurance and agreement step (trip-requirements.ts): the guest's
+    //    reminders and the owners' overdue and pickup alerts, each claimed on
+    //    its own column so two runs send once.
+    try {
+        const notices = await sendRequirementsNotices(admin, sendRequirementsNotice, now)
+        result.requirementNoticesSent = notices.sent
+        result.errors.push(...notices.errors)
+    } catch (err) { note('requirements notices', err) }
 
     return result
 }

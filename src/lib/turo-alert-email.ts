@@ -129,7 +129,7 @@ ${overlap.trips.map(tripBox).join('')}`).join('')
     <tr><td align="center" style="padding:28px 24px 0;text-align:center">
         ${heading(overlaps.length === 1 ? 'Two trips overlap' : 'Trips overlap', '#b91c1c')}
         ${paragraph(`The same car is booked for two guests at the same time. One of them has to move,
-            onto another car or by cancelling, before either trip starts.`)}
+            onto another car or by canceling, before either trip starts.`)}
     </td></tr>
 ${blocks}
     <tr><td style="padding:24px" align="center">${button(CALENDAR_URL, 'Open the calendar')}</td></tr>`
@@ -141,7 +141,7 @@ ${blocks}
         html: shell({ bodyRows, footerNote: 'Sent once per overlap, when the Turo sync first sees it.' }),
         text: [
             'The same car is booked for two guests at the same time.',
-            'One of them has to move, onto another car or by cancelling, before either trip starts.',
+            'One of them has to move, onto another car or by canceling, before either trip starts.',
             ...overlaps.flatMap(overlap => ['', carLabel(overlap.car), ...overlap.trips.map(tripText)]),
             '',
             `Calendar: ${CALENDAR_URL}`,

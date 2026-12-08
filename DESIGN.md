@@ -214,6 +214,9 @@ everything underneath, and green-tinted inks.
   actions such as sign out and cancel trip.
 - **Amber:** warnings and pending states, such as a deposit not yet placed, a payment needing
   action, or an owner decision still open on a policy page.
+- **Trip state badges** (`TripPhaseBadge`, guest and admin alike): Pine Tint with Savings Pine
+  text for upcoming and in progress, Birch Shade for completed, Alert Tint with Alert Red for
+  canceled, Amber for awaiting payment. No blue, and never red for a trip that's going ahead.
 
 ### Admin shell
 The admin area redefines the semantic roles to Tailwind's neutral greys: **Admin Ink**,

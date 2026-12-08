@@ -6,13 +6,14 @@ import { describe, expect, it } from 'vitest'
 import { h, at, signIn, emailsTo, ADMIN_EMAIL } from './harness'
 import {
     world, paidTrip, paidCharge, depositHold, depositAwaiting3ds, extraRequest, extensionRequest,
-    chargeRow, bookingRow, GUEST, ADMIN, GUEST_EMAIL,
+    chargeRow, bookingRow, readyTrip, GUEST, ADMIN, GUEST_EMAIL,
 } from './fixtures'
 import {
     captureDeposit, createAdjustmentCharge, decideExtension, ensureDepositHold, refundCharge, releaseDepositHold,
     runPaymentsSweep, startExtension, syncChargeFromIntent, loadCharge, setDepositKeepHolding,
 } from '../src/lib/payments.server'
 import { addTripExtrasForGuest, decideTripExtra, requestTripExtras } from '../src/lib/db'
+import { DEPOSIT_AMOUNT } from '../src/lib/deposit'
 
 const NOW = '2026-10-10T17:00:00Z'
 const SOON_START = '2026-10-11T15:00:00Z'   // inside the deposit window
@@ -39,6 +40,7 @@ describe('the deposit hold', () => {
     it('is placed once inside the window, and the second caller is turned away', async () => {
         world(NOW)
         const { booking } = paidTrip({ start: SOON_START, end: SOON_END, bookedAt: BOOKED })
+        readyTrip(booking)
 
         const [first, second] = await Promise.all([
             ensureDepositHold(db(), booking.id),
@@ -53,13 +55,13 @@ describe('the deposit hold', () => {
         expect(emailsTo(GUEST_EMAIL).filter(e => e.subject.includes('is ready'))).toHaveLength(1)
     })
 
-    it('is not placed early, nor on a cancelled trip', async () => {
+    it('is not placed early, nor on a canceled trip', async () => {
         world(NOW)
         const later = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED })
-        const cancelled = paidTrip({ start: SOON_START, end: SOON_END, bookedAt: BOOKED, status: 'canceled', carId: 7 })
+        const canceled = paidTrip({ start: SOON_START, end: SOON_END, bookedAt: BOOKED, status: 'canceled', carId: 7 })
 
         expect((await ensureDepositHold(db(), later.booking.id)).state).toBe('not-due')
-        expect((await ensureDepositHold(db(), cancelled.booking.id)).state).toBe('not-confirmed')
+        expect((await ensureDepositHold(db(), canceled.booking.id)).state).toBe('not-confirmed')
         expect(h.db.rows('booking_charges')).toHaveLength(0)
     })
 
@@ -88,7 +90,7 @@ describe('the deposit hold', () => {
         expect(asked).toEqual(['deposit'])
     })
 
-    it('is released at once, silently, if it lands after the trip was cancelled', async () => {
+    it('is released at once, silently, if it lands after the trip was canceled', async () => {
         world(NOW)
         const { booking } = paidTrip({ start: SOON_START, end: SOON_END, bookedAt: BOOKED })
         const deposit = depositAwaiting3ds(booking)
@@ -135,17 +137,19 @@ describe('the deposit hold', () => {
         const { booking } = paidTrip({ start: SOON_START, end: SOON_END, bookedAt: BOOKED })
         const deposit = depositHold(booking)
 
-        const captured = await captureDeposit(db(), (await loadCharge(db(), deposit.charge.id))!, 300, 'Scratched bumper')
+        // Part of the hold, whatever DEPOSIT_AMOUNT is.
+        const part = Math.round(DEPOSIT_AMOUNT * 0.4 * 100) / 100
+        const captured = await captureDeposit(db(), (await loadCharge(db(), deposit.charge.id))!, part, 'Scratched bumper')
         expect(captured.status).toBe('succeeded')
-        expect(h.stripe.intents.get(deposit.intent.id)!.amount_received).toBe(30000)
-        await expect(captureDeposit(db(), (await loadCharge(db(), deposit.charge.id))!, 200, 'Again')).rejects.toThrow('no longer on the card')
-        await expect(captureDeposit(db(), (await loadCharge(db(), deposit.charge.id))!, 2000, 'Too much')).rejects.toThrow()
+        expect(h.stripe.intents.get(deposit.intent.id)!.amount_received).toBe(Math.round(part * 100))
+        await expect(captureDeposit(db(), (await loadCharge(db(), deposit.charge.id))!, part, 'Again')).rejects.toThrow('no longer on the card')
+        await expect(captureDeposit(db(), (await loadCharge(db(), deposit.charge.id))!, DEPOSIT_AMOUNT + 1, 'Too much')).rejects.toThrow()
     })
 
-    it('is released by the sweep once a trip is cancelled, and after the inspection window otherwise', async () => {
+    it('is released by the sweep once a trip is canceled, and after the inspection window otherwise', async () => {
         world(NOW)
-        const cancelled = paidTrip({ start: SOON_START, end: SOON_END, bookedAt: BOOKED, status: 'canceled' })
-        const cancelledHold = depositHold(cancelled.booking)
+        const canceled = paidTrip({ start: SOON_START, end: SOON_END, bookedAt: BOOKED, status: 'canceled' })
+        const canceledHold = depositHold(canceled.booking)
         const finished = paidTrip({ start: '2026-10-01T15:00:00Z', end: '2026-10-05T15:00:00Z', bookedAt: '2026-09-20T15:00:00Z', status: 'completed', carId: 7 })
         const finishedHold = depositHold(finished.booking)
         const kept = paidTrip({ start: '2026-10-01T15:00:00Z', end: '2026-10-05T15:00:00Z', bookedAt: '2026-09-20T15:00:00Z', status: 'completed', carId: 7 })
@@ -154,7 +158,7 @@ describe('the deposit hold', () => {
 
         const sweep = await runPaymentsSweep(db(), new Date(NOW))
 
-        expect(chargeRow(cancelledHold.charge.id).status).toBe('canceled')
+        expect(chargeRow(canceledHold.charge.id).status).toBe('canceled')
         expect(chargeRow(finishedHold.charge.id).status).toBe('canceled')
         expect(chargeRow(keptHold.charge.id).status).toBe('authorized')
         expect(sweep.holdsReleased).toBe(2)
@@ -217,7 +221,7 @@ describe('extensions', () => {
         expect(h.db.rows('booking_charges').find(c => c.kind === 'extension')!.status).toBe('succeeded')
     })
 
-    it('refuses to extend a cancelled trip', async () => {
+    it('refuses to extend a canceled trip', async () => {
         world(NOW)
         const { booking } = paidTrip({ start: SOON_START, end, bookedAt: BOOKED, status: 'canceled' })
         await expect(startExtension(db(), {
@@ -363,13 +367,13 @@ describe('changes we make for a guest who asked by text', () => {
     it('refuses unlimited mileage, a trip that is not confirmed, and a guest calling it', async () => {
         world(NOW)
         const upcoming = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED })
-        const cancelled = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED, status: 'canceled', carId: 7 })
+        const canceled = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED, status: 'canceled', carId: 7 })
 
         signIn(GUEST)
         await expect(addTripExtrasForGuest({ data: { bookingId: upcoming.booking.id, extraIds: ['child-seat'] } })).rejects.toThrow('Not authorized')
         signIn(ADMIN)
         await expect(addTripExtrasForGuest({ data: { bookingId: upcoming.booking.id, extraIds: ['unlimited-mileage'] } })).rejects.toThrow('only be added at checkout')
-        await expect(addTripExtrasForGuest({ data: { bookingId: cancelled.booking.id, extraIds: ['child-seat'] } })).rejects.toThrow('confirmed trip')
+        await expect(addTripExtrasForGuest({ data: { bookingId: canceled.booking.id, extraIds: ['child-seat'] } })).rejects.toThrow('confirmed trip')
 
         expect(h.db.rows('booking_extras')).toHaveLength(0)
         expect(h.db.rows('booking_charges')).toHaveLength(0)
@@ -409,14 +413,14 @@ describe('extras requested after booking', () => {
         expect(h.stripe.calls.filter(c => c === `paymentIntents.capture:${intentId}`)).toHaveLength(1)
     })
 
-    it('refuses requests on a cancelled trip, after pickup, for checkout-only extras, and from a guest for an owner decision', async () => {
+    it('refuses requests on a canceled trip, after pickup, for checkout-only extras, and from a guest for an owner decision', async () => {
         world(NOW)
-        const cancelled = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED, status: 'canceled' })
+        const canceled = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED, status: 'canceled' })
         const started = paidTrip({ start: '2026-10-09T15:00:00Z', end: LATER_END, bookedAt: BOOKED, carId: 7 })
         const upcoming = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED, carId: 7, userId: GUEST })
         signIn(GUEST)
 
-        await expect(requestTripExtras({ data: { bookingId: cancelled.booking.id, extraIds: ['child-seat'] } })).rejects.toThrow('confirmed trip')
+        await expect(requestTripExtras({ data: { bookingId: canceled.booking.id, extraIds: ['child-seat'] } })).rejects.toThrow('confirmed trip')
         await expect(requestTripExtras({ data: { bookingId: started.booking.id, extraIds: ['child-seat'] } })).rejects.toThrow('before the trip starts')
         await expect(requestTripExtras({ data: { bookingId: upcoming.booking.id, extraIds: ['unlimited-mileage'] } })).rejects.toThrow('only be added when you book')
 
@@ -442,7 +446,7 @@ describe('our own charges', () => {
         expect(h.stripe.intents.get(attempt.charge.stripe_payment_intent_id!)!.amount).toBe(Math.round((100 + attempt.charge.tax_amount) * 100))
     })
 
-    it('charges a trip cancelled after it started, but not one cancelled before, nor a hold', async () => {
+    it('charges a trip canceled after it started, but not one canceled before, nor a hold', async () => {
         world(NOW)
         const before = paidTrip({ start: LATER_START, end: LATER_END, bookedAt: BOOKED, status: 'canceled' })
         bookingRow(before.booking.id).canceled_at = '2026-10-05T15:00:00Z'

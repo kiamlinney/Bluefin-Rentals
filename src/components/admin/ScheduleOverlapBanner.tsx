@@ -23,7 +23,7 @@ export function ScheduleOverlapBanner({
                 <AlertTriangle size={16} />
                 {overlaps.length === 1 ? 'Two trips overlap on the same car' : `${overlaps.length} overlapping trips`}
             </p>
-            <p className="mt-1 text-red-800">One trip in each pair has to move to another car or be cancelled before it starts.</p>
+            <p className="mt-1 text-red-800">One trip in each pair has to move to another car or be canceled before it starts.</p>
             <ul className="mt-2 space-y-1">
                 {overlaps.map(overlap => {
                     const car = cars.find(c => c.id === overlap.car_id)

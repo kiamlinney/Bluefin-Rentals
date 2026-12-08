@@ -34,6 +34,7 @@
 // Statute: https://www.revisor.mn.gov/statutes/cite/297A.64
 
 import { roundMoney } from './money.ts'
+import { TAX_AREA_QUARTERS, type TaxAreaQuarter } from './tax-areas.generated.ts'
 
 // Turns every tax off at once — the calculation returns no lines. Left on:
 // the owners decided (2026-09-27) to collect with the best available figures
@@ -97,123 +98,153 @@ export const RENTAL_FEE_APPLIES = false
 // it's decided by the length booked. tax-todo.md, item 5.
 export const SHORT_TERM_MAX_DAYS = 28
 
-// ── Local taxes, by where the car is picked up ───────────────────────────────
+// ── Local taxes, by where the car is handed over ─────────────────────────────
 //
-// From the Department of Revenue's Local Sales and Use Tax Rate Guide effective
-// 10/1/2026–12/31/2026 (published quarterly — rates change; re-check each
-// quarter): https://www.revenue.state.mn.us/sites/default/files/2026-08/local-sales-and-use-tax-rate-guide-2026-q4.pdf
-// The Metro Area taxes (0.75% transportation + 0.25% housing) apply across the
-// seven-county metro. Each local rate below excludes the 6.875% state rate.
+// From the Department of Revenue's own boundary data, one snapshot per quarter
+// (tax-areas.generated.ts, refreshed by `npm run tax-areas`; tests fail once the
+// newest quarter has ended). Each area carries every local rate that applies
+// inside it: city, county, county transit, and the Metro Area taxes (0.75%
+// transportation + 0.25% housing). The state rate is added separately.
+//
+// A rental is taxed where the customer receives the car (§ 297A.668 subd. 4(b)
+// and 2(c); tax-todo.md item 3): the pickup place, or the delivery address,
+// looked up in the Department's polygons (tax-areas.server.ts). Rates are the
+// quarter of the sale's date, so a December booking for a January trip is taxed
+// at December's rates.
+//
+// Checked 2026-12-08 against the Department's layer: the home base is in St.
+// Paul (9.875%), the Grand Hotel in Minneapolis (9.025%), and MSP's terminals
+// and light-rail stop in Hennepin County outside any taxing city (8.525%).
 
-export type TaxJurisdictionId = 'saint-paul' | 'minneapolis' | 'hennepin-msp'
+/** An area id from tax-areas.generated.ts, e.g. 'st-paul', 'minneapolis', 'hennepin-county'. */
+export type TaxJurisdictionId = string
 
 export type TaxJurisdiction = {
     id: TaxJurisdictionId
     name: string
+    county: string
     /** Local sales taxes only; the state rate is added separately. */
     local: TaxRate[]
 }
 
-const RATE_GUIDE = 'https://www.revenue.state.mn.us/sites/default/files/2026-08/local-sales-and-use-tax-rate-guide-2026-q4.pdf'
+export const DEFAULT_TAX_JURISDICTION: TaxJurisdictionId = 'st-paul'
 
-const METRO_AREA: TaxRate = {
-    id: 'metro-area',
-    label: 'Metro area sales tax',
-    rate: 0.01,
-    source: RATE_GUIDE,
-    confirmed: true,
+// Ids stored on quotes before 2026-12-08, when there were three hand-typed
+// jurisdictions. Only test bookings carry them.
+const LEGACY_JURISDICTION_IDS: Record<string, TaxJurisdictionId> = {
+    'saint-paul': 'st-paul',
+    'hennepin-msp': 'hennepin-county',
 }
 
-export const TAX_JURISDICTIONS: Record<TaxJurisdictionId, TaxJurisdiction> = {
-    // The home base, 2033 Sargent Avenue. Rate guide row "St. Paul": metro
-    // 1.00% + city 1.50% + county transit 0.50% = 3.00% local, 9.875% combined.
-    'saint-paul': {
-        id: 'saint-paul',
-        name: 'Saint Paul (Ramsey County)',
-        local: [
-            METRO_AREA,
-            { id: 'st-paul-city', label: 'Saint Paul sales tax', rate: 0.015, source: RATE_GUIDE, confirmed: true },
-            { id: 'ramsey-transit', label: 'Ramsey County transit tax', rate: 0.005, source: RATE_GUIDE, confirmed: true },
-        ],
-    },
-    // The Grand Hotel, downtown Minneapolis. County 0.15% + metro 1.00% + city
-    // 0.50% + transit 0.50% = 2.15% local, 9.025% combined. ▶ The city row in
-    // the guide's extracted text was ambiguous; this is the reading consistent
-    // with the other Hennepin cities that have a city tax. tax-todo.md, item 3.
-    minneapolis: {
-        id: 'minneapolis',
-        name: 'Minneapolis (Hennepin County)',
-        local: [
-            { id: 'hennepin-county', label: 'Hennepin County sales tax', rate: 0.0015, source: RATE_GUIDE, confirmed: false },
-            METRO_AREA,
-            { id: 'minneapolis-city', label: 'Minneapolis sales tax', rate: 0.005, source: RATE_GUIDE, confirmed: false },
-            { id: 'hennepin-transit', label: 'Hennepin County transit tax', rate: 0.005, source: RATE_GUIDE, confirmed: false },
-        ],
-    },
-    // MSP airport and the MSP light rail stop, Fort Snelling Unorganized
-    // Territory, Hennepin County — no city tax. County 0.15% + metro 1.00% +
-    // transit 0.50% = 1.65% local, 8.525% combined. ▶ The airport has its own
-    // row in the guide that didn't extract cleanly, and airports can carry their
-    // own charges. tax-todo.md, item 3.
-    'hennepin-msp': {
-        id: 'hennepin-msp',
-        name: 'MSP Airport (Hennepin County)',
-        local: [
-            { id: 'hennepin-county', label: 'Hennepin County sales tax', rate: 0.0015, source: RATE_GUIDE, confirmed: false },
-            METRO_AREA,
-            { id: 'hennepin-transit', label: 'Hennepin County transit tax', rate: 0.005, source: RATE_GUIDE, confirmed: false },
-        ],
-    },
+/** Today in the business's timezone (pricing.ts's BUSINESS_TIMEZONE; pricing imports this file). */
+export function taxDateToday(now: Date = new Date()): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
 }
-
-export const DEFAULT_TAX_JURISDICTION: TaxJurisdictionId = 'saint-paul'
 
 /**
- * The jurisdiction for a pickup, by the same selection pickup.ts resolves.
- *
- * ▶ PLACEHOLDER for deliveries: a delivered car is probably taxed where it's
- * delivered, which could be any city within the delivery radius. Until that
- * lookup exists, deliveries use the home base's rates. tax-todo.md, item 3.
+ * The snapshot quarter for a sale date. `current` is false when the date falls
+ * outside every quarter in the snapshot: then the nearest one is used and the
+ * tax lines are marked placeholders.
  */
-export function taxJurisdictionForPickup(
-    selection: { kind: 'home' } | { kind: 'listed'; id: string } | { kind: 'delivery' },
-): TaxJurisdictionId {
-    if (selection.kind === 'listed') {
-        if (selection.id === 'grand-hotel') return 'minneapolis'
-        if (selection.id === 'msp' || selection.id === 'msp-light-rail') return 'hennepin-msp'
-    }
-    return DEFAULT_TAX_JURISDICTION
+export function taxQuarterFor(date: string): { quarter: TaxAreaQuarter; current: boolean } {
+    const exact = TAX_AREA_QUARTERS.find(q => q.startsOn <= date && date <= q.endsOn)
+    if (exact) return { quarter: exact, current: true }
+    const first = TAX_AREA_QUARTERS[0]!
+    const last = TAX_AREA_QUARTERS[TAX_AREA_QUARTERS.length - 1]!
+    return { quarter: date < first.startsOn ? first : last, current: false }
+}
+
+/** A stored or supplied id as a known area: old ids are mapped, unknown ones fall back to the home base. */
+export function normalizeTaxJurisdiction(value: unknown): TaxJurisdictionId {
+    if (typeof value !== 'string') return DEFAULT_TAX_JURISDICTION
+    const id = LEGACY_JURISDICTION_IDS[value] ?? value
+    return TAX_AREA_QUARTERS.some(q => q.areas.some(a => a.id === id)) ? id : DEFAULT_TAX_JURISDICTION
 }
 
 export function isTaxJurisdiction(value: unknown): value is TaxJurisdictionId {
-    return typeof value === 'string' && value in TAX_JURISDICTIONS
+    return typeof value === 'string' && normalizeTaxJurisdiction(value) === (LEGACY_JURISDICTION_IDS[value] ?? value)
+}
+
+/** An area's rates on a date. An area missing from that quarter uses the nearest quarter that has it. */
+export function taxJurisdiction(id: TaxJurisdictionId, date: string = taxDateToday()): TaxJurisdiction & { current: boolean } {
+    const known = normalizeTaxJurisdiction(id)
+    const { quarter, current } = taxQuarterFor(date)
+    const area = quarter.areas.find(a => a.id === known)
+        ?? [...TAX_AREA_QUARTERS].reverse().flatMap(q => q.areas).find(a => a.id === known)!
+    return {
+        id: area.id,
+        name: area.name,
+        county: area.county,
+        current: current && quarter.areas.includes(area),
+        local: area.local.map(rate => ({ ...rate, source: quarter.source, confirmed: true })),
+    }
+}
+
+/** "St. Paul", or "Hennepin County (no city sales tax)" for a county's area outside any taxing city. */
+export function taxJurisdictionName(id: unknown): string {
+    if (typeof id !== 'string') return 'Unknown'
+    const known = LEGACY_JURISDICTION_IDS[id] ?? id
+    const area = [...TAX_AREA_QUARTERS].reverse().flatMap(q => q.areas).find(a => a.id === known)
+    if (!area) return id
+    return area.name.endsWith(' County') ? `${area.name} (no city sales tax)` : `${area.name} (${area.county} County)`
+}
+
+/** State plus local sales tax for an area: 0.09875 at the home base. */
+export function combinedSalesTaxRate(id: TaxJurisdictionId, date: string = taxDateToday()): number {
+    const { quarter } = taxQuarterFor(date)
+    return sumTaxRates([quarter.stateRate, ...taxJurisdiction(id, date).local.map(r => r.rate)])
+}
+
+/**
+ * The jurisdiction for a pickup, by the same selection pickup.ts resolves.
+ * Listed places carry their area (pickup.ts, checked against the polygons by
+ * tests/tax-areas.test.ts). A delivery carries the area its address was found
+ * in, which only the server can look up; until it has one, the home base's.
+ */
+export function taxJurisdictionForPickup(
+    selection: { kind: 'home' } | { kind: 'listed'; id: string } | { kind: 'delivery'; taxArea?: string },
+): TaxJurisdictionId {
+    if (selection.kind === 'listed') {
+        if (selection.id === 'grand-hotel') return 'minneapolis'
+        if (selection.id === 'msp' || selection.id === 'msp-light-rail') return 'hennepin-county'
+    }
+    if (selection.kind === 'delivery' && selection.taxArea) return normalizeTaxJurisdiction(selection.taxArea)
+    return DEFAULT_TAX_JURISDICTION
 }
 
 // ── What's taxable ───────────────────────────────────────────────────────────
 //
-// ▶ Every entry is a PLACEHOLDER (confirmed: false) except the rental itself.
-// Minnesota taxes the rental's "sales price", and the Department's guidance
-// doesn't itemise which rental-related charges that includes. Where unsure,
-// the reading chosen is the one a rental company would most commonly apply.
-// tax-todo.md, item 4.
+// Minnesota taxes "the total amount of consideration paid by the customer to
+// the lessor", the same base for sales tax, the 9.2% rental tax and the 5% fee
+// (Revenue Notice #06-08, as modified 2025-09-08). Its only stated exclusions
+// are damage waivers and optional accident insurance, which we don't sell. So
+// everything we charge for the rental is taxed at the full rate; only
+// reimbursements and pass-throughs aren't (Liam, 2026-12-07, decisions-log
+// 113, replacing row 104's "only the rental"). `confirmed: false` marks a
+// reading no source states outright. tax-todo.md, item 4.
 
 export type Taxability = { taxable: boolean; confirmed: boolean; reason: string }
 
 export const TAXABILITY: Record<string, Taxability> = {
+    // The same-day surcharge and the refundable-rate premium are inside this
+    // line (pricing.ts), so they're taxed as rental price.
     trip: { taxable: true, confirmed: true, reason: 'The rental of the vehicle itself — the thing the rental taxes are on.' },
     // Every pickup fee, not just delivery: the airport, hotel and train station
-    // fees are taxed under this key too (pricing.ts passes quote.pickupFee here).
-    delivery: { taxable: true, confirmed: false, reason: 'Minnesota generally includes delivery charges in the taxable sales price of a taxable item. Pickup-location fees are treated the same way.' },
-    'extra:prepaid-refuel': { taxable: true, confirmed: false, reason: 'Treated as part of the rental charge. Motor fuel itself is exempt from sales tax, so this may not be.' },
-    'extra:unlimited-mileage': { taxable: true, confirmed: false, reason: 'A mileage term of the rental, so part of the rental price.' },
-    'extra:child-seat': { taxable: true, confirmed: false, reason: 'Equipment rented with the vehicle.' },
-    mileage: { taxable: true, confirmed: false, reason: 'Per-mile charges are part of the rental price.' },
-    fuel: { taxable: true, confirmed: false, reason: 'Treated as a rental charge; may be exempt as fuel.' },
+    // fees are under this key too (pricing.ts passes quote.pickupFee here).
+    delivery: { taxable: true, confirmed: true, reason: 'The Department: "Delivery charges are part of the sales price, even if separately stated", pick-up charges included.' },
+    'extra:unlimited-mileage': { taxable: true, confirmed: true, reason: 'Paid to us for the rental’s miles.' },
+    mileage: { taxable: true, confirmed: true, reason: 'Paid to us for the rental’s miles.' },
+    'late-return': { taxable: true, confirmed: true, reason: 'Paying for more rental time.' },
+    'extra:child-seat': { taxable: true, confirmed: false, reason: 'Paid to us with the rental. It may owe sales tax only (the rental tax is on the vehicle), so confirm.' },
+    'extra:prepaid-refuel': { taxable: true, confirmed: false, reason: 'Paid to us with the rental. Motor fuel is generally exempt from sales tax, so this may not be.' },
+    fuel: { taxable: true, confirmed: false, reason: 'Paid to us for the rental; may be exempt as fuel.' },
+    cleaning: { taxable: true, confirmed: false, reason: 'Paid to us in connection with the rental. Smoking and pet hair are taxed as cleaning.' },
     tolls: { taxable: false, confirmed: false, reason: 'A pass-through of a government charge, not a sale.' },
-    cleaning: { taxable: true, confirmed: false, reason: 'Treated as a charge connected with the rental.' },
-    'late-return': { taxable: true, confirmed: false, reason: 'Additional rental time.' },
     damage: { taxable: false, confirmed: false, reason: 'Reimbursement for damage, not a sale.' },
-    other: { taxable: true, confirmed: false, reason: 'Unknown charges are taxed so as not to under-collect; the form shows the tax before charging.' },
+    // The rental agreement's recovery, collection and attorney costs and its
+    // late fee on unpaid amounts go here, and interest isn't part of a sales
+    // price, so "Other" stays untaxed.
+    other: { taxable: false, confirmed: false, reason: 'Costs and interest under the rental agreement, not a sale. An owner billing for more rental time picks Late return.' },
 }
 
 export function isTaxable(taxKey: string): boolean {
@@ -248,6 +279,8 @@ export type TaxContext = {
     jurisdiction: TaxJurisdictionId
     /** Whether the booking is a short-term rental (SHORT_TERM_MAX_DAYS). */
     shortTermRental: boolean
+    /** The sale's date (YYYY-MM-DD, business time), which picks the quarter's rates. Today if left out. */
+    date?: string
 }
 
 export function isShortTermRental(bookedBillableDays: number): boolean {
@@ -255,11 +288,37 @@ export function isShortTermRental(bookedBillableDays: number): boolean {
 }
 
 /**
+ * Splits a sales tax that was rounded once across its slices (state, city,
+ * county…), so the stored lines add up to it exactly. Each slice gets its
+ * exact share in whole cents, and the cents left over go to the slices with the
+ * largest remainders (the earlier slice on a tie).
+ */
+function allocateCents(totalCents: number, exact: number[]): number[] {
+    const scaled = exact.map(x => Math.round(x * 100 * 1e6) / 1e6)
+    const floors = scaled.map(Math.floor)
+    let left = totalCents - floors.reduce((sum, c) => sum + c, 0)
+    const order = scaled
+        .map((x, i) => ({ i, remainder: x - floors[i]! }))
+        .sort((p, q) => q.remainder - p.remainder || p.i - q.i)
+    for (const { i } of order) {
+        if (left <= 0) break
+        floors[i]! += 1
+        left -= 1
+    }
+    return floors
+}
+
+/**
  * The tax on a set of lines. Every charge and quote goes through this one
  * function, so the rules live in one place.
  *
- * Each rate is applied once to the sum of the taxable lines and rounded once,
- * per rate — the way the lines appear on a receipt.
+ * Sales tax is one rate: the state rate plus every local rate, applied to the
+ * taxable total and rounded once, as the Department says to ("Combine the state
+ * general tax rate and all applicable local tax rates … Apply the total rate";
+ * tax-todo.md item 7, answered 2026-12-07). It's still stored per slice, because
+ * the return asks for each local tax, with the cents split so the slices add up
+ * to the single rounding. The rental tax (and fee) are separate taxes, each
+ * rounded on its own.
  */
 export function calculateTax(lines: TaxableLine[], context: TaxContext): { lines: TaxLine[]; total: number } {
     if (!TAX_ENABLED) return { lines: [], total: 0 }
@@ -268,34 +327,49 @@ export function calculateTax(lines: TaxableLine[], context: TaxContext): { lines
     if (base <= 0) return { lines: [], total: 0 }
 
     const anyUnconfirmedTaxability = lines.some(line => line.amount > 0 && !(TAXABILITY[line.taxKey]?.confirmed ?? false))
-    const jurisdiction = TAX_JURISDICTIONS[context.jurisdiction] ?? TAX_JURISDICTIONS[DEFAULT_TAX_JURISDICTION]
+    const jurisdiction = taxJurisdiction(context.jurisdiction, context.date ?? taxDateToday())
+    // A long trip's classification (no rental tax) is itself unconfirmed, and
+    // so are rates from outside the snapshot's quarters.
+    const placeholder = (rate: TaxRate) =>
+        !rate.confirmed || anyUnconfirmedTaxability || !context.shortTermRental || !jurisdiction.current
 
-    const rates: TaxRate[] = [MN_STATE_SALES_TAX, ...jurisdiction.local]
-    if (context.shortTermRental) {
-        rates.push(MN_RENTAL_MOTOR_VEHICLE_TAX)
-        if (RENTAL_FEE_APPLIES) rates.push(MN_RENTAL_VEHICLE_FEE)
-    }
-
-    const taxLines: TaxLine[] = rates.map(rate => ({
+    const salesRates: TaxRate[] = [MN_STATE_SALES_TAX, ...jurisdiction.local]
+    const salesTotal = roundMoney(base * sumTaxRates(salesRates.map(r => r.rate)))
+    const salesCents = allocateCents(Math.round(salesTotal * 100), salesRates.map(r => base * r.rate))
+    const taxLines: TaxLine[] = salesRates.map((rate, i) => ({
         id: rate.id,
         label: rate.label,
         rate: rate.rate,
         taxableAmount: base,
-        amount: roundMoney(base * rate.rate),
-        // A long trip's classification (no rental tax) is itself unconfirmed.
-        placeholder: !rate.confirmed || anyUnconfirmedTaxability || !context.shortTermRental,
+        amount: salesCents[i]! / 100,
+        placeholder: placeholder(rate),
     }))
+
+    if (context.shortTermRental) {
+        const separate = [MN_RENTAL_MOTOR_VEHICLE_TAX, ...(RENTAL_FEE_APPLIES ? [MN_RENTAL_VEHICLE_FEE] : [])]
+        for (const rate of separate) {
+            taxLines.push({
+                id: rate.id,
+                label: rate.label,
+                rate: rate.rate,
+                taxableAmount: base,
+                amount: roundMoney(base * rate.rate),
+                placeholder: placeholder(rate),
+            })
+        }
+    }
 
     return { lines: taxLines, total: roundMoney(taxLines.reduce((sum, line) => sum + line.amount, 0)) }
 }
 
 /**
  * The tax context a booking was quoted under, read off its stored quote, so
- * every later charge on the trip is taxed the same way the trip was.
+ * every later charge on the trip is taxed in the same place. The rates are the
+ * later charge's own date's.
  */
 export function taxContextFromQuote(quote: { taxJurisdiction?: unknown; billableDays?: number } | null | undefined): TaxContext {
     return {
-        jurisdiction: isTaxJurisdiction(quote?.taxJurisdiction) ? quote!.taxJurisdiction as TaxJurisdictionId : DEFAULT_TAX_JURISDICTION,
+        jurisdiction: normalizeTaxJurisdiction(quote?.taxJurisdiction),
         shortTermRental: isShortTermRental(quote?.billableDays ?? 1),
     }
 }

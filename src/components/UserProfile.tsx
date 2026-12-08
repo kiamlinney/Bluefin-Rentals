@@ -5,6 +5,7 @@ import { formatBusinessDate } from '@/lib/dates.ts'
 import { displayName } from '@/lib/profile.ts'
 import { startIdentityVerification, VERIFICATION_RETURN_PARAM } from '@/lib/identity.ts'
 import type { UserProfileView } from '@/types.ts'
+import { Busy } from '@/components/Spinner.tsx'
 
 // The signed-in user's own profile, on /profile. The unverified rows are
 // actions and there's an edit button.
@@ -195,7 +196,7 @@ function VerifyIdLink() {
                 disabled={loading}
                 className="text-sm font-semibold text-pine-500 hover:underline disabled:opacity-50 cursor-pointer"
             >
-                {loading ? 'Loading...' : 'Verify ID'}
+                <Busy on={loading} size={14}>{loading ? 'Opening Stripe…' : 'Verify ID'}</Busy>
             </button>
             {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
         </span>

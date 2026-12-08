@@ -5,6 +5,7 @@ import { FieldAlert } from "@/components/FieldAlert.tsx";
 import { fieldHelpClass, fieldInputClass, fieldLabelClass, stepButtonClass } from "@/components/checkout/field-styles.ts";
 import { friendlyAuthError, MIN_PASSWORD_LENGTH, PASSWORD_HINT } from "@/lib/auth-messages.ts";
 import { cn } from "@/lib/utils.ts";
+import { Busy } from "@/components/Spinner.tsx";
 
 type SignUpFormProps = {
     redirect?: string
@@ -91,7 +92,7 @@ export function SignUpForm({ redirect, email, onEmailChange }: SignUpFormProps) 
             </div>
             {status === "error" && <FieldAlert>{errorMessage}</FieldAlert>}
             <button type="submit" disabled={status === "loading"} className={cn(stepButtonClass, "mt-1")}>
-                {status === "loading" ? "Creating your account…" : "Create account"}
+                <Busy on={status === "loading"}>{status === "loading" ? "Creating your account…" : "Create account"}</Busy>
             </button>
         </form>
     );

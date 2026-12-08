@@ -6,6 +6,7 @@ import { cardElementsOptions, paymentElementOptions, stripePromise } from '@/lib
 import { DEPOSIT_PLACE_BEFORE_HOURS, formatDepositAmount } from '@/lib/deposit'
 import { CREDIT_CARDS_ONLY_MESSAGE } from '@/lib/card-funding'
 import { DialogError, ModalShell, primaryButtonClass, secondaryButtonClass } from './ModalShell'
+import { Busy } from '@/components/Spinner'
 
 // Replacing the card on a trip — usually because the security hold was declined
 // and the lockbox code is waiting on it.
@@ -23,7 +24,8 @@ export function CardUpdateDialog({
 }: {
     bookingId: string
     onClose: () => void
-    onDone: (message: string) => void
+    /** Awaited: the button keeps spinning until the page has refreshed. */
+    onDone: (message: string) => void | Promise<unknown>
 }) {
     const [clientSecret, setClientSecret] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -91,7 +93,7 @@ function CardForm({
 }: {
     bookingId: string
     onClose: () => void
-    onDone: (message: string) => void
+    onDone: (message: string) => void | Promise<unknown>
     onBusy: (busy: boolean) => void
     onStarted: () => void
     onSavedButFailed: (message: string) => void
@@ -132,19 +134,20 @@ function CardForm({
                 const { error: actionError } = await stripe.handleNextAction({ clientSecret: deposit.clientSecret })
                 await finishChargePayment({ data: { bookingId, chargeId: deposit.chargeId } })
                 if (actionError) throw new Error(`Card saved, but the hold wasn't approved: ${actionError.message}`)
-                onDone('Card saved and your security hold is placed.')
+                await onDone('Card saved and your security hold is placed.')
                 return
             }
 
+            // Awaited: the button spins until the page shows the new card.
             switch (deposit.state) {
                 case 'placed':
                 case 'held':
-                    onDone('Card saved and your security hold is placed.')
+                    await onDone('Card saved and your security hold is placed.')
                     return
                 case 'declined':
                     throw new Error(`Card saved, but the hold was declined${deposit.message ? `: ${deposit.message}` : '.'} Try a different card.`)
                 default:
-                    onDone('Card saved. It will be used for this trip from now on.')
+                    await onDone('Card saved. It will be used for this trip from now on.')
             }
         } catch (e: unknown) {
             const message = e instanceof Error ? e.message : 'Something went wrong.'
@@ -163,7 +166,7 @@ function CardForm({
                     Cancel
                 </button>
                 <button type="button" onClick={save} disabled={!stripe || working} className={primaryButtonClass}>
-                    {working ? 'Saving…' : 'Save card'}
+                    <Busy on={working}>{working ? 'Saving…' : 'Save card'}</Busy>
                 </button>
             </div>
         </div>

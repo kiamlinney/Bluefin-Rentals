@@ -210,7 +210,7 @@ async function checkout(page: Page, card: string, opts: { threeDs?: boolean } = 
     // changes their mind about an extra.
     await expectCardsOnly(page)
     await fillCard(page, card)
-    const terms = page.getByRole('checkbox', { name: /I agree to pay the total shown/ })
+    const terms = page.getByRole('checkbox', { name: /I agree to the terms of service/ })
     await terms.check()
 
     // An extra moves the total. The PaymentIntent's amount changes in place, so

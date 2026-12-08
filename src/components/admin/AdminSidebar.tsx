@@ -3,49 +3,47 @@ import {Link, useLocation, useRouter} from '@tanstack/react-router'
 import { adminNav } from './nav'
 import { ChevronDown, ChevronUp, ChevronFirst, ChevronLast, Menu, X } from 'lucide-react'
 import { logoutUser } from "@/lib/auth.ts";
+import { Busy } from "@/components/Spinner";
 
 /**
- * useLocalStorage
- * A resilient localStorage state hook with the following properties:
- * - Initializes from the current key's stored JSON value (or fallback `initial`).
- * - Writes any state change back to localStorage.
- * - Reacts to key changes at runtime: when `key` changes, it
- *   • loads the value for the new key and updates state;
- *   • removes the stale value for the old key to avoid orphaned entries.
+ * A sidebar preference kept in the browser's localStorage.
+ *
+ * The first render uses `initial`, on the server and in the browser alike, and
+ * the saved value is read only after the page has mounted. Until 2026-12-08 the
+ * browser read it during its first render instead. The server can't see
+ * localStorage, so whenever a preference was saved (a section left open, the
+ * sidebar collapsed) the browser's first render differed from the server's
+ * HTML: React reported "Hydration failed", discarded the server's HTML and
+ * rebuilt the whole page in the browser, on every owners' page load.
  */
 function useLocalStorage<T>(key: string, initial: T) {
-    const prevKeyRef = React.useRef<string>(key)
+    const [value, setValue] = React.useState<T>(initial)
+    const [loaded, setLoaded] = React.useState(false)
 
-    const [value, setValue] = React.useState<T>(() => {
+    React.useEffect(() => {
         try {
             const raw = localStorage.getItem(key)
-            return raw ? (JSON.parse(raw) as T) : initial
-        } catch {
-            return initial
-        }
-    })
+            if (raw) setValue(JSON.parse(raw) as T)
+        } catch {}
+        setLoaded(true)
+    }, [key])
 
-    // Persist value for the current key
+    // Only after the saved value has been read, so mounting never overwrites
+    // it with `initial`.
     React.useEffect(() => {
+        if (!loaded) return
         try { localStorage.setItem(key, JSON.stringify(value)) } catch {}
-    }, [key, value])
+    }, [key, value, loaded])
 
-    // When the key changes, clean up old key and load the new key's value
-    React.useEffect(() => {
-        const prevKey = prevKeyRef.current
-        if (prevKey !== key) {
-            try { localStorage.removeItem(prevKey) } catch {}
-            try {
-                const raw = localStorage.getItem(key)
-                setValue(raw ? (JSON.parse(raw) as T) : initial)
-            } catch {
-                setValue(initial)
-            }
-            prevKeyRef.current = key
-        }
-    }, [key, initial])
+    return [value, setValue, loaded] as const
+}
 
-    return [value, setValue] as const
+/** The section holding the current page, open: what the server draws. */
+function sectionsOpenFor(pathname: string): Record<string, boolean> {
+    const here = (path: string) => pathname === path || pathname.startsWith(path + '/')
+    const item = adminNav.find(i =>
+        !!i.children?.length && ((!!i.path && here(i.path)) || i.children.some(c => here(c.path))))
+    return item ? { [item.label]: true } : {}
 }
 
 function SidebarContent({
@@ -67,6 +65,11 @@ function SidebarContent({
     user: any | null
     onLogout: () => Promise<void> | void
 }) {
+    const [loggingOut, setLoggingOut] = React.useState(false)
+    const logout = async () => {
+        setLoggingOut(true)
+        try { await onLogout() } finally { setLoggingOut(false) }
+    }
     return (
         <aside
             className={[
@@ -228,7 +231,9 @@ function SidebarContent({
                         </div>
                         <div className="flex items-center gap-2">
                             <Link to="/" className="text-xs px-2 py-1 rounded border hover:bg-neutral-50">Guest</Link>
-                            <button onClick={() => onLogout()} className="text-xs px-2 py-1 rounded border text-red-600 hover:bg-red-50 cursor-pointer">Logout</button>
+                            <button onClick={logout} disabled={loggingOut} className="text-xs px-2 py-1 rounded border text-red-600 hover:bg-red-50 cursor-pointer">
+                                <Busy on={loggingOut} size={12}>{loggingOut ? 'Logging out…' : 'Logout'}</Busy>
+                            </button>
                         </div>
                     </div>
                 ) : (
@@ -266,29 +271,17 @@ export function AdminSidebar({ user }: { user: any }) {
     const [mobileOpen, setMobileOpen] = React.useState(false)
 
     // Control section dropdowns in expanded mode
-    const [openSections, setOpenSections] = useLocalStorage<Record<string, boolean>>('admin:sidebar:sections', {})
+    // Starts with the current page's section open (the same on the server and
+    // in the browser), then switches to whatever was saved.
+    const [openSections, setOpenSections, sectionsLoaded] =
+        useLocalStorage<Record<string, boolean>>('admin:sidebar:sections', sectionsOpenFor(pathname))
 
-    // On first load (no stored state), auto-open only the section that contains the current route
+    // Nothing saved yet: open the section holding the page we've moved to.
     React.useEffect(() => {
-        if (openSections && Object.keys(openSections).length === 0) {
-            const initial: Record<string, boolean> = {}
-            for (const item of adminNav) {
-                if (item.children && item.children.length) {
-                    const sectionPathMatch = (!!item.path && (pathname === item.path || pathname.startsWith(item.path + '/')))
-                    const childMatch = item.children.some(
-                        (c) => pathname === c.path || pathname.startsWith(c.path + '/')
-                    )
-                    if (sectionPathMatch || childMatch) {
-                        initial[item.label] = true
-                        break
-                    }
-                }
-            }
-            if (Object.keys(initial).length > 0) {
-                setOpenSections(initial)
-            }
-        }
-    }, [pathname])
+        if (!sectionsLoaded || Object.keys(openSections).length > 0) return
+        const open = sectionsOpenFor(pathname)
+        if (Object.keys(open).length > 0) setOpenSections(open)
+    }, [pathname, sectionsLoaded])
 
     const toggleSection = (label: string) =>
         setOpenSections((s) => ({ ...s, [label]: !s[label] }))
@@ -298,7 +291,7 @@ export function AdminSidebar({ user }: { user: any }) {
         try {
             await logoutUser();
             await router.invalidate();
-            router.navigate({ to: '/' });
+            await router.navigate({ to: '/' });
         } catch (err) {
             console.error('Logout failed:', err);
         }

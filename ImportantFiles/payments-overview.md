@@ -35,8 +35,11 @@ then **where the code enforces it** and **where customers are told**. Rules mark
   → `src/lib/db.ts#intentForBooking`, `src/lib/checkout-intent.ts#checkoutIntentAmountUpdatable`,
   `src/components/checkout/PaymentStep.tsx#PaymentStep`
 - **The security hold is stated once at checkout**, in the consent line right above Book:
-  the <!-- const:DEPOSIT_AMOUNT -->$250<!-- /const --> amount and when it's placed. The
-  summary doesn't repeat it (decisions-log 89). → `src/components/checkout/PaymentStep.tsx#PaymentStep`
+  the <!-- const:DEPOSIT_AMOUNT -->$250<!-- /const --> amount. The summary doesn't repeat it
+  (decisions-log 89). Since 2026-12-04 the line is short (decisions-log 102): "I agree to the
+  terms of service and cancellation policy, and authorize Bluefin Rentals to charge this card
+  for this trip, a $250 refundable security hold, and any later charges under the terms."
+  When the hold is placed and what later charges can be are in the terms. → `src/components/checkout/PaymentStep.tsx#PaymentStep`
 - **Customers are told:** the checkout summary and the receipt page.
 
 ## 2. Payment methods: credit cards only

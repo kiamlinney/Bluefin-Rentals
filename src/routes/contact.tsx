@@ -4,6 +4,7 @@ import { absoluteUrl } from '@/lib/site'
 import { cn } from '@/lib/utils'
 import { seoMeta, CONTACT_EMAIL, INSTAGRAM_URL } from '@/lib/business'
 import { submitContactMessage, CONTACT_LIMITS } from '@/lib/contact'
+import { Busy } from '@/components/Spinner'
 
 export const Route = createFileRoute('/contact')({
     head: () => ({
@@ -263,7 +264,7 @@ function ContactForm() {
                     disabled={status === 'sending'}
                     className="h-11 rounded-md bg-brand text-on-brand font-medium shadow transition-colors hover:bg-pine-800 cursor-pointer disabled:pointer-events-none disabled:opacity-50"
                 >
-                    {status === 'sending' ? 'Sending…' : 'Contact Us'}
+                    <Busy on={status === 'sending'}>{status === 'sending' ? 'Sending…' : 'Contact Us'}</Busy>
                 </button>
             </form>
         </div>

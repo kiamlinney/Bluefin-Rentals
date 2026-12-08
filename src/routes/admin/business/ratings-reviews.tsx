@@ -7,6 +7,8 @@ import { businessDateKey, formatBusinessDate } from '@/lib/dates'
 import { carSlug } from '@/lib/slug'
 import type { AdminReview } from '@/types.ts'
 import { StarInput, Stars } from '@/components/reviews/Stars'
+import { DatePicker } from '@/components/DatePicker'
+import { Busy } from '@/components/Spinner'
 
 // Every visible review
 
@@ -199,7 +201,7 @@ function AdminReviewItem({ review }: { review: AdminReview }) {
                             disabled={working}
                             className="px-3 py-1.5 rounded-lg font-semibold bg-red-700 text-white hover:bg-red-800 cursor-pointer disabled:opacity-50"
                         >
-                            {working ? 'Deleting…' : 'Delete'}
+                            <Busy on={working} size={14}>{working ? 'Deleting…' : 'Delete'}</Busy>
                         </button>
                     </>
                 ) : (
@@ -313,15 +315,19 @@ function ImportReviewDialog({ cars, onClose }: { cars: ImportCar[]; onClose: () 
                                 className={inputClass}
                             />
                         </label>
-                        <label className="block">
+                        <div>
                             <span className="block text-sm font-semibold mb-1">Review date</span>
-                            <input
-                                type="date"
+                            <DatePicker
                                 value={reviewedOn}
-                                onChange={(e) => setReviewedOn(e.target.value)}
+                                onChange={setReviewedOn}
+                                ariaLabel="Review date"
+                                sheetTitle="Review date"
+                                captionDropdowns
+                                minDate={new Date(2015, 0, 1)}
+                                maxDate={new Date()}
                                 className={inputClass}
                             />
-                        </label>
+                        </div>
                     </div>
 
                     <div>
@@ -357,7 +363,7 @@ function ImportReviewDialog({ cars, onClose }: { cars: ImportCar[]; onClose: () 
                         disabled={working}
                         className="px-4 py-2 rounded-lg text-sm font-semibold bg-neutral-900 text-white hover:bg-neutral-800 cursor-pointer disabled:opacity-50"
                     >
-                        {working ? 'Saving…' : 'Add review'}
+                        <Busy on={working}>{working ? 'Saving…' : 'Add review'}</Busy>
                     </button>
                 </div>
             </form>

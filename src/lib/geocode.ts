@@ -21,6 +21,7 @@
 // never asked for it.
 
 import { createServerFn } from '@tanstack/react-start'
+import { taxAreaAt } from './tax-areas.server'
 import {
     DELIVERY_RADIUS_MILES,
     HOME_BASE,
@@ -36,6 +37,8 @@ export type AddressSuggestion = {
     lng: number
     distanceMiles: number
     withinRadius: boolean
+    /** The local sales tax area the address is in (tax.ts). Set by searchAddresses only. */
+    taxArea?: string
 }
 
 // Mapbox returns a lot more than this; only the fields actually read are typed,
@@ -157,4 +160,9 @@ export async function geocodeAddresses(query: string): Promise<AddressSuggestion
 // the server.
 export const searchAddresses = createServerFn({ method: 'GET' })
     .inputValidator((query: string) => query)
-    .handler(({ data: query }) => geocodeAddresses(query))
+    // Each suggestion carries its sales tax area, so the car page can quote the
+    // delivery's tax: the boundaries are server-only (tax-areas.server.ts).
+    .handler(async ({ data: query }) => (await geocodeAddresses(query)).map(suggestion => ({
+        ...suggestion,
+        taxArea: taxAreaAt(suggestion) ?? undefined,
+    })))

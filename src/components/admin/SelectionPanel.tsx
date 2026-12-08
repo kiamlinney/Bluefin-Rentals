@@ -8,6 +8,7 @@ import { dateKeyToLocalDate } from "@/lib/pricing.ts";
 import { carMainImageUrl } from "@/lib/car-images.ts";
 import { tripKey } from "@/lib/schedule-overlaps";
 import { isTuroSwapPending, turoReservationUrl } from "@/lib/turo-swap";
+import { Busy } from "@/components/Spinner";
 
 export type PanelTab = 'prices' | 'unavailability' | 'trips'
 
@@ -344,7 +345,7 @@ function PricesTab({
                     disabled={saving || !adjustValue.trim()}
                     className="w-full py-2.5 rounded-lg bg-gray-700 text-white text-sm hover:bg-gray-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
-                    {saving ? 'Saving...' : `Update ${selectionInfo.uniqueDates} ${selectionInfo.uniqueDates === 1 ? 'date' : 'dates'}`}
+                    <Busy on={saving} size={14}>{saving ? 'Saving…' : `Update ${selectionInfo.uniqueDates} ${selectionInfo.uniqueDates === 1 ? 'date' : 'dates'}`}</Busy>
                 </button>
             </div>
 
@@ -375,7 +376,7 @@ function PricesTab({
                     disabled={saving || !setValue.trim()}
                     className="w-full py-2.5 rounded-lg bg-gray-700 text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
-                    {saving ? 'Saving...' : `Set ${selectionInfo.uniqueDates} ${selectionInfo.uniqueDates === 1 ? 'date' : 'dates'}`}
+                    <Busy on={saving} size={14}>{saving ? 'Saving…' : `Set ${selectionInfo.uniqueDates} ${selectionInfo.uniqueDates === 1 ? 'date' : 'dates'}`}</Busy>
                 </button>
             </div>
 
@@ -548,7 +549,7 @@ function UnavailabilityTab({
                                             onClick={() => handleDelete(block.id)}
                                             disabled={deletingId === block.id}
                                             className="text-xs text-red-500 hover:text-red-700 flex-shrink-0 disabled:opacity-40 cursor-pointer">
-                                        {deletingId === block.id ? '...' : 'Remove'}
+                                        <Busy on={deletingId === block.id} size={12}>{deletingId === block.id ? 'Removing…' : 'Remove'}</Busy>
                                     </button>
                                 </div>
                             )
@@ -606,7 +607,7 @@ function UnavailabilityTab({
 
                 <button type="button" onClick={handleBlock} disabled={saving}
                         className="w-full py-2.5 rounded-lg bg-gray-900 text-white text-sm font-medium hover:bg-black disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer">
-                    {saving ? 'Blocking...' : `+ Block ${daysToBlock} ${daysToBlock === 1 ? 'day' : 'days'}`}
+                    <Busy on={saving} size={14}>{saving ? 'Blocking…' : `+ Block ${daysToBlock} ${daysToBlock === 1 ? 'day' : 'days'}`}</Busy>
                 </button>
             </div>
 

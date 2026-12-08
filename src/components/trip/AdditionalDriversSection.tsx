@@ -12,6 +12,7 @@ import { formatBusinessDateTime } from '@/lib/dates'
 import { cn } from '@/lib/utils'
 import { TripSection } from './TripSection'
 import { AddDriverDialog } from './AddDriverDialog'
+import { Busy, Spinner } from '@/components/Spinner'
 
 // Extra drivers on a trip, shown to both sides.
 //
@@ -52,11 +53,13 @@ export function AdditionalDriversSection({
     const router = useRouter()
     const [adding, setAdding] = useState(false)
     const [removingId, setRemovingId] = useState<string | null>(null)
+    const [confirmingId, setConfirmingId] = useState<string | null>(null)
     const [resendingId, setResendingId] = useState<string | null>(null)
     const [notice, setNotice] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
 
     const remove = async (driverId: string) => {
+        if (removingId) return
         setRemovingId(driverId)
         setError(null)
         setNotice(null)
@@ -69,6 +72,7 @@ export function AdditionalDriversSection({
             setError(e instanceof Error ? e.message : 'Could not remove that driver.')
         } finally {
             setRemovingId(null)
+            setConfirmingId(null)
         }
     }
 
@@ -143,7 +147,7 @@ export function AdditionalDriversSection({
                                                     disabled={resendingId === driver.id}
                                                     className="font-semibold text-pine-500 hover:underline cursor-pointer disabled:opacity-50"
                                                 >
-                                                    {resendingId === driver.id ? 'Sending…' : 'Resend invite'}
+                                                    <Busy on={resendingId === driver.id} size={12}>{resendingId === driver.id ? 'Sending…' : 'Resend invite'}</Busy>
                                                 </button>
                                             </>
                                         )}
@@ -151,16 +155,43 @@ export function AdditionalDriversSection({
                                 )}
                             </div>
 
+                            {/* The X asks first, in the row itself (Liam,
+                                2026-12-04: removing at a tap felt abrupt). The
+                                row stays, its button spinning, until the list
+                                has refreshed without it. */}
                             {canManage && voice === 'guest' && (
-                                <button
-                                    type="button"
-                                    onClick={() => remove(driver.id)}
-                                    disabled={removingId === driver.id}
-                                    aria-label={`Remove ${driver.full_name}`}
-                                    className="shrink-0 text-muted hover:text-red-700 transition-colors cursor-pointer disabled:opacity-50"
-                                >
-                                    <X size={18} />
-                                </button>
+                                confirmingId === driver.id || removingId === driver.id ? (
+                                    <div className="shrink-0 flex items-center gap-3 text-sm">
+                                        <button
+                                            type="button"
+                                            onClick={() => remove(driver.id)}
+                                            disabled={removingId === driver.id}
+                                            className="inline-flex items-center gap-1.5 font-semibold text-red-700 hover:underline cursor-pointer disabled:opacity-60"
+                                        >
+                                            {removingId === driver.id && <Spinner size={14} />}
+                                            {removingId === driver.id ? 'Removing…' : 'Remove'}
+                                        </button>
+                                        {removingId !== driver.id && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setConfirmingId(null)}
+                                                className="font-semibold text-muted hover:underline cursor-pointer"
+                                            >
+                                                Keep
+                                            </button>
+                                        )}
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => setConfirmingId(driver.id)}
+                                        disabled={removingId !== null}
+                                        aria-label={`Remove ${driver.full_name}`}
+                                        className="shrink-0 text-muted hover:text-red-700 transition-colors cursor-pointer disabled:opacity-50"
+                                    >
+                                        <X size={18} />
+                                    </button>
+                                )
                             )}
                         </li>
                     ))}
@@ -181,9 +212,11 @@ export function AdditionalDriversSection({
                     bookingId={bookingId}
                     tripStart={tripStart}
                     onClose={() => setAdding(false)}
-                    onAdded={() => {
+                    onAdded={async () => {
+                        // Refresh, then close: the new driver is on the list
+                        // the moment the dialog goes.
+                        await router.invalidate()
                         setAdding(false)
-                        void router.invalidate()
                     }}
                 />
             )}

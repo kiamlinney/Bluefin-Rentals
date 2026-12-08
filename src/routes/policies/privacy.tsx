@@ -19,6 +19,10 @@ import { DraftBanner, LegalReview, OwnerDecision, PlainSection as Section } from
 //   - geocoding                  src/lib/geocode.ts (Mapbox)
 //   - email                      src/lib/email.ts (Gmail), src/lib/contact.ts
 //   - owners' records            customer_notes, customer_tags, customer_blocks
+//   - insurance, agreements      customer_insurance, rental_agreements, trip_inspections, the
+//                                insurance-documents and rental-agreements buckets;
+//                                src/lib/insurance-upload.ts (photos re-encoded, PDFs as-is),
+//                                src/lib/request-meta.server.ts (IP and user agent at signing)
 //   - fonts                      Google Fonts, src/routes/__root.tsx
 //   - no analytics or ad pixels  (none in src/ as of this date)
 //   - job monitoring             src/lib/healthcheck.server.ts (healthchecks.io). Gets a ping per
@@ -118,6 +122,29 @@ function PrivacyPolicy() {
                         details from their license as from yours.
                     </p>
                 </Sub>
+                <Sub title="Your auto insurance">
+                    <p>
+                        After booking, the renter gives us their insurance company, policy number and the phone number
+                        of their agent or insurer, and uploads their policy's declarations page or a photo of their
+                        insurance card. <strong>We keep these</strong>, unlike your license photos, because they are
+                        our record of the coverage we checked. A declarations page usually also shows your address, the
+                        cars on the policy and who else it covers. Photos are resized in your browser before upload,
+                        which removes the hidden data a camera stores in them, including location; PDFs are kept as
+                        you upload them. We also record when we verified the policy, who did, and the date it ends, so
+                        a later trip can use it again. Only you and we can see them.
+                    </p>
+                </Sub>
+                <Sub title="Your rental agreement">
+                    <p>
+                        Your rental agreement is filled in from your booking, your license and your insurance. When
+                        you sign it we keep the signed copy, your typed name, the signature you draw, the time, and
+                        the IP address and browser you signed from, as the record that you signed it. We redraw
+                        each signature on every later version of the agreement, so the current one always carries
+                        everyone's. Additional drivers sign the same agreement, and the same is kept for them.
+                        Because it is one agreement, each driver on your trip can see it as you do: your name,
+                        address, phone, license details and insurance, and the trip's charges.
+                    </p>
+                </Sub>
                 <Sub title="Photos and videos of the car">
                     <p>
                         {/* Guest uploads are off (db.ts#GUEST_TRIP_MEDIA_UPLOADS_ENABLED). While they were on, this
@@ -213,7 +240,7 @@ function PrivacyPolicy() {
             <Section id="use" title="5. How we use it">
                 <ul className="list-disc pl-5 space-y-1.5">
                     <li>to take and manage your bookings, pickups, returns, extensions and extras;</li>
-                    <li>to check you're eligible to rent, and to verify your license;</li>
+                    <li>to check you're eligible to rent, to verify your license, and to verify your auto insurance with your insurer or agent;</li>
                     <li>to take payments, place and release deposit holds, charge for costs your trip causes, and give refunds;</li>
                     <li>to email you about your bookings: confirmations, arrival instructions, receipts and changes;</li>
                     <li>to deal with accidents, damage, insurance claims, tolls, tickets and citations;</li>
@@ -239,6 +266,10 @@ function PrivacyPolicy() {
                     <li>
                         <strong>Toll agencies, police and courts</strong>, when a toll, ticket or citation from your trip
                         is transferred to you, or as the law requires.
+                    </li>
+                    <li>
+                        <strong>Your insurer or agent</strong>, when we call to confirm your coverage, which you
+                        authorize when you send us your insurance.
                     </li>
                     <li><strong>Insurers and their adjusters</strong>, after an accident or damage on your trip.</li>
                     <li><strong>Police</strong>, if a car isn't returned or is stolen.</li>
@@ -270,6 +301,15 @@ function PrivacyPolicy() {
                     <li>
                         <strong>Trip photos and videos</strong>:{' '}
                         <OwnerDecision id="OD-RETENTION-MEDIA">how long after a trip, and longer while a claim or dispute is open</OwnerDecision>.
+                    </li>
+                    <li>
+                        <strong>Insurance documents</strong>:{' '}
+                        <OwnerDecision id="OD-INSURANCE-RETENTION">how long declarations pages and insurance card
+                        photos are kept after the policy ends or the last trip</OwnerDecision>.
+                    </li>
+                    <li>
+                        <strong>Signed rental agreements</strong>: they're part of the booking's record, kept as long as
+                        bookings and payments are.
                     </li>
                     <li><strong>ID photos and selfies</strong>: held by Stripe under its own retention rules; we can ask Stripe to delete them.</li>
                     <li><strong>Server logs</strong>: 7 days.</li>

@@ -3,6 +3,7 @@ import { decideTripExtension } from '@/lib/payments'
 // Type-only, so it's erased from the browser bundle.
 import type { ExtensionRow } from '@/lib/payments.server'
 import { formatBusinessDateTime, getRelativeTimeString } from '@/lib/dates'
+import { Busy } from '@/components/Spinner'
 import {
     DialogError,
     ModalShell,
@@ -47,10 +48,13 @@ export function ExtensionRequestModal({
     /** The trip's open `requested` extension, if any. */
     extension: ExtensionRow | null
     guestName: string
-    onDecided: () => void
+    /** Awaited: the button keeps spinning until the page has refreshed. */
+    onDecided: () => void | Promise<unknown>
 }) {
     const [open, setOpen] = useState(false)
     const [working, setWorking] = useState(false)
+    /** Which button was pressed, so only that one spins. */
+    const [choice, setChoice] = useState<boolean | null>(null)
     const [error, setError] = useState<string | null>(null)
 
     // After mount, not during render: localStorage doesn't exist on the server,
@@ -65,12 +69,15 @@ export function ExtensionRequestModal({
     if (!open || !extension) return null
 
     const decide = async (approve: boolean) => {
+        setChoice(approve)
         setWorking(true)
         setError(null)
         try {
             await decideTripExtension({ data: { extensionId: extension.id, approve } })
+            // Refresh, then close, so the page behind already shows the answer.
+            await onDecided()
             setOpen(false)
-            onDecided()
+            setWorking(false)
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'That didn’t work.')
             setWorking(false)
@@ -103,10 +110,12 @@ export function ExtensionRequestModal({
                         onClick={() => decide(false)}
                         className="px-4 py-2.5 rounded-xl border border-red-700 text-red-700 text-sm font-bold whitespace-nowrap hover:bg-red-50 transition-colors disabled:opacity-50 cursor-pointer"
                     >
-                        Decline
+                        <Busy on={working && choice === false}>{working && choice === false ? 'Declining…' : 'Decline'}</Busy>
                     </button>
                     <button type="button" className={primaryButtonClass} disabled={working} onClick={() => decide(true)}>
-                        {working ? 'Working…' : <>Approve · <Money amount={extension.amount} /></>}
+                        <Busy on={working && choice === true}>
+                            {working && choice === true ? 'Approving…' : <>Approve · <Money amount={extension.amount} /></>}
+                        </Busy>
                     </button>
                 </>
             }

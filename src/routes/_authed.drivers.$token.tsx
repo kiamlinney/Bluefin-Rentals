@@ -8,23 +8,34 @@ import { carName } from '@/lib/email-template'
 import { formatBusinessDateTime } from '@/lib/dates'
 import { IdentityStep } from '@/components/checkout/IdentityStep'
 import { DialogError, primaryButtonClass } from '@/components/trip/ModalShell'
+import { SignAgreementForm } from '@/components/trip/TripRequirementsGuest'
+import { getDriverAgreement, previewDriverAgreement, signDriverAgreement } from '@/lib/trip-documents'
+import { Busy } from '@/components/Spinner'
 
 // The driver invite: /drivers/{token}.
 //
 // Where an additional driver lands from the invite email. Behind sign-in, so
 // `_authed` shows the sign-in or sign-up form first and brings them back here.
 // Then: accept (records their account on the trip), then verify their licence
-// with the same Stripe Identity step checkout uses. The page shows only the
-// car and the dates: no lockbox code, no address, nothing about money.
+// with the same Stripe Identity step checkout uses, then sign the trip's
+// rental agreement (trip-documents.ts#signDriverAgreement). The page shows
+// only the car and the dates: no lockbox code, no address, nothing about money.
+// The agreement itself is the trip's one contract, which the renter signs too,
+// so its PDF carries the renter's details (Liam, 2026-12-07).
 //
 // The token is the secret. Only its hash is stored, and it rotates when the
 // renter resends, so an old link shows "no longer valid".
 export const Route = createFileRoute('/_authed/drivers/$token')({
     head: () => ({ meta: [{ title: 'Driver invite | Bluefin Rentals' }, { name: 'robots', content: 'noindex, nofollow' }] }),
     // Emailed, so usually opened signed out.
-    loader: ({ params, context }) => {
+    loader: async ({ params, context }) => {
         if (!context.isLoggedIn) return SIGNED_OUT
-        return getDriverInvite({ data: params.token })
+        const invite = await getDriverInvite({ data: params.token })
+        // The trip's rental agreement to sign, once the licence is verified.
+        const agreement = invite.found && invite.acceptedByViewer
+            ? await getDriverAgreement({ data: params.token })
+            : null
+        return { invite, agreement }
     },
     component: DriverInvitePage,
 })
@@ -34,7 +45,7 @@ function Card({ children }: { children: React.ReactNode }) {
 }
 
 function DriverInvitePage() {
-    const invite = Route.useLoaderData()
+    const { invite, agreement } = Route.useLoaderData()
     const { token } = Route.useParams()
     const router = useRouter()
     const [working, setWorking] = useState(false)
@@ -109,7 +120,7 @@ function DriverInvitePage() {
                     </p>
                     <DialogError message={error} />
                     <button type="button" className={primaryButtonClass} disabled={working} onClick={accept}>
-                        {working ? 'Accepting…' : 'Accept and continue'}
+                        <Busy on={working}>{working ? 'Accepting…' : 'Accept and continue'}</Busy>
                     </button>
                 </Card>
             ) : (
@@ -133,6 +144,28 @@ function DriverInvitePage() {
                     />
                 </>
             )
+        } else if (invite.status === 'verified' && agreement?.canSign) {
+            body = (
+                <>
+                    <Card>
+                        <p className="text-xs font-bold uppercase tracking-wider text-muted">Licence verified</p>
+                        <h1 className="text-2xl font-bold text-ink">One step left: sign the rental agreement</h1>
+                        {trip}
+                    </Card>
+                    <Card>
+                        <SignAgreementForm
+                            heading="Your rental agreement"
+                            intro={`You and ${invite.renterFirstName} sign the same rental agreement, with you as an additional driver. Check the details, then sign.`}
+                            summary={agreement.summary}
+                            preview={() => previewDriverAgreement({ data: token })}
+                            submit={async ({ name, signature, consent }) => {
+                                await signDriverAgreement({ data: { token, name, signature, consent } })
+                                await router.invalidate()
+                            }}
+                        />
+                    </Card>
+                </>
+            )
         } else if (invite.status === 'verified') {
             body = (
                 <Card>
@@ -143,6 +176,16 @@ function DriverInvitePage() {
                         You can drive on this trip. Bring your licence: we may check it at pickup.{' '}
                         {invite.renterFirstName} has to be there for pickup and drop-off.
                     </p>
+                    {agreement?.signed?.url && (
+                        <a
+                            href={agreement.signed.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-block text-sm font-semibold text-pine-500 hover:underline"
+                        >
+                            The rental agreement, with your signature (PDF)
+                        </a>
+                    )}
                 </Card>
             )
         } else if (invite.status === 'too-young') {

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { cancelBooking, previewCancellation } from '@/lib/db'
 import { money } from '@/lib/email-template'
 import { cn } from '@/lib/utils'
+import { Busy } from '@/components/Spinner'
+import type { CancellationTerms } from '@/lib/booking-status'
 import {
     DialogError,
     ModalShell,
@@ -9,7 +11,7 @@ import {
     secondaryButtonClass,
 } from '@/components/trip/ModalShell'
 
-// An owner cancelling from the reservation page. It replaced an inline
+// An owner canceling from the reservation page. It replaced an inline
 // "Cancel and refund…? Yes / Back" row in the countdown card, which had no
 // room to say where the money goes and no reason box.
 //
@@ -23,6 +25,11 @@ import {
 //   pays, so the button can't promise one amount while Stripe refunds another.
 // - A pending hold. Never charged, so nothing is refunded and nobody is
 //   emailed. cancelBooking marks it expired and it drops off the guest's list.
+//
+// One exception to "a trip we cancel is refunded in full" (2026-12-03): a
+// renter who didn't send proof of insurance or sign the rental agreement, or
+// whose insurance we couldn't verify (trip-requirements.ts). Choosing that
+// reason cancels under the guest's own terms, as if they had canceled now.
 
 const MAX_REASON = 500
 
@@ -30,14 +37,19 @@ const dangerButtonClass =
     'px-4 py-2.5 rounded-xl bg-red-700 text-white text-sm font-bold whitespace-nowrap hover:bg-red-800 transition-colors ' +
     'disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'
 
-/** `asBusiness` is false for an owner's own booking: then the guest's terms apply. */
-type Preview = { tripRefund: number; laterRefund: number; asBusiness: boolean }
+/** `asBusiness` is false for an owner's own booking, or under the guest's terms. */
+type Preview = { tripRefund: number; laterRefund: number; asBusiness: boolean; ownBooking: boolean }
+
+/** Pre-filled when canceling for insurance; the owner can change it. */
+export const INSURANCE_CANCEL_REASON =
+    "We weren't able to confirm your auto insurance and signed rental agreement, which this trip needed before pickup."
 
 export function CancelTripModal({
     bookingId,
     isHold,
     guestName,
     rateLabel,
+    initialTerms = 'business',
     onClose,
     onCanceled,
 }: {
@@ -47,11 +59,14 @@ export function CancelTripModal({
     guestName: string
     /** The guest's booking rate, e.g. "Non-refundable". */
     rateLabel: string
+    /** 'guest' opens the dialog on "Insurance not provided" (an overdue trip). */
+    initialTerms?: CancellationTerms
     onClose: () => void
     onCanceled: () => Promise<void> | void
 }) {
     const [preview, setPreview] = useState<Preview | null>(null)
-    const [reason, setReason] = useState('')
+    const [terms, setTerms] = useState<CancellationTerms>(initialTerms)
+    const [reason, setReason] = useState(initialTerms === 'guest' ? INSURANCE_CANCEL_REASON : '')
     const [working, setWorking] = useState(false)
     const [error, setError] = useState<string | null>(null)
     const [stale, setStale] = useState(false)
@@ -59,27 +74,40 @@ export function CancelTripModal({
     useEffect(() => {
         if (isHold) return
         let live = true
-        previewCancellation({ data: { bookingId } })
+        setPreview(null)
+        previewCancellation({ data: { bookingId, terms } })
             .then(result => {
                 if (!live) return
                 // The page was opened while the trip was confirmed, but it no
-                // longer is: cancelled from another tab, or by the guest. The
+                // longer is: canceled from another tab, or by the guest. The
                 // preview would still price a refund, and quoting one here
                 // would describe money that isn't going to move.
                 if (!result.wasCharged) setStale(true)
-                else setPreview({ tripRefund: result.outcome.refundAmount, laterRefund: result.laterRefund, asBusiness: result.byAdmin })
+                else setPreview({
+                    tripRefund: result.outcome.refundAmount,
+                    laterRefund: result.laterRefund,
+                    asBusiness: result.asBusiness,
+                    ownBooking: !result.byAdmin,
+                })
             })
             .catch((e: unknown) => {
                 if (live) setError(e instanceof Error ? e.message : 'Could not work out the refund.')
             })
         return () => { live = false }
-    }, [bookingId, isHold])
+    }, [bookingId, isHold, terms])
+
+    const chooseTerms = (next: CancellationTerms) => {
+        setTerms(next)
+        // Swap the pre-filled reason, but never an owner's own words.
+        if (next === 'guest' && reason.trim() === '') setReason(INSURANCE_CANCEL_REASON)
+        if (next === 'business' && reason === INSURANCE_CANCEL_REASON) setReason('')
+    }
 
     const cancel = async () => {
         setWorking(true)
         setError(null)
         try {
-            await cancelBooking({ data: { bookingId, reason: reason.trim() || undefined } })
+            await cancelBooking({ data: { bookingId, reason: reason.trim() || undefined, terms } })
             await onCanceled()
             onClose()
         } catch (e: unknown) {
@@ -102,7 +130,7 @@ export function CancelTripModal({
                             Keep hold
                         </button>
                         <button type="button" className={dangerButtonClass} disabled={working} onClick={cancel}>
-                            {working ? 'Discarding…' : 'Discard hold'}
+                            <Busy on={working}>{working ? 'Discarding…' : 'Discard hold'}</Busy>
                         </button>
                     </>
                 }
@@ -115,7 +143,7 @@ export function CancelTripModal({
                 </div>
                 <Consequences
                     items={[
-                        'Their checkout payment is cancelled, so it can no longer be paid.',
+                        'Their checkout payment is canceled, so it can no longer be paid.',
                         'Nobody is emailed.',
                         'The dates go back on sale.',
                     ]}
@@ -141,7 +169,7 @@ export function CancelTripModal({
                 }
             >
                 <p className="text-sm text-ink">
-                    This trip is no longer confirmed. It was probably cancelled in another tab or by {guestName}.
+                    This trip is no longer confirmed. It was probably canceled in another tab or by {guestName}.
                     Nothing has been changed or refunded.
                 </p>
             </ModalShell>
@@ -166,7 +194,7 @@ export function CancelTripModal({
                         disabled={working || total === null}
                         onClick={cancel}
                     >
-                        {working ? 'Cancelling…' : total === null ? 'Cancel trip' : `Cancel and refund ${money(total)}`}
+                        <Busy on={working}>{working ? 'Canceling…' : total === null ? 'Cancel trip' : `Cancel and refund ${money(total)}`}</Busy>
                     </button>
                 </>
             }
@@ -177,10 +205,12 @@ export function CancelTripModal({
                 <div className="rounded-xl border border-line bg-subtle px-4 py-3">
                     <p className="text-sm font-bold text-ink">{guestName} is refunded {money(total)}</p>
                     <p className="text-xs text-muted mt-1">
-                        {preview?.asBusiness === false
+                        {preview?.ownBooking
                             ? <>This is your own booking, so its {rateLabel.toLowerCase()} terms apply, as for any guest.</>
-                            : <>A trip we cancel is refunded in full. Their {rateLabel.toLowerCase()} policy only applies
-                                when they cancel.</>}
+                            : preview?.asBusiness === false
+                                ? <>Refunded under their {rateLabel.toLowerCase()} terms, as if they had canceled now.</>
+                                : <>A trip we cancel is refunded in full. Their {rateLabel.toLowerCase()} policy only applies
+                                    when they cancel.</>}
                     </p>
                     {preview && preview.laterRefund > 0 && (
                         <dl className="mt-3 space-y-1 border-t border-line pt-2 text-xs text-ink">
@@ -199,6 +229,26 @@ export function CancelTripModal({
                         </dl>
                     )}
                 </div>
+            )}
+
+            {!preview?.ownBooking && (
+                <fieldset className="space-y-2">
+                    <legend className="text-sm font-semibold text-ink mb-1.5">Why are you canceling?</legend>
+                    <TermsOption
+                        checked={terms === 'business'}
+                        disabled={working}
+                        onChange={() => chooseTerms('business')}
+                        title="Our reason"
+                        detail="Refunded in full, whatever their rate."
+                    />
+                    <TermsOption
+                        checked={terms === 'guest'}
+                        disabled={working}
+                        onChange={() => chooseTerms('guest')}
+                        title="Insurance or agreement not done"
+                        detail="They didn't send insurance or sign by the deadline, or we couldn't verify it. Their own cancellation terms apply."
+                    />
+                </fieldset>
             )}
 
             <Consequences
@@ -227,6 +277,34 @@ export function CancelTripModal({
 
             <DialogError message={error} />
         </ModalShell>
+    )
+}
+
+function TermsOption({ checked, disabled, onChange, title, detail }: {
+    checked: boolean
+    disabled: boolean
+    onChange: () => void
+    title: string
+    detail: string
+}) {
+    return (
+        <label className={cn(
+            'flex items-start gap-3 rounded-xl border px-3 py-2.5 cursor-pointer',
+            checked ? 'border-ink bg-subtle' : 'border-line',
+        )}>
+            <input
+                type="radio"
+                name="cancel-terms"
+                className="mt-1"
+                checked={checked}
+                disabled={disabled}
+                onChange={onChange}
+            />
+            <span>
+                <span className="block text-sm font-semibold text-ink">{title}</span>
+                <span className="block text-xs text-muted">{detail}</span>
+            </span>
+        </label>
     )
 }
 

@@ -38,7 +38,7 @@ export function TripLocation({
     struck = false,
 }: {
     pickupLocation: string
-    /** Cancelled trips strike the location through, as Turo's do. */
+    /** Canceled trips strike the location through, as Turo's do. */
     struck?: boolean
 }) {
     const isAirport = isAirportPickup(pickupLocation)

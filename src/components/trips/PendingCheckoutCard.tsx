@@ -4,6 +4,7 @@ import { cancelBooking } from '@/lib/db'
 import { buildCheckoutSearch } from '@/lib/checkout-search.ts'
 import { carMainImageUrl } from '@/lib/car-images.ts'
 import { formatBusinessDate } from '@/lib/dates.ts'
+import { Busy } from '@/components/Spinner.tsx'
 
 // An abandoned checkout the guest can pick back up.
 //
@@ -79,7 +80,7 @@ export function PendingCheckoutCard({ booking }: { booking: any }) {
                             disabled={working}
                             className="px-4 py-2 rounded-lg bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors cursor-pointer disabled:opacity-50"
                         >
-                            {working ? 'Discarding…' : 'Discard checkout'}
+                            <Busy on={working}>{working ? 'Discarding…' : 'Discard checkout'}</Busy>
                         </button>
                         <button
                             type="button"

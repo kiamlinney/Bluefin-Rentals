@@ -5,7 +5,7 @@
 
 import { paidAfterCheckout, type ChargeStatus } from './charges.ts'
 
-/** Statuses whose checkout payment went through. A cancelled trip counts, net of its refund. */
+/** Statuses whose checkout payment went through. A canceled trip counts, net of its refund. */
 const PAID_CHECKOUT = new Set(['confirmed', 'completed', 'canceled'])
 
 export type MoneyBooking = { id: string; status: string; total_price: number | string; refunded_amount: number | string | null }

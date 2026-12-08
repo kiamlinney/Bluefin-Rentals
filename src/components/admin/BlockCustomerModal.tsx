@@ -4,6 +4,7 @@ import { blockCustomer, unblockCustomer } from '@/lib/crm'
 import { MAX_BLOCK_REASON } from '@/lib/blocks'
 import { formatBusinessDateTime } from '@/lib/dates'
 import { cn } from '@/lib/utils'
+import { Busy } from '@/components/Spinner'
 import {
     DialogError,
     ModalShell,
@@ -18,7 +19,7 @@ import {
 // narrower than "ban": they can still sign in and pay what they owe, and their
 // confirmed trips are left alone. After the block, the dialog lists those
 // trips so the owner can decide about each on its reservation page, where
-// cancelling refunds in full as a business cancellation.
+// canceling refunds in full as a business cancellation.
 
 const dangerButtonClass =
     'px-4 py-2.5 rounded-xl bg-red-700 text-white text-sm font-bold whitespace-nowrap hover:bg-red-800 transition-colors ' +
@@ -51,8 +52,8 @@ export function BlockCustomerModal({
         setError(null)
         try {
             const r = await blockCustomer({ data: { userId, reason, licenseNumber: license.trim() || undefined } })
-            setResult(r)
             await onDone()
+            setResult(r)
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'Could not block this customer.')
         } finally {
@@ -106,7 +107,7 @@ export function BlockCustomerModal({
                 <>
                     <button type="button" className={secondaryButtonClass} disabled={working} onClick={onClose}>Cancel</button>
                     <button type="button" className={dangerButtonClass} disabled={working || !reason.trim()} onClick={submit}>
-                        {working ? 'Blocking…' : 'Block customer'}
+                        <Busy on={working}>{working ? 'Blocking…' : 'Block customer'}</Busy>
                     </button>
                 </>
             }
@@ -115,7 +116,7 @@ export function BlockCustomerModal({
                 <li>They can't book, verify an ID, extend a trip, request extras or leave a review.</li>
                 <li>They can still sign in to see their trips and receipts, and pay anything they owe.</li>
                 <li>Any checkout they haven't paid for is closed.</li>
-                <li>Confirmed trips are <strong>not</strong> cancelled. You'll see them next.</li>
+                <li>Confirmed trips are <strong>not</strong> canceled. You'll see them next.</li>
                 <li>
                     {hasLicense
                         ? "Their driver's licence is blocked too, so a new account with it is blocked when it verifies, and you're emailed."
@@ -197,7 +198,7 @@ export function UnblockCustomerModal({
                 <>
                     <button type="button" className={secondaryButtonClass} disabled={working} onClick={onClose}>Cancel</button>
                     <button type="button" className={primaryButtonClass} disabled={working || !reason.trim()} onClick={submit}>
-                        {working ? 'Unblocking…' : 'Unblock'}
+                        <Busy on={working}>{working ? 'Unblocking…' : 'Unblock'}</Busy>
                     </button>
                 </>
             }

@@ -1,4 +1,4 @@
-// Cancelling a trip, end to end: cancelBooking (db.ts) → completeCancellation →
+// Canceling a trip, end to end: cancelBooking (db.ts) → completeCancellation →
 // settleLedgerOnCancellation (payments.server.ts) → the emails, against a fake
 // Stripe and database. ImportantFiles/cancellation-and-refunds.md is the spec.
 
@@ -20,7 +20,7 @@ const LAST_WEEK = '2026-10-03T15:00:00Z'    // non-refundable grace long over
 
 const cancel = (bookingId: string, reason?: string) => cancelBooking({ data: { bookingId, reason } })
 
-describe('cancelling a confirmed trip', () => {
+describe('canceling a confirmed trip', () => {
     it('refunds a refundable trip in full inside its window, and emails both sides once', async () => {
         world(NOW)
         const { booking, intent, quote } = paidTrip({ start: START, end: END, bookedAt: LAST_WEEK, rate: 'refundable' })
@@ -35,7 +35,7 @@ describe('cancelling a confirmed trip', () => {
         expect(row.refund_id).toBeTruthy()
         expect(emailsTo(GUEST_EMAIL)).toHaveLength(1)
         expect(emailsTo(ADMIN_EMAIL)).toHaveLength(1)
-        expect(emailsTo(ADMIN_EMAIL)[0].subject).toContain('has cancelled their trip')
+        expect(emailsTo(ADMIN_EMAIL)[0].subject).toContain('has canceled their trip')
     })
 
     it('refunds nothing on a non-refundable trip past its grace period, but still tells both sides', async () => {
@@ -79,11 +79,11 @@ describe('cancelling a confirmed trip', () => {
         expect(h.stripe.refundedOn(intent.id)).toBe(quote.total)
         expect(bookingRow(booking.id).canceled_by).toBe('admin')
         const guestEmail = emailsTo(GUEST_EMAIL)[0]
-        expect(guestEmail.text).toContain('Why we cancelled')
+        expect(guestEmail.text).toContain('Why we canceled')
         expect(guestEmail.text).toContain('The car needs a repair')
         const ownerEmail = emailsTo(ADMIN_EMAIL)[0]
-        expect(ownerEmail.subject).toContain('was cancelled')
-        expect(ownerEmail.subject).not.toContain('has cancelled their trip')
+        expect(ownerEmail.subject).toContain('was canceled')
+        expect(ownerEmail.subject).not.toContain('has canceled their trip')
     })
 
     it('settles every later charge: refunds paid ones, releases every hold, leaves our own charges', async () => {
@@ -116,7 +116,7 @@ describe('cancelling a confirmed trip', () => {
         expect(h.db.find('booking_extensions', extRequest.extension.id)!.status).toBe('canceled')
         // The guest is told about the hold, and the totals add up in the email.
         expect(emailsTo(GUEST_EMAIL).map(e => e.subject)).toContain('Your security hold has been released — Bluefin')
-        const cancellation = emailsTo(GUEST_EMAIL).find(e => e.subject.includes('has been cancelled'))!
+        const cancellation = emailsTo(GUEST_EMAIL).find(e => e.subject.includes('has been canceled'))!
         expect(cancellation.text).toContain(`$${(quote.total + 137.5).toFixed(2)}`)
     })
 
@@ -144,7 +144,7 @@ describe('cancelling a confirmed trip', () => {
         expect(h.emails.map(e => e.subject).join('|')).not.toMatch(/security hold/i)
     })
 
-    it('does not mark a payment cancelled when Stripe refuses to cancel it, and alerts us instead', async () => {
+    it('does not mark a payment canceled when Stripe refuses to cancel it, and alerts us instead', async () => {
         world(NOW)
         const { booking } = paidTrip({ start: START, end: END, bookedAt: LAST_WEEK })
         const ext = extensionRequest(booking)
@@ -156,7 +156,7 @@ describe('cancelling a confirmed trip', () => {
         await cancel(booking.id)
 
         expect(chargeRow(ext.charge.id).status).toBe('processing')
-        expect(emailsTo(ADMIN_EMAIL).map(e => e.subject)).toContain('[Bluefin] A cancelled trip’s later charges need attention')
+        expect(emailsTo(ADMIN_EMAIL).map(e => e.subject)).toContain('[Bluefin] A canceled trip’s later charges need attention')
     })
 
     it('puts the trip back exactly as it was when the refund fails, and sends nothing', async () => {
@@ -174,8 +174,8 @@ describe('cancelling a confirmed trip', () => {
     })
 })
 
-describe('who is cancelling', () => {
-    it('gives an owner cancelling their OWN booking the guest’s terms, not a business refund (2026-10-08 rehearsal)', async () => {
+describe('who is canceling', () => {
+    it('gives an owner canceling their OWN booking the guest’s terms, not a business refund (2026-10-08 rehearsal)', async () => {
         world(NOW)
         const { booking, intent } = paidTrip({ start: START, end: END, bookedAt: LAST_WEEK, rate: 'non-refundable', userId: ADMIN })
         signIn(ADMIN)
@@ -202,7 +202,7 @@ describe('who is cancelling', () => {
     })
 })
 
-describe('what can and cannot be cancelled', () => {
+describe('what can and cannot be canceled', () => {
     it('does nothing the second time: one refund, one pair of emails', async () => {
         world(NOW)
         const { booking } = paidTrip({ start: START, end: END, bookedAt: RECENTLY })
@@ -216,7 +216,7 @@ describe('what can and cannot be cancelled', () => {
         expect(h.emails).toHaveLength(2)
     })
 
-    it('never revives a cancelled trip, even after Stripe has forgotten the refund key (the 2026-10-06 bug)', async () => {
+    it('never revives a canceled trip, even after Stripe has forgotten the refund key (the 2026-10-06 bug)', async () => {
         world(NOW)
         const { booking } = paidTrip({ start: START, end: END, bookedAt: RECENTLY })
         signIn(ADMIN)
@@ -241,7 +241,7 @@ describe('what can and cannot be cancelled', () => {
         expect(h.stripe.refundedOn(intent.id)).toBe(0)
     })
 
-    it('discards an unpaid hold quietly: expired, its payment cancelled, nobody emailed', async () => {
+    it('discards an unpaid hold quietly: expired, its payment canceled, nobody emailed', async () => {
         world(NOW)
         const { booking, intent } = unpaidCheckout({ start: START, end: END, createdAt: '2026-10-10T16:50:00Z' })
         signIn(GUEST)
@@ -329,7 +329,7 @@ describe('finishing a cancellation that was interrupted (payments sweep, step 6)
         expect(h.stripe.refundedOn(intent.id)).toBe(quote.total)
         expect(bookingRow(booking.id).refunded_amount).toBe(quote.total)
         expect(chargeRow(deposit.charge.id).status).toBe('canceled')
-        expect(emailsTo(GUEST_EMAIL).some(e => e.subject.includes('has been cancelled'))).toBe(true)
+        expect(emailsTo(GUEST_EMAIL).some(e => e.subject.includes('has been canceled'))).toBe(true)
 
         at('2026-10-10T17:30:00Z')
         sweep = await runPaymentsSweep(h.db as any, new Date('2026-10-10T17:30:00Z'))
@@ -351,7 +351,7 @@ describe('finishing a cancellation that was interrupted (payments sweep, step 6)
         expect(bookingRow(booking.id).refunded_amount).toBe(quote.total)
     })
 
-    it('reaches the same refund the guest was quoted, judged at the moment they cancelled', async () => {
+    it('reaches the same refund the guest was quoted, judged at the moment they canceled', async () => {
         world('2026-10-19T20:00:00Z')
         const { booking, intent, quote } = paidTrip({ start: START, end: END, bookedAt: LAST_WEEK, rate: 'refundable' })
         const expected = refundForCancellation({
@@ -367,7 +367,7 @@ describe('finishing a cancellation that was interrupted (payments sweep, step 6)
         expect(h.stripe.refundedOn(intent.id)).toBe(expected.refundAmount)
     })
 
-    it('closes a cancelled checkout that was never paid without refunding or emailing', async () => {
+    it('closes a canceled checkout that was never paid without refunding or emailing', async () => {
         world(NOW)
         const { booking } = unpaidCheckout({ start: START, end: END, createdAt: RECENTLY })
         interrupted(booking, NOW)

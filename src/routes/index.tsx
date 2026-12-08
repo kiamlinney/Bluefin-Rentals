@@ -542,7 +542,7 @@ function HowItWorks() {
         },
         {
             title: 'Get your pickup details',
-            body: `About ${DEPOSIT_PLACED_PHRASE} before your trip we place a ${formatDepositAmount()} hold on your card, then send pickup instructions and your lockbox code.`,
+            body: `After booking, add your auto insurance and sign the rental agreement on your trip page. About ${DEPOSIT_PLACED_PHRASE} before your trip we place a ${formatDepositAmount()} hold on your card. Once we've verified your insurance, we send your lockbox code.`,
         },
         {
             title: 'Drive, then bring it back',

@@ -32,7 +32,13 @@ function's own `assertBookingAccess`.
   account: `invited` → `needs-licence` → `verified`, or `too-young` / `blocked`.
   `withDriverStatuses` feeds both trip pages.
 - `user_id` is a **plain uuid, no FK to profiles**, for the PGRST201 reason.
-- The rental agreement for drivers is still to come.
+- **Each driver signs the trip's one rental agreement** on the invite page, once their
+  licence is verified (`trip-documents.ts#signDriverAgreement`; built 2026-12-03, shared since
+  2026-12-07). Signing adds a version carrying every signature so far; the first driver signs
+  in page 1's Additional Driver box, every driver on page 3. The driver sees the renter's
+  details (no separate driver's copy any more) and only the current version. It doesn't
+  gate readiness or the lockbox code: the renter must be at pickup. Only the renter provides
+  insurance. See `.claude/rules/insurance-and-rental-agreement.md`.
 
 Pages use `TripDriver` from `src/lib/additional-drivers.ts`, not the generated Row type — it
 leaves out `created_by` and `user_id`, which no page displays. Same reasoning as

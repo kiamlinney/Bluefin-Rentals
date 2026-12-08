@@ -43,7 +43,7 @@ const formatPercent = (percent: number): string => `${Math.round(percent * 100)}
 // Section heading — the small caps label that opens each band.
 function BandLabel({ children }: { children: React.ReactNode }) {
     return (
-        <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">{children}</p>
+        <p className="text-xs font-semibold uppercase tracking-widest text-muted">{children}</p>
     )
 }
 
@@ -216,7 +216,7 @@ export function TripReceipt({
             {/* ── Header ──────────────────────────────────────────────────── */}
             <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 border-b border-line px-6 py-5 sm:px-8">
                 <div>
-                    <span className="inline-block rounded-md bg-ink px-2.5 py-1 text-[11px] font-semibold text-page">
+                    <span className="inline-block rounded-md bg-ink px-2.5 py-1 text-xs font-semibold text-page">
                         {bookingRateLabel(booking.booking_rate)} trip
                     </span>
                     <h1 className="mt-3 text-xl text-ink">Trip receipt</h1>

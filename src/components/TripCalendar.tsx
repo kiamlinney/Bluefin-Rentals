@@ -264,7 +264,14 @@ export function TripCalendar(props: TripCalendarProps) {
     // Read at render rather than tracked: the panel only ever opens from a
     // click, so this never runs during SSR, and a phone doesn't cross the
     // breakpoint while a calendar is open.
-    const isSheet = open && typeof window !== 'undefined' && window.matchMedia(SHEET_QUERY).matches
+    //
+    // Inside a modal it's always the sheet (a centred card from `sm` up),
+    // portalled above the dialog. The anchored popover would sit inside the
+    // dialog's scroll box and get clipped, and on phones the sheet used to
+    // open *under* the dialog (Add a driver, 2026-12-04), because modals are
+    // z-[200] and the sheet was z-[110].
+    const inModal = open && !!triggerRef?.current?.closest('[aria-modal="true"]')
+    const isSheet = open && typeof window !== 'undefined' && (inModal || window.matchMedia(SHEET_QUERY).matches)
 
     // Where the panel renders and how tall it's allowed to get. Recomputed
     // every time it opens: the home page's hero centers its content
@@ -449,15 +456,15 @@ export function TripCalendar(props: TripCalendarProps) {
         // Set here, before paint, so the panel is never seen at the trigger's
         // old position.
         setWaitingForRoom(true)
-        let cancelled = false
+        let canceled = false
         const reveal = () => {
-            if (cancelled) return
+            if (canceled) return
             place()
             setWaitingForRoom(false)
         }
         making.then(reveal, reveal)
         return () => {
-            cancelled = true
+            canceled = true
         }
     }, [open, isSheet, mode, place, makeRoom])
 
@@ -497,15 +504,20 @@ export function TripCalendar(props: TripCalendarProps) {
             if (triggerRef?.current?.contains(target)) return
             onClose()
         }
+        // Escape closes only the calendar. Caught on window in the capture
+        // phase and stopped there, so a dialog the calendar was opened from
+        // (its listener is on document) doesn't close too and lose the form.
         function onKeyDown(e: KeyboardEvent) {
-            if (e.key === 'Escape') onClose()
+            if (e.key !== 'Escape') return
+            e.stopPropagation()
+            onClose()
         }
 
         document.addEventListener('mousedown', onDocumentMouseDown)
-        document.addEventListener('keydown', onKeyDown)
+        window.addEventListener('keydown', onKeyDown, true)
         return () => {
             document.removeEventListener('mousedown', onDocumentMouseDown)
-            document.removeEventListener('keydown', onKeyDown)
+            window.removeEventListener('keydown', onKeyDown, true)
         }
     }, [open, onClose, triggerRef])
 
@@ -568,13 +580,15 @@ export function TripCalendar(props: TripCalendarProps) {
         // a tap on it reaches the document mousedown listener and closes.
         return createPortal(
             <>
-                <div className="fixed inset-0 z-[105] bg-black/40" aria-hidden="true" />
+                {/* Above every modal (z-[200]) and the photo lightbox
+                    (z-[210]), so a calendar opened from a dialog is on top. */}
+                <div className="fixed inset-0 z-[300] bg-black/40" aria-hidden="true" />
                 <div
                     ref={panelRef}
                     role="dialog"
                     aria-modal="true"
                     aria-label={title}
-                    className="fixed inset-x-0 bottom-0 z-[110] flex max-h-[90dvh] flex-col rounded-t-2xl bg-surface text-ink shadow-2xl px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+                    className="fixed inset-x-0 bottom-0 z-[310] flex max-h-[90dvh] flex-col rounded-t-2xl bg-surface text-ink shadow-2xl px-5 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:pb-5"
                 >
                     <div className="flex items-center justify-between pb-2 flex-shrink-0">
                         <span className="text-base font-semibold">{title}</span>

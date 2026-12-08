@@ -8,7 +8,7 @@ import { pickupDisplayName } from '@/components/trip/TripLocation'
 // The whole card is a plain <Link>. It used to be a <div> with an
 // `absolute inset-0` overlay anchor, because it also held a Cancel button and
 // nesting a button inside an anchor breaks keyboard and screen-reader
-// behaviour. Cancelling now lives on the trip page, so the card has no interior
+// behaviour. Canceling now lives on the trip page, so the card has no interior
 // controls and can be the anchor itself — simpler markup and a real focus ring.
 
 const DATE_FORMAT = { weekday: 'short', month: 'short', day: 'numeric' } as const

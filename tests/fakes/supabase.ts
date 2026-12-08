@@ -55,7 +55,19 @@ const DEFAULTS: Record<string, () => Row> = {
         return_notified_at: null, post_trip_notified_at: null,
         payment_method_id: null, deposit_waived_at: null, deposit_waived_by: null, price_quote: null,
         miles_driven: null, pickup_location: 'Home base', booking_rate: 'non-refundable',
+        insurance_id: null, cancellation_terms: null, ready_notified_at: null,
+        requirements_reminded_at: null, requirements_final_notice_at: null,
+        requirements_overdue_alerted_at: null, requirements_pickup_alerted_at: null,
     }),
+    customer_insurance: () => ({
+        contact_name: null, document_paths: [], status: 'submitted', policy_end_date: null, reviewed_by: null,
+        reviewed_at: null, rejection_reason: null, owner_document_path: null, submitted_by: null,
+    }),
+    rental_agreements: () => ({
+        driver_id: null, insurance_id: null, signed_name: null, signed_at: null, signer_ip: null,
+        signer_user_agent: null, created_by: null,
+    }),
+    trip_inspections: () => ({ damage_notes: null, returned_at: null, recorded_by: null }),
     turo_bookings: () => ({
         renter_name: null, turo_trip_id: null, raw_subject: null, email_sent_at: null, synced_at: null,
         swap_accepted_at: null, swap_car_confirmed_at: null,
@@ -88,6 +100,19 @@ function periodsOverlap(a: Row, b: Row): boolean {
 
 type Unique = { table: string; name: string; key: (r: Row) => string | null }
 const UNIQUES: Unique[] = [
+    // The insurance and agreement migration (20261203130000): one renter
+    // signature per insurance submission, one per driver, one check of each kind.
+    {
+        table: 'rental_agreements',
+        name: 'rental_agreements_one_renter_signature',
+        key: r => (r.kind === 'signed' && r.role === 'renter' ? `${r.booking_id}:${r.insurance_id}` : null),
+    },
+    {
+        table: 'rental_agreements',
+        name: 'rental_agreements_one_driver_signature',
+        key: r => (r.kind === 'signed' && r.role === 'driver' ? `${r.booking_id}:${r.driver_id}` : null),
+    },
+    { table: 'trip_inspections', name: 'trip_inspections_one_per_kind', key: r => `${r.booking_id}:${r.kind}` },
     {
         table: 'booking_charges',
         name: 'booking_charges_one_deposit_in_flight',
@@ -548,7 +573,49 @@ export class FakeDb {
         }
     }
 
+    /** Storage objects, by bucket then path. */
+    objects = new Map<string, Map<string, Uint8Array>>()
+
+    bucket(name: string): Map<string, Uint8Array> {
+        let b = this.objects.get(name)
+        if (!b) this.objects.set(name, (b = new Map()))
+        return b
+    }
+
+    /**
+     * Private buckets, as the code uses them: uploads (direct or by a signed
+     * upload URL, which a test completes with uploadToSignedUrl), signed read
+     * URLs for objects that exist, and removal.
+     */
     get storage() {
-        return { from: () => ({}) }
+        const db = this
+        return {
+            from: (name: string) => {
+                const bucket = db.bucket(name)
+                return {
+                    upload: async (path: string, body: Uint8Array, opts?: { upsert?: boolean }) => {
+                        if (bucket.has(path) && !opts?.upsert) return { data: null, error: { message: 'The resource already exists', statusCode: '409' } }
+                        bucket.set(path, body)
+                        return { data: { path }, error: null }
+                    },
+                    createSignedUploadUrl: async (path: string) => ({ data: { path, token: `upload:${name}:${path}`, signedUrl: `https://fake.storage/upload/${name}/${path}` }, error: null }),
+                    uploadToSignedUrl: async (path: string, _token: string, body: Uint8Array) => {
+                        bucket.set(path, body)
+                        return { data: { path }, error: null }
+                    },
+                    createSignedUrls: async (paths: string[]) => ({
+                        data: paths.map(path => ({ path, signedUrl: bucket.has(path) ? `https://fake.storage/${name}/${path}?sig` : null, error: bucket.has(path) ? null : 'Object not found' })),
+                        error: null,
+                    }),
+                    download: async (path: string) => bucket.has(path)
+                        ? { data: new Blob([bucket.get(path)! as any]), error: null }
+                        : { data: null, error: { message: 'Object not found' } },
+                    remove: async (paths: string[]) => {
+                        for (const p of paths) bucket.delete(p)
+                        return { data: paths.map(name => ({ name })), error: null }
+                    },
+                }
+            },
+        }
     }
 }

@@ -8,6 +8,12 @@ import { BUSINESS, DAILY_HOURS } from './business'
 import { DEPOSIT_PLACE_BEFORE_HOURS, DEPOSIT_RELEASE_AFTER_HOURS, formatDepositAmount } from './deposit'
 import { MAX_ADDITIONAL_DRIVERS, MIN_DRIVER_AGE_YEARS } from './additional-drivers'
 import { PET_HAIR_FEE_MINIMUM, SMOKING_FEE_MINIMUM } from './charges'
+import {
+    FAR_PICKUP_DAYS,
+    REQUIREMENTS_DUE_AFTER_BOOKING_FAR_HOURS,
+    REQUIREMENTS_DUE_AFTER_BOOKING_HOURS,
+    REQUIREMENTS_DUE_BEFORE_PICKUP_HOURS,
+} from './trip-requirements'
 
 export type FaqItem = { question: string; answer: string }
 
@@ -70,7 +76,14 @@ export const FAQS: FaqItem[] = [
     {
         question: 'Is a security deposit required?',
         answer:
-            `Yes. About ${DEPOSIT_PLACE_BEFORE_HOURS} hours before pickup we place a ${formatDepositAmount()} hold on your card. It's a hold, not a charge, and we release it once we've inspected the car, no later than ${DEPOSIT_RELEASE_AFTER_HOURS} hours after you return it, unless it's needed to cover damage or other costs from the trip. The lockbox code is sent once the hold is in place.`,
+            `Yes. About ${DEPOSIT_PLACE_BEFORE_HOURS} hours before pickup we place a ${formatDepositAmount()} hold on your card. It's a hold, not a charge, and we release it once we've inspected the car, no later than ${DEPOSIT_RELEASE_AFTER_HOURS} hours after you return it, unless it's needed to cover damage or other costs from the trip. The lockbox code is sent once the hold is in place and we've verified your insurance.`,
+    },
+    // The insurance step: src/lib/trip-requirements.ts, terms "Insurance and
+    // protection". The coverage required was decided 2026-12-04.
+    {
+        question: 'Do I need my own insurance, or is coverage included?',
+        answer:
+            `You need your own personal auto insurance, with liability, collision and comprehensive coverage; no protection plan is included and we don't sell one. After booking, your trip page asks for your policy's declarations page (or a photo of your insurance card and your agent's number) and has you sign the rental agreement. It's due ${REQUIREMENTS_DUE_AFTER_BOOKING_HOURS} hours after booking (${REQUIREMENTS_DUE_AFTER_BOOKING_FAR_HOURS} hours if pickup is ${FAR_PICKUP_DAYS} or more days away), or ${REQUIREMENTS_DUE_BEFORE_PICKUP_HOURS} hours before pickup if that's sooner. We verify your insurance before pickup, and the lockbox code is only sent once we have. If it isn't done in time or we can't verify it, we cancel the trip under the cancellation policy, as if you had canceled it yourself. If we verified your insurance for an earlier trip and the policy still covers the new one, you won't need to send it again.`,
     },
 ]
 
@@ -79,7 +92,6 @@ export const FAQS: FaqItem[] = [
 // on the page. Move an entry into FAQS above once its answer is confirmed;
 // don't guess, since these are the terms customers will hold you to.
 export const PENDING_FAQS: string[] = [
-    'Do I need my own insurance, or is coverage included?',
     'Is there a mileage limit?',
     'What is the cancellation policy?',
     'What is the fuel policy?',

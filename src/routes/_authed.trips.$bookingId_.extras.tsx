@@ -12,6 +12,7 @@ import { ExtrasSection } from '@/components/checkout/ExtrasSection'
 import { finishChargePayment } from '@/lib/payments'
 import { stripePromise } from '@/lib/stripe-client'
 import { TripLocation } from '@/components/trip/TripLocation'
+import { Busy } from '@/components/Spinner'
 
 // Adding extras to a trip that has already been paid for.
 //
@@ -224,7 +225,7 @@ function TripExtrasPage() {
                                 disabled={working || selected.length === 0}
                                 className="px-5 py-2.5 rounded-xl bg-brand text-on-brand text-sm font-bold hover:bg-pine-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
-                                {working ? 'Sending…' : 'Send request'}
+                                <Busy on={working}>{working ? 'Sending…' : 'Send request'}</Busy>
                             </button>
                             <button
                                 type="button"

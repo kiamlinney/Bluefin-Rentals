@@ -28,4 +28,5 @@ answer, then move its row to Resolved and add a decisions-log row.
   personal data, or a change to what's kept means the privacy page changes in the same piece of
   work. Facts it depends on: no analytics or ad pixels, photos stripped of EXIF, **videos
   uploaded with their metadata**, ID images never copied, Supabase in `us-east-2`.
-- The checkout agreement line links the privacy policy, and the ID step says what's kept.
+- The ID step says what's kept. The checkout agreement line no longer links the privacy
+  policy (Liam chose the short line on 2026-12-04; the footer links it on every page).

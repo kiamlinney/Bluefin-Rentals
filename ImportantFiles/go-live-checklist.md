@@ -15,11 +15,11 @@ their insurance (2026-12-01). What's left:
 | | Phase | State |
 |---|---|---|
 | 0 | **Fix first** | ✅ Done 2026-12-01. The 2026-11-30 Gmail password change revoked the token; a new one is in Railway and `.env`, and the 30-day sync ran. The healthchecks.io "Turo sync" check exists. |
-| 1 | **Finish rehearsing** (sandbox, laptop) | ✅ Done 2026-12-03. Tests 21–26 run for the first time, and 1, 12, 19 and 20 re-run, all passed, with the webhook answering `[200]`. Test 27 (credit cards only, the $250 hold) passed 2026-12-03. Before pushing: turn the sandbox's rentbluefin.com event destination back on (1c). |
-| 2 | **Do now, still on sandbox keys** | **Payments sweep scheduled 2026-12-03** (first run 09:30 UTC answered 200), with its healthchecks.io check. Wait for CI is on. Still to do: all 10 listed cars, the CX-5 included, have the test lockbox code `0000` (checked live 2026-12-03; real codes come from the owners). The deposit is $250, credit cards only (2026-12-03). Leaked-password protection skipped (needs Supabase Pro). |
+| 1 | **Finish rehearsing** (sandbox, laptop) | ✅ Done 2026-12-03. Tests 21–26 run for the first time, and 1, 12, 19 and 20 re-run, all passed, with the webhook answering `[200]`. Test 27 (credit cards only, the $250 hold) passed 2026-12-03. **Test 28 (insurance, the rental agreement, the pickup and return checks) is new, 2026-12-04: run its SQL, then the test.** Before pushing: turn the sandbox's rentbluefin.com event destination back on (1c). |
+| 2 | **Do now, still on sandbox keys** | **Payments sweep scheduled 2026-12-03** (first run 09:30 UTC answered 200), with its healthchecks.io check. Wait for CI is on. Real lockbox codes are in for all 10 cars (2026-12-05); open: the Fusion Hybrid's door keypad (see the lockbox item). The deposit is $250, credit cards only (2026-12-03). Leaked-password protection skipped (needs Supabase Pro). |
 | 3 | **Prepare live Stripe** (nothing switches yet) | Not started, as far as we know. Extended authorization ✅ approved. |
 | 4 | **Swap day** | Waiting on 1–3 and 5. Every booking is still a test (the newest is from 2026-10-29), so the cleanup SQL applies as written. |
-| 5 | **Owners' decisions** | Insurance is decided; its details still have to go into the terms (`OD-INSURANCE`, `LR-INSURANCE`) and the trip page's "No protection plan is included" line. Also 13 other owner decisions, 8 more legal-review items, the tax permit and the accountant. |
+| 5 | **Owners' decisions** | Insurance is decided and built (2026-12-04, `rental-agreement.md`). GMI allowed edits, and the edited B-105 is built (2026-12-07, decisions-log 105–112): coverage, §6, loss of use, the §7 fees and rideshare are decided. A lawyer reads the edit (`LR-RENTAL-AGREEMENT`, `LR-AGREEMENT-FEES`). Still open: how long insurance documents are kept (`OD-INSURANCE-RETENTION`), the travel area (`OD-TRAVEL-AREA`), 10 other owner decisions, 9 other legal-review items and the accountant. Tax permit ✅ (2026-12-05); what's taxed settled 2026-12-07 (decisions-log 113); delivery rates, single rounding and the report fixed 2026-12-08 (114–118). |
 
 Already done, so no longer on the list: every migration up to `20261020120000_driver_invites.sql`,
 the `get_available_cars` drop, and rotating every secret after the Railway incident (2026-10-22,
@@ -807,6 +807,97 @@ No SQL needed. Use Chrome on a laptop.
 
 **Pass** if all of the above.
 
+#### Test 28: Insurance, the rental agreement, and the pickup and return checks (added 2026-12-04)
+**Run the SQL first:** `supabase/migrations/20261203130000_insurance_and_rental_agreements.sql`
+(it ends with `commit;`, then a check that should print OK), then regenerate the types.
+Use Chrome's phone view (390×664) for the guest's steps, and have the listener running.
+What it covers: `rental-agreement.md`.
+
+**Do:**
+1. **Late booking, one email.** Book a trip starting **between 3 and 24 hours** from now.
+2. On the trip page: upload any PDF as the declarations page, fill company, policy number and
+   phone, and continue (the line above the button says continuing authorizes us to contact the
+   insurer). On the agreement, press **Edit your details**, change nothing, and come back. Then
+   sign: type your full name, draw a signature, press Clear, then use **Upload an image of your
+   signature instead** with a photo of a signature on paper. Tick the consent and sign.
+3. Open **View full agreement (PDF)** on the trip page.
+4. As an owner, open the reservation. Under "Insurance & agreement", **Reject** with a reason.
+5. As the guest, submit again, this time with **Can't find it?** (a card photo and a phone), and
+   sign again.
+6. As the owner, **Approve** with a policy end date after the trip's end.
+7. Book a **second** trip for the same guest, a week or more out, inside that policy end date.
+8. On the second trip, choose the "still insured" option and sign.
+9. Book a **third** trip (any time), do nothing, and wait for the 2-hour reminder (the sweep runs
+   at :07, :22, :37 and :52). Then cancel it from the reservation page.
+10. On the first trip, add an additional driver (the date of birth opens the site's calendar,
+    with month and year menus, on top of the dialog on a phone; Escape closes only the calendar). As that driver, verify the licence, then sign on the invite page.
+    Then add a second driver and remove them with the X: it asks "Remove · Keep" first.
+11. On the first trip's reservation page, once it's within 48 hours: save the **pickup check**
+    (odometer, fuel, a damage line). As the guest, look at the trip page.
+12. After the trip starts, save the **return check**. For the odometer, type the pickup reading
+    **plus the trip's included miles (shown under Miles Driven on the reservation page) plus
+    150**, so the trip is 150 miles over. Choose a fuel level lower than at pickup. Press
+    **All good: release the hold**.
+13. Charge the guest for the mileage overage ("Charge guest", the amount is pre-filled).
+
+**Expect:**
+- Before paying, the checkout says you'll add insurance and sign after booking, and that the trip
+  is cancelled under the cancellation policy if it isn't done or can't be verified.
+- Step 1: **one** email ("booked", the hold paragraph, "one step left" with the deadline), no
+  separate "security hold placed" email, and **no lockbox code** anywhere. The trip page says
+  "Action needed"; the owners' Booked list says "Awaiting insurance".
+- Step 2: **Edit your details** opens your profile and "Back to your trip" (or saving) returns
+  to the agreement. **Sign the agreement** stays greyed out until the name, a signature and the
+  tick are all in. The uploaded signature shows in the box as dark ink with no paper behind it.
+  After signing, the page shows the top of the insurance card, not wherever you were
+  scrolled. The trip page says "Verifying insurance"; the owners get a "Verify insurance"
+  email. Still no code.
+- Step 2: the insurance step says we check for liability, collision and comprehensive coverage.
+- Step 3: **three pages.** Page 1 titled "Bluefin Rentals LLC Rental Agreement" (no "US Choice"),
+  filled in (your name, licence, address, car, VIN, plate, dates, prices, insurer), your drawn
+  signature in the Renter's Signature box, and a footer ending "text or call us at" our number.
+  Day@ × Days equals the trip price before extras, and Notes says the Day rate is an average.
+  Page 2 our terms (sections 1–11; 5(e) names rideshare and delivery driving). Page 3
+  "Signatures": your signature, email, time, IP and browser.
+- Step 4: on the phone, the reservation opens with the status card and its buttons, then the
+  guest's card, whose phone number calls, "Text" texts and email opens mail. "Insurance &
+  agreement" is the first section below them while it's waiting on you. Reject and Approve show a spinner in their own button, and the card goes straight from
+  the form to its new state, never back to the old one in between. The guest is emailed the
+  reason; the trip page shows it and the form again.
+- Step 6: one "You're all set" email **with the code**; the trip page says "Ready for pickup" and
+  shows the code **in the status card at the top** ("Lockbox code", large), with "Pickup
+  instructions" jumping to the message. Before the hold is in, that spot says the code arrives
+  with the hold instead. The insurance card has left the top of the page: "Insurance &
+  agreement" is now a section in the list (above Protection options) with the policy and the
+  agreement PDF. Once the trip starts, "Ready for pickup" goes and only "In progress" shows.
+  The reservation lists a countersigned version.
+- Step 8: the second trip goes straight to "Ready for pickup", no owner step.
+- Step 9: one reminder email. The cancel dialog starts on **guest's terms** only once the deadline
+  has passed; its refund equals what the guest's own cancel dialog quotes at that moment.
+- Step 10: the invite page says you and the driver sign the same agreement. After they sign,
+  their PDF and the one on your trip page are **the same agreement**: the driver in the
+  Additional Driver block, your signature and theirs drawn on page 1, and both (plus ours) on
+  page 3. The guest's trip page shows only that current version; the owners see it with
+  "Earlier versions". The trip's readiness doesn't change. Removing shows "Removing…" in
+  the row, then the row goes, with no red error.
+- Step 11: the odometer is pre-filled from the car's last reading. Type into the pickup check,
+  then press **Add photos** (top right of the checks) and pick two: the button reads
+  "Uploading 1 of 2…", then "Photos (2)" appears beside it, and what you typed is still there. The guest's trip page shows **"The car at pickup"** right
+  under Location, with the reading, fuel and each damage line. The owners' agreement line now
+  reads "Rental agreement: updated", with the older ones under "Earlier versions".
+- Step 12: miles driven is 150 over the allowance, with the overage and a fuel warning shown. The
+  guest gets the "hold released" email; Stripe shows the $250 hold cancelled. **Exactly one**
+  close-out version is added.
+- Step 13: after the charge succeeds, one more close-out version appears whose Rental Return box
+  shows the excess-miles charge.
+- Throughout, on the phone: **every button you press that waits shows a spinner** in itself and
+  can't be pressed again until the page shows the result (Search in the calendar, Save, Sign,
+  Approve, Charge, Remove, Log out…). A dialog closes onto the updated page, never onto the old
+  one. Going to another page that takes a moment shows a thin green bar along the very top
+  edge; nothing on the page moves.
+
+**Pass** if all of the above.
+
 ### 1c. When you're done
 
 - [ ] Stop the listener (Ctrl+C). Nothing to change back in `.env`.
@@ -862,10 +953,14 @@ the best rehearsal they'll get.
   Providers → Email. A free alternative on the same page is a longer minimum password length.
 - [x] **Railway "Wait for CI"** (service → Settings → Source). On (Liam, 2026-12-03), so a
   failing commit doesn't deploy.
-- [ ] **Real lockbox codes.** All 10 listed cars still have the test code `0000` (checked live
-  2026-12-03). Set each one on
-  its car's Vehicles page (Admin → Vehicles → the car → Lockbox code). Then open any trip page
-  as an admin and check the code shows.
+- [x] **Real lockbox codes.** All 10 cars have their real codes (Liam, 2026-12-05; checked
+  live, none is `0000`). Set on each car's Vehicles page (Admin → Vehicles → the car →
+  Lockbox code).
+  **⚠ Open: the Ford Fusion Hybrid (car 4)** has a keypad on its door that the owners
+  use instead of a lockbox. They say it can use a lockbox like the others, and Liam is checking.
+  Until that's settled, its guests get the lockbox wording ("the lock box mounted on the
+  driver side window") with whatever code is saved. If it keeps the keypad, the pickup and
+  return messages need a keypad version for that car.
 - [x] **Deposit amount.** <!-- const:DEPOSIT_AMOUNT -->$250<!-- /const --> (Liam, 2026-12-03;
   was $1,500). Set in `src/lib/deposit.ts#DEPOSIT_AMOUNT`.
 - [x] **Debit cards and the deposit.** Credit cards only, no debit or prepaid (Liam,
@@ -985,8 +1080,17 @@ requires, so they come before taking a stranger's money.
 - [ ] **Terms of service and privacy policy.** Both are written in full as drafts (2026-10-12).
   Work through [policy-review.md](policy-review.md): answer every owner decision, have a lawyer
   look at the legal-review items, then remove both "Draft" banners and set the revision dates.
-- [ ] **Tax.** The **sales tax permit comes first**: don't collect tax without one. Then
-  [tax-todo.md](tax-todo.md), at least items 1–5, then set `TAX_CONFIG_REVIEWED = true` in
-  `src/lib/tax.ts`.
+- [ ] **Tax.** ✅ The sales tax permit is in place (Liam, 2026-12-05). ✅ What's taxed is
+  settled from the Department's Revenue Notice (decisions-log 113): everything paid for the
+  rental at the full rate; damage, tolls and Other not. Item 2 (the 5% fee: exempt) and parts of 1, 3, 4, 5, 7
+  and 8 were answered from the Department's pages on 2026-12-07. Still to do:
+  [tax-todo.md](tax-todo.md)'s open boxes (MSP airport extras, the child seat, fuel and
+  cleaning, rentals booked over 28 days, chargebacks, records), then set
+  `TAX_CONFIG_REVIEWED = true` in `src/lib/tax.ts`. ✅ The four fixes the answers called for
+  were built 2026-12-08 (decisions-log 114–118): rates from the Department's boundary data
+  (Minneapolis and MSP confirmed), deliveries at the delivery address's rate, sales tax
+  rounded once, refunds in the month given plus gross sales. **Each quarter:** run
+  `npm run tax-areas` once the Department publishes the next one (`npm test` fails when the
+  snapshot runs out; the current one lasts to 2027-03-31).
 - [ ] **Decisions.** Confirm or change every row marked **Proposed** or **Placeholder** in
   [decisions-log.md](decisions-log.md). Each one is a rule the code already follows.

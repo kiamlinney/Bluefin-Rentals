@@ -446,7 +446,7 @@ export async function flagTuroSwap(
         .maybeSingle()
     if (error) throw new Error(error.message)
 
-    // Not stored (it ended before we started syncing, or was cancelled), or
+    // Not stored (it ended before we started syncing, or was canceled), or
     // already over: there is no car left to block.
     if (!current || ms(current.end_time) <= Date.now()) return { result: 'skipped' }
 

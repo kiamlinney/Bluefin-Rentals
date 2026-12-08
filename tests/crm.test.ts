@@ -8,7 +8,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { h, signIn, emailsTo, ADMIN_EMAIL } from './harness'
-import { world, paidTrip, unpaidCheckout, bookingRow, GUEST, OTHER_GUEST, ADMIN } from './fixtures'
+import { world, paidTrip, unpaidCheckout, bookingRow, readyTrip, GUEST, OTHER_GUEST, ADMIN } from './fixtures'
 import { createCheckoutSession, createIdentitySession, createReview, finalizeIdentitySession, requestTripExtras } from '../src/lib/db'
 import { getChargePayLink, requestTripExtension } from '../src/lib/payments'
 import {
@@ -129,7 +129,7 @@ describe('block rules', () => {
             ],
             [
                 { booking_id: 'b1', kind: 'adjustment', status: 'succeeded', amount: 80, tax_amount: 0, amount_captured: 80, amount_refunded: 20 },
-                { booking_id: 'b1', kind: 'deposit', status: 'succeeded', amount: 1500, tax_amount: 0, amount_captured: 400, amount_refunded: 0 },
+                { booking_id: 'b1', kind: 'deposit', status: 'succeeded', amount: 250, tax_amount: 0, amount_captured: 400, amount_refunded: 0 },
                 { booking_id: 'b1', kind: 'adjustment', status: 'requires_payment', amount: 50, tax_amount: 5, amount_captured: 0, amount_refunded: 0 },
                 { booking_id: 'b3', kind: 'extension', status: 'succeeded', amount: 10, tax_amount: 0, amount_captured: 10, amount_refunded: 0 },
             ],
@@ -438,5 +438,56 @@ describe('CRM server functions', () => {
         const flags = await getCustomerFlags({ data: [GUEST, OTHER_GUEST] })
         expect(flags[GUEST]).toEqual({ tags: ['VIP', 'Repeat'], blocked: true })
         expect(flags[OTHER_GUEST]).toEqual({ tags: [], blocked: false })
+    })
+
+    // Liam, 2026-12-08: "I need all insurance information added to the CRM … The
+    // CRM should say everything about a customer and be extensive."
+    it('show every insurance submission in full, every agreement they signed, and the trips they drove on', async () => {
+        setup()
+        const { booking } = paidTrip({ start: START, end: END, bookedAt: '2026-10-01T15:00:00Z' })
+        const verified = readyTrip(booking)
+        h.db.find('customer_insurance', verified.id)!.reviewed_by = ADMIN
+        h.db.find('customer_insurance', verified.id)!.document_paths = [`users/${GUEST}/u1/1.pdf`]
+        h.db.bucket('insurance-documents').set(`users/${GUEST}/u1/1.pdf`, new Uint8Array([1]))
+        h.db.bucket('rental-agreements').set(`bookings/${booking.id}/signed.pdf`, new Uint8Array([1]))
+        // An earlier policy we turned down.
+        h.db.insert('customer_insurance', {
+            user_id: GUEST, company: 'Old Mutual', policy_number: 'OLD-998877', contact_phone: '800-555-0199',
+            proof_kind: 'card', document_paths: [], status: 'rejected', rejection_reason: 'Expired policy',
+            created_at: '2026-09-01T15:00:00Z',
+        })
+        // Gina also drove on someone else's trip, and signed its agreement.
+        const { booking: theirs } = paidTrip({ start: '2026-11-05T15:00:00Z', end: '2026-11-07T15:00:00Z', bookedAt: '2026-10-02T15:00:00Z', userId: OTHER_GUEST })
+        h.db.insert('booking_additional_drivers', {
+            booking_id: theirs.id, full_name: 'Gina Guest', email: 'gina@test.bluefin', date_of_birth: '1990-01-01',
+            user_id: GUEST, accepted_at: '2026-10-03T15:00:00Z',
+        })
+        h.db.insert('rental_agreements', {
+            booking_id: theirs.id, role: 'driver', signer_user_id: GUEST, kind: 'signed', pdf_path: `bookings/${theirs.id}/driver.pdf`,
+            pdf_sha256: 'x', fields: {}, terms_version: 'test', signed_name: 'Gina Guest', signed_at: '2026-10-03T16:00:00Z',
+            created_at: '2026-10-03T16:00:00Z',
+        })
+
+        signIn(ADMIN)
+        const detail = await getCustomer({ data: GUEST })
+
+        // Newest first, the rejected one included.
+        expect(detail.insurance.map(i => i.company)).toEqual(['Acme Mutual', 'Old Mutual'])
+        const current = detail.insurance.find(i => i.id === verified.id)!
+        expect(current).toMatchObject({ policyNumber: 'POL-1', status: 'verified', contactPhone: '800-555-0100', tripIds: [booking.id] })
+        expect(current.reviewedByName).toBeTruthy()
+        expect(current.documents).toEqual([expect.objectContaining({ label: 'Declarations page', isPdf: true })])
+        const rejected = detail.insurance.find(i => i.company === 'Old Mutual')!
+        expect(rejected).toMatchObject({ policyNumber: 'OLD-998877', status: 'rejected', rejectionReason: 'Expired policy', tripIds: [] })
+        // Only the newest submission is current; the page calls the rest Replaced.
+        expect(detail.insurance.map(i => i.current)).toEqual([true, false])
+
+        const ownAgreement = detail.agreements.find(a => a.bookingId === booking.id)!
+        expect(ownAgreement).toMatchObject({ role: 'renter', renter: null, versions: 1 })
+        expect(ownAgreement.currentUrl).toContain('signed.pdf')
+        const driverAgreement = detail.agreements.find(a => a.bookingId === theirs.id)!
+        expect(driverAgreement).toMatchObject({ role: 'driver', renter: { id: OTHER_GUEST } })
+
+        expect(detail.drivingOn).toEqual([expect.objectContaining({ bookingId: theirs.id, renter: expect.objectContaining({ id: OTHER_GUEST }), acceptedAt: '2026-10-03T15:00:00Z' })])
     })
 })

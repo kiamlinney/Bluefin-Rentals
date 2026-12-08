@@ -193,7 +193,11 @@ export type PickupSelection =
     //
     // They're display-side only either way: the server geocodes the address text
     // itself and never reads these (see resolvePickupOnServer in src/lib/db.ts).
-    | { kind: 'delivery'; address: string; lat?: number; lng?: number }
+    //
+    // taxArea is the local sales tax area the address is in (tax.ts), found by
+    // the server's address search, since the boundaries are server-only. Same
+    // rule: display only, the server looks it up again before charging.
+    | { kind: 'delivery'; address: string; lat?: number; lng?: number; taxArea?: string }
 
 export const DEFAULT_PICKUP: PickupSelection = { kind: 'home' }
 
@@ -224,6 +228,21 @@ export type ResolvedPickup = {
 // server — taxes the pickup the same way.
 export function resolvePickup(selection: PickupSelection): ResolvedPickup {
     return { ...resolvePickupParts(selection), taxJurisdiction: taxJurisdictionForPickup(selection) }
+}
+
+/**
+ * The pickup checkout quotes. Checkout's URL carries a delivery's address text
+ * only, so resolved here it has no coordinates and prices as unverified (no
+ * fee, the home base's tax). The server's resolution (getDeliveryPickup in
+ * db.ts, from the checkout loader) is used instead whenever it succeeded.
+ * Tests `error`'s value, not its presence: a good ResolvedPickup has `error: null`.
+ */
+export function checkoutPickup(
+    selection: PickupSelection,
+    fromServer: ResolvedPickup | { error: string } | null | undefined,
+): ResolvedPickup {
+    if (selection.kind === 'delivery' && fromServer && !fromServer.error) return fromServer as ResolvedPickup
+    return resolvePickup(selection)
 }
 
 function resolvePickupParts(selection: PickupSelection): Omit<ResolvedPickup, 'taxJurisdiction'> {

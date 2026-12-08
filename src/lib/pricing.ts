@@ -591,7 +591,7 @@ export function calculateTripPrice(input: TripQuoteInput): TripQuote {
             { taxKey: 'delivery', amount: pickupFee },
             ...extras.map(extra => ({ taxKey: `extra:${extra.id}`, amount: extra.amount })),
         ],
-        { jurisdiction: taxJurisdiction, shortTermRental: isShortTermRental(billableDays) },
+        { jurisdiction: taxJurisdiction, shortTermRental: isShortTermRental(billableDays), date: today },
     )
 
     return {

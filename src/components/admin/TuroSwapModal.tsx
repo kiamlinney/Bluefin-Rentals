@@ -9,6 +9,7 @@ import type { TuroSwapCarOption } from '@/lib/turo-swap.server'
 import { cn } from '@/lib/utils'
 import { DialogError, ModalShell, primaryButtonClass } from '@/components/trip/ModalShell'
 import { shortDates } from '@/components/admin/useScheduleFlags'
+import { Busy } from '@/components/Spinner'
 
 // A Turo trip whose vehicle swap was accepted: Turo's email doesn't say which
 // car it moved to, so an owner picks it here (see src/lib/turo-swap.ts). Laid
@@ -38,15 +39,15 @@ export function TuroSwapModal({
     const [saved, setSaved] = useState<{ car: TuroSwapCarOption; clashes: string[] } | null>(null)
 
     useEffect(() => {
-        let cancelled = false
+        let canceled = false
         getTuroSwapOptions({ data: trip.id })
-            .then(result => { if (!cancelled) setOptions(result.options) })
+            .then(result => { if (!canceled) setOptions(result.options) })
             .catch((e: unknown) => {
-                if (cancelled) return
+                if (canceled) return
                 setOptions([])
                 setError(e instanceof Error ? e.message : 'Could not load the cars.')
             })
-        return () => { cancelled = true }
+        return () => { canceled = true }
     }, [trip.id])
 
     const selected = options?.find(car => car.id === selectedId) ?? null
@@ -77,7 +78,7 @@ export function TuroSwapModal({
                 title="Car saved"
                 busy={working}
                 onClose={finish}
-                footer={<button type="button" className={primaryButtonClass} disabled={working} onClick={finish}>Done</button>}
+                footer={<button type="button" className={primaryButtonClass} disabled={working} onClick={finish}><Busy on={working}>Done</Busy></button>}
             >
                 <p className="text-sm text-ink">
                     {tripLabel} is now on the <strong>{name(saved.car)}</strong>, and blocks that car on the site.
@@ -101,7 +102,7 @@ export function TuroSwapModal({
             wide
             footer={
                 <button type="button" className={primaryButtonClass} disabled={!selected || working} onClick={save}>
-                    {working ? 'Saving…' : 'Save car'}
+                    <Busy on={working}>{working ? 'Saving…' : 'Save car'}</Busy>
                 </button>
             }
         >
@@ -340,7 +341,7 @@ export function TuroSwapPreview({ turoBookings, cars }: { turoBookings: TuroBook
                     disabled={!tripId || working}
                     className="px-3 py-2 border rounded-lg disabled:opacity-50 cursor-pointer"
                 >
-                    {working ? 'Flagging…' : 'Preview swap'}
+                    <Busy on={working}>{working ? 'Flagging…' : 'Preview swap'}</Busy>
                 </button>
             </div>
             {message && (

@@ -85,6 +85,16 @@ booking they made for themselves is the guest on it and gets the guest's terms (
 52). → `src/lib/booking-status.ts#cancelsAsBusiness`
 
 Everything comes back in full: the trip, extensions and extras. Holds are released.
+
+**The exception: insurance not provided or not verified** (decisions-log 97). Cancelling a trip
+whose renter didn't send their insurance or sign the rental agreement by the deadline, or whose
+insurance you couldn't verify, can be done **under the guest's terms**: the dialog's "guest's
+terms" choice, which it starts on once the deadline has passed. The refund, and what happens to
+extensions and extras, is then exactly what the guest would get cancelling themselves at that
+moment. `canceled_by` stays `admin`; `bookings.cancellation_terms` records `guest`. Stated on
+`/policies/cancellation` ("If your insurance isn't verified"), the terms and at checkout. →
+`src/lib/booking-status.ts#refundsAsBusiness`, `rental-agreement.md`
+
 Your own charges are not refunded automatically. The cancel dialog on the reservation page
 quotes the exact refund before you confirm, and any reason you type is included in the
 guest's email. → `src/components/admin/CancelTripModal.tsx#CancelTripModal`

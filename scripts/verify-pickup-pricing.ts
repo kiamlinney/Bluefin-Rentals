@@ -76,6 +76,7 @@ console.log('\nIn a quote')
     pass(q.pickupFee === LISTED_PICKUP_FEE && q.pickupFeeLabel === 'Airport pickup', 'the fee and its label reach the quote')
     pass(eq(q.preTaxTotal, plain.preTaxTotal + LISTED_PICKUP_FEE), `pre-tax total is the trip plus $${LISTED_PICKUP_FEE}`,
         `${q.preTaxTotal} vs ${plain.preTaxTotal}`)
+    // Delivery and pick-up charges are part of the sales price (decisions-log 113).
     pass(q.taxLines.every(l => eq(l.taxableAmount, q.preTaxTotal)), 'the pickup fee is in the taxable base',
         q.taxLines.map(l => l.taxableAmount).join(', '))
 

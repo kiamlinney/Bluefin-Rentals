@@ -60,7 +60,8 @@ let browserClient: SupabaseClient | null = null
 
 // Signed upload tokens carry their own authorization, so this client never
 // needs a session — it exists only to PUT bytes at a pre-signed path.
-function getBrowserClient(): SupabaseClient {
+// Also used for insurance documents (insurance-upload.ts).
+export function getBrowserClient(): SupabaseClient {
     if (!browserClient) {
         browserClient = createClient(
             import.meta.env.VITE_SUPABASE_URL!,

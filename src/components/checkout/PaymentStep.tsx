@@ -3,7 +3,7 @@ import {Link, useNavigate} from '@tanstack/react-router'
 import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import { checkCheckoutStillBookable, confirmBooking } from '@/lib/db'
 import { BUSINESS, CONTACT_PHONE } from '@/lib/business'
-import { DEPOSIT_PLACE_BEFORE_HOURS, formatDepositAmount } from '@/lib/deposit'
+import { formatDepositAmount } from '@/lib/deposit'
 import { paymentElementOptions } from '@/lib/stripe-client'
 import { CREDIT_CARDS_ONLY_MESSAGE } from '@/lib/card-funding'
 import { FieldAlert } from '@/components/FieldAlert.tsx'
@@ -244,7 +244,17 @@ export function PaymentStep({
                 <p className="text-xs text-muted mt-3">{CREDIT_CARDS_ONLY_MESSAGE}</p>
             </div>
 
-            <label className="flex items-start gap-3 mt-6 cursor-pointer">
+            {/* Said before paying, because it can cost the guest their trip:
+                insurance is checked after booking (trip-requirements.ts), and a
+                trip without it is canceled under the guest's own cancellation
+                terms (decided 2026-12-03; terms §12). */}
+            <p className="text-sm text-ink mt-6">
+                <strong>After booking:</strong> you'll add proof of your auto insurance and sign
+                the rental agreement on your trip page. If that isn't done by the deadline, or we
+                can't verify your insurance, we cancel the trip under the cancellation policy.
+            </p>
+
+            <label className="flex items-start gap-3 mt-4 cursor-pointer">
                 <input
                     type="checkbox"
                     checked={agreedToTerms}
@@ -255,16 +265,13 @@ export function PaymentStep({
                     and charged after checkout — the only moment that consent can
                     be given (setup_future_usage is set on this payment, in
                     createCheckoutSession). Every number is interpolated, never
-                    typed. What it covers is set out in full on /policies/terms
+                    typed. Kept short on purpose (Liam, 2026-12-04): it names the
+                    trip, the hold and later charges, and the terms say when and
+                    what. What it covers is set out in full on /policies/terms
                     and in ImportantFiles/payments-overview.md; change them
                     together. */}
                 <span className="text-sm text-muted">
-                    I agree to pay the total shown, and I authorize {BUSINESS.name} to save
-                    this card and use it for this trip as the terms describe: a{' '}
-                    {formatDepositAmount()} refundable security hold placed about{' '}
-                    {DEPOSIT_PLACE_BEFORE_HOURS} hours before pickup, extensions and extras I
-                    ask for, and charges for damage, mileage, fuel, tolls or other costs from
-                    the trip. I agree to the{' '}
+                    I agree to the{' '}
                     <Link
                         to="/policies/terms"
                         target="_blank"
@@ -283,15 +290,9 @@ export function PaymentStep({
                         className={policyLinkClass}
                     >
                      cancellation policy
-                    </Link>, and I've read the{' '}
-                    <Link
-                        to="/policies/privacy"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={policyLinkClass}
-                    >
-                        privacy policy
-                    </Link>.
+                    </Link>, and authorize {BUSINESS.name} to charge this card for this trip, a{' '}
+                    {formatDepositAmount()} refundable security hold, and any later charges under
+                    the terms.
                 </span>
             </label>
 

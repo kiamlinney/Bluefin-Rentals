@@ -88,7 +88,7 @@ describe('trips, changes and cancellations', () => {
         expect(row()).toMatchObject({ start_time: START, end_time: END })
     })
 
-    it('removes a trip Turo itself cancelled, instead of storing the cancellation as a booking', async () => {
+    it('removes a trip Turo itself canceled, instead of storing the cancellation as a booking', async () => {
         world(NOW)
         h.gmail.add(booked({ id: 'm1', sentAt: '2026-10-12T12:00:00Z', ...TRIP }))
         await sync()
@@ -337,7 +337,7 @@ describe('overlap alerts', () => {
         expect(alerts('URGENT')).toHaveLength(1)
     })
 
-    it('says nothing when the trips only touch, or the Bluefin trip is cancelled', async () => {
+    it('says nothing when the trips only touch, or the Bluefin trip is canceled', async () => {
         world(NOW)
         paidTrip({ start: '2026-10-22T22:00:00Z', end: '2026-10-25T15:00:00Z', bookedAt: '2026-10-01T12:00:00Z' })
         paidTrip({ start: '2026-10-19T15:00:00Z', end: '2026-10-25T15:00:00Z', bookedAt: '2026-10-01T12:00:00Z', status: 'canceled' })

@@ -180,6 +180,7 @@ function DeliveryPanel({
             ...point,
             distanceMiles: milesFromHomeBase(point),
             withinRadius: isWithinDeliveryRadius(point),
+            taxArea: value.taxArea,
         }
     })
 
@@ -255,6 +256,7 @@ function DeliveryPanel({
             address: suggestion.label,
             lat: suggestion.lat,
             lng: suggestion.lng,
+            taxArea: suggestion.taxArea,
         })
     }
 
@@ -273,7 +275,7 @@ function DeliveryPanel({
         // so this heuristic only governs what's displayed here — it can be
         // generous without being able to let a bad address through.
         if (verified && next.includes(verified.label)) {
-            onChange({ kind: 'delivery', address: next, lat: verified.lat, lng: verified.lng })
+            onChange({ kind: 'delivery', address: next, lat: verified.lat, lng: verified.lng, taxArea: verified.taxArea })
             return
         }
 

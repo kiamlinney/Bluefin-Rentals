@@ -33,7 +33,7 @@ console.log('\nOnce the trip has started')
 {
     pass(trip('confirmed', past) === null, 'a confirmed trip under way can be charged')
     pass(trip('completed', past) === null, 'a completed trip can be charged')
-    pass(trip('canceled', past, '2026-10-31T12:00:00Z') === null, 'a trip cancelled after it started can be charged (the guest had the car)')
+    pass(trip('canceled', past, '2026-10-31T12:00:00Z') === null, 'a trip canceled after it started can be charged (the guest had the car)')
 }
 
 console.log('\nNever')
@@ -42,8 +42,8 @@ console.log('\nNever')
         pass(trip(status, past) !== null, `${status}: refused even after the start time`)
     }
     const early = trip('canceled', past, '2026-10-29T12:00:00Z')
-    pass(early !== null && early.includes('before it started'), 'a trip cancelled before it started is refused', `${early}`)
-    pass(trip('canceled', future, '2026-10-31T12:00:00Z') !== null, 'a future trip cancelled now is refused')
+    pass(early !== null && early.includes('before it started'), 'a trip canceled before it started is refused', `${early}`)
+    pass(trip('canceled', future, '2026-10-31T12:00:00Z') !== null, 'a future trip canceled now is refused')
 }
 
 const failed = results.filter(r => !r).length

@@ -4,6 +4,7 @@ import { FieldAlert } from "@/components/FieldAlert.tsx";
 import { fieldInputClass, fieldLabelClass, stepButtonClass } from "@/components/checkout/field-styles.ts";
 import { RESET_SENT } from "@/lib/auth-messages.ts";
 import { cn } from "@/lib/utils.ts";
+import { Busy } from "@/components/Spinner.tsx";
 
 // "Forgot your password?": emails a link to /reset-password
 // (password-reset.server.ts). It says the same thing whether or not the account
@@ -60,7 +61,7 @@ export function ForgotPasswordForm({
                         <FieldAlert>We couldn't send the link just now. Please try again in a minute.</FieldAlert>
                     )}
                     <button type="submit" disabled={status === "loading"} className={cn(stepButtonClass, "mt-1")}>
-                        {status === "loading" ? "Sending…" : "Email me a link"}
+                        <Busy on={status === "loading"}>{status === "loading" ? "Sending…" : "Email me a link"}</Busy>
                     </button>
                 </form>
             )}

@@ -34,12 +34,14 @@ export type CancellationEmailRow = {
     pickup_location: string | null
     cancellation_reason: string | null
     canceled_by: string | null
+    /** 'guest' when we canceled under the guest's own terms (booking-status.ts#refundsAsBusiness). */
+    cancellation_terms?: string | null
     cars: { year: number; make: string; model: string; trim: string | null; image_url: string | null } | null
     profiles: { full_name: string | null; email: string | null; phone: string | null; num_trips: number | null } | null
 }
 
 export const CANCELLATION_EMAIL_SELECT =
-    'id, start_time, end_time, total_price, pickup_location, cancellation_reason, canceled_by, ' +
+    'id, start_time, end_time, total_price, pickup_location, cancellation_reason, canceled_by, cancellation_terms, ' +
     'cars(year, make, model, trim, image_url), ' +
     'profiles(full_name, email, phone, num_trips)'
 
@@ -50,27 +52,42 @@ export const CANCELLATION_EMAIL_SELECT =
  * because that's what they keep or lose; then anything refunded for charges
  * made after booking, and the total that went back to the guest.
  */
-function hostRefundLine(outcome: RefundOutcome, who: string, totalPaid: number | string, laterRefund = 0): string {
-    const trip = hostTripRefundLine(outcome, who, totalPaid)
+function hostRefundLine(outcome: RefundOutcome, who: string, totalPaid: number | string, laterRefund = 0, guestTerms = false): string {
+    const trip = hostTripRefundLine(outcome, who, totalPaid, guestTerms)
     if (laterRefund <= 0) return trip
     const total = totalRefunded(outcome, laterRefund)
     return `${trip} A further ${money(laterRefund)} was refunded for extensions and extras charged after booking, so ${money(total)} went back to ${who} in total.`
 }
 
-function hostTripRefundLine(outcome: RefundOutcome, who: string, totalPaid: number | string): string {
+function hostTripRefundLine(outcome: RefundOutcome, who: string, totalPaid: number | string, guestTerms = false): string {
     const kept = money(totalPaid)
+    // We canceled, but refunded as if the guest had canceled at that moment
+    // (no insurance, or nothing sent by the deadline).
+    if (guestTerms) {
+        const lead = `We canceled under ${who}'s own cancellation terms.`
+        switch (outcome.kind) {
+            case 'full':
+                return `${lead} That was inside the free cancellation window, so the full ${money(outcome.refundAmount)} has been refunded and you won't receive a payment for this trip.`
+            case 'partial':
+                return `${lead} That was outside the free cancellation window: ${money(outcome.refundAmount)} has been refunded and you keep ${money(outcome.cancellationFee + outcome.retainedPremium)}.`
+            case 'none':
+                return outcome.reason === 'after-trip-start'
+                    ? `${lead} The trip had already started, so nothing was refunded and you keep the full ${kept}.`
+                    : `${lead} They booked at the non-refundable rate and the grace period had passed, so nothing was refunded and you keep the full ${kept}.`
+        }
+    }
     switch (outcome.kind) {
         case 'full':
             if (outcome.reason === 'admin-initiated') {
-                return `Because we cancelled, ${who} has been refunded the full ${money(outcome.refundAmount)} whatever their rate, and you won't receive a payment for this trip.`
+                return `Because we canceled, ${who} has been refunded the full ${money(outcome.refundAmount)} whatever their rate, and you won't receive a payment for this trip.`
             }
-            return `${who} cancelled within the free cancellation window, so the full ${money(outcome.refundAmount)} has been refunded and you won't receive a payment for this trip.`
+            return `${who} canceled within the free cancellation window, so the full ${money(outcome.refundAmount)} has been refunded and you won't receive a payment for this trip.`
         case 'partial':
-            return `${who} cancelled outside the free cancellation window. ${money(outcome.refundAmount)} has been refunded and you keep ${money(outcome.cancellationFee + outcome.retainedPremium)}.`
+            return `${who} canceled outside the free cancellation window. ${money(outcome.refundAmount)} has been refunded and you keep ${money(outcome.cancellationFee + outcome.retainedPremium)}.`
         case 'none':
             return outcome.reason === 'after-trip-start'
-                ? `${who} cancelled after the trip had already started, so nothing was refunded and you keep the full ${kept}.`
-                : `${who} booked at the non-refundable rate and cancelled after the grace period, so nothing was refunded and you keep the full ${kept}.`
+                ? `${who} canceled after the trip had already started, so nothing was refunded and you keep the full ${kept}.`
+                : `${who} booked at the non-refundable rate and canceled after the grace period, so nothing was refunded and you keep the full ${kept}.`
     }
 }
 
@@ -87,20 +104,31 @@ function roundCents(n: number): number {
  * figure the cancel dialog quoted — and then splits it, because it arrives on
  * the guest's statement as separate refunds and they'll look for each one.
  */
-function guestRefundLine(outcome: RefundOutcome, laterRefund = 0): string {
-    if (laterRefund <= 0) return tripRefundLine(outcome)
+function guestRefundLine(outcome: RefundOutcome, laterRefund = 0, guestTerms = false): string {
+    if (laterRefund <= 0) return tripRefundLine(outcome, guestTerms)
 
     const strong = (n: number) => `<strong>${escapeHtml(money(n))}</strong>`
     const total = totalRefunded(outcome, laterRefund)
     const split =`${strong(total)} in total: ${escapeHtml(money(outcome.refundAmount))} for your trip and ${escapeHtml(money(laterRefund))} for extensions and extras charged after booking.`
 
+    if (guestTerms) {
+        switch (outcome.kind) {
+            case 'full':
+                return `${GUEST_TERMS_LEAD} That was inside the free cancellation window, so you've been refunded in full, ${split}`
+            case 'partial':
+                return `${GUEST_TERMS_LEAD} That was outside the free cancellation window, so a cancellation fee of ${strong(outcome.cancellationFee)} was kept from the trip. You've been refunded ${split}`
+            case 'none':
+                return `${tripRefundLine(outcome, true)} Charges made after booking have still been refunded: ${strong(laterRefund)} for extensions and extras.`
+        }
+    }
+
     switch (outcome.kind) {
         case 'full':
             return outcome.reason === 'admin-initiated'
                 ? `We're sorry — we had to cancel this trip. You've been refunded in full, ${split}`
-                : `You cancelled within the free cancellation window, so you've been refunded in full, ${split}`
+                : `You canceled within the free cancellation window, so you've been refunded in full, ${split}`
         case 'partial':
-            return `You cancelled outside the free cancellation window, so a cancellation fee of ${strong(outcome.cancellationFee)} was kept from the trip. You've been refunded ${split}`
+            return `You canceled outside the free cancellation window, so a cancellation fee of ${strong(outcome.cancellationFee)} was kept from the trip. You've been refunded ${split}`
         case 'none':
             return `${tripRefundLine(outcome)} Charges made after booking have still been refunded: ${strong(laterRefund)} for extensions and extras.`
     }
@@ -111,18 +139,35 @@ function totalRefunded(outcome: RefundOutcome, laterRefund: number): number {
     return roundCents(outcome.refundAmount + laterRefund)
 }
 
-function tripRefundLine(outcome: RefundOutcome): string {
+/** How a cancellation we made under the guest's own terms is introduced to them. */
+const GUEST_TERMS_LEAD =
+    'We canceled this trip under our cancellation policy, which refunds it as if you had canceled at that time.'
+
+function tripRefundLine(outcome: RefundOutcome, guestTerms = false): string {
+    if (guestTerms) {
+        const strong = (n: number) => `<strong>${escapeHtml(money(n))}</strong>`
+        switch (outcome.kind) {
+            case 'full':
+                return `${GUEST_TERMS_LEAD} That was inside the free cancellation window, so you've been refunded in full: ${strong(outcome.refundAmount)}.`
+            case 'partial':
+                return `${GUEST_TERMS_LEAD} That was outside the free cancellation window, so a cancellation fee of ${strong(outcome.cancellationFee)} was kept. You've been refunded ${strong(outcome.refundAmount)}.`
+            case 'none':
+                return outcome.reason === 'after-trip-start'
+                    ? `${GUEST_TERMS_LEAD} The trip had already started, so no refund was issued.`
+                    : `${GUEST_TERMS_LEAD} The trip was booked at the non-refundable rate and the 24-hour grace period had passed, so no refund was issued.`
+        }
+    }
     switch (outcome.kind) {
         case 'full':
             return outcome.reason === 'admin-initiated'
                 ? `We're sorry — we had to cancel this trip. You've been refunded in full: <strong>${escapeHtml(money(outcome.refundAmount))}</strong>.`
-                : `You cancelled within the free cancellation window, so you've been refunded in full: <strong>${escapeHtml(money(outcome.refundAmount))}</strong>.`
+                : `You canceled within the free cancellation window, so you've been refunded in full: <strong>${escapeHtml(money(outcome.refundAmount))}</strong>.`
         case 'partial':
-            return `You cancelled outside the free cancellation window, so a cancellation fee of <strong>${escapeHtml(money(outcome.cancellationFee))}</strong> was kept. You've been refunded <strong>${escapeHtml(money(outcome.refundAmount))}</strong>.`
+            return `You canceled outside the free cancellation window, so a cancellation fee of <strong>${escapeHtml(money(outcome.cancellationFee))}</strong> was kept. You've been refunded <strong>${escapeHtml(money(outcome.refundAmount))}</strong>.`
         case 'none':
             return outcome.reason === 'after-trip-start'
-                ? 'This trip had already started when it was cancelled, so no refund was issued.'
-                : 'This trip was booked at the non-refundable rate and cancelled after the 24-hour grace period, so no refund was issued.'
+                ? 'This trip had already started when it was canceled, so no refund was issued.'
+                : 'This trip was booked at the non-refundable rate and canceled after the 24-hour grace period, so no refund was issued.'
     }
 }
 
@@ -136,7 +181,7 @@ function settlementNote(outcome: RefundOutcome, laterRefund = 0): string {
 // ── Host email ───────────────────────────────────────────────────────────────
 
 /**
- * The bordered quote box holding the reason — the guest's when they cancelled,
+ * The bordered quote box holding the reason — the guest's when they canceled,
  * ours when we did.
  *
  * Escaped, obviously — this is the one string in the email that somebody
@@ -158,11 +203,16 @@ function reasonBox(reason: string | null, caption: string): string {
 
 /**
  * Whether we called the trip off rather than the guest. Both emails read
- * differently for it: the owners' copy used to say the guest cancelled, and the
+ * differently for it: the owners' copy used to say the guest canceled, and the
  * reason was captioned as the guest's even when we typed it.
  */
 function canceledByUs(booking: CancellationEmailRow): boolean {
     return booking.canceled_by === 'admin'
+}
+
+/** We canceled, but refunded on the guest's own cancellation terms. */
+function underGuestTerms(booking: CancellationEmailRow): boolean {
+    return canceledByUs(booking) && booking.cancellation_terms === 'guest'
 }
 
 // Exported so the markup can be rendered and inspected without sending — the
@@ -185,23 +235,23 @@ export function buildHostHtml(booking: CancellationEmailRow, outcome: RefundOutc
 
     const byUs = canceledByUs(booking)
     const headline = byUs
-        ? `${who}'s trip was cancelled`
-        : `${who} has cancelled their trip`
+        ? `${who}'s trip was canceled`
+        : `${who} has canceled their trip`
 
     const bodyRows = `
     <tr><td align="center" style="padding:28px 24px 0;text-align:center">
         <h1 style="margin:0 0 16px;font:700 24px/1.3 Helvetica,Arial,sans-serif;color:${INK};text-align:center">${escapeHtml(headline)}</h1>
         ${paragraph(byUs
-            ? `${escapeHtml(who)}'s trip with your ${escapeHtml(carName(car))} was cancelled from the reservation page.`
-            : `${escapeHtml(who)} has cancelled this trip with your ${escapeHtml(carName(car))}.`)}
-        ${paragraph(escapeHtml(hostRefundLine(outcome, who, booking.total_price, laterRefund)))}
+            ? `${escapeHtml(who)}'s trip with your ${escapeHtml(carName(car))} was canceled from the reservation page.`
+            : `${escapeHtml(who)} has canceled this trip with your ${escapeHtml(carName(car))}.`)}
+        ${paragraph(escapeHtml(hostRefundLine(outcome, who, booking.total_price, laterRefund, underGuestTerms(booking))))}
         ${outcome.estimated
             ? paragraph(`<span style="color:${MUTED};font-size:13px">This booking predates itemised pricing, so the refund was calculated from the trip total.</span>`)
             : ''}
     </td></tr>
 ${reasonBox(booking.cancellation_reason, byUs ? 'Your reason, sent to the guest' : 'Reason given by the guest')}
 ${carCard({
-        captionLabel: 'Cancelled trip',
+        captionLabel: 'Canceled trip',
         car,
         sentAt,
         statsRowHtml: `
@@ -220,7 +270,7 @@ ${carCard({
     </td></tr>
 `
 
-    return shell({ bodyRows, footerNote: 'Sent automatically when a trip is cancelled.' })
+    return shell({ bodyRows, footerNote: 'Sent automatically when a trip is canceled.' })
 }
 
 function buildHostText(booking: CancellationEmailRow, outcome: RefundOutcome, laterRefund = 0): string {
@@ -231,10 +281,10 @@ function buildHostText(booking: CancellationEmailRow, outcome: RefundOutcome, la
 
     return [
         byUs
-            ? `${who}'s trip with your ${carName(booking.cars)} was cancelled from the reservation page.`
-            : `${who} has cancelled their trip with your ${carName(booking.cars)}.`,
+            ? `${who}'s trip with your ${carName(booking.cars)} was canceled from the reservation page.`
+            : `${who} has canceled their trip with your ${carName(booking.cars)}.`,
         '',
-        hostRefundLine(outcome, who, booking.total_price, laterRefund),
+        hostRefundLine(outcome, who, booking.total_price, laterRefund, underGuestTerms(booking)),
         ...(booking.cancellation_reason?.trim()
             ? ['', byUs ? 'Your reason, sent to the guest:' : 'Reason given by the guest:', `  ${booking.cancellation_reason.trim()}`]
             : []),
@@ -291,15 +341,15 @@ export function buildGuestHtml(booking: CancellationEmailRow, outcome: RefundOut
 
     const bodyRows = `
     <tr><td align="center" style="padding:28px 24px 0;text-align:center">
-        <h1 style="margin:0 0 16px;font:700 24px/1.3 Helvetica,Arial,sans-serif;color:${INK};text-align:center">Your trip has been cancelled</h1>
-        ${paragraph(`Your trip with the ${escapeHtml(carName(car))} from <strong>${escapeHtml(longDateTime(booking.start_time))}</strong> to <strong>${escapeHtml(longDateTime(booking.end_time))}</strong> has been cancelled.`)}
-        ${paragraph(guestRefundLine(outcome, laterRefund))}
+        <h1 style="margin:0 0 16px;font:700 24px/1.3 Helvetica,Arial,sans-serif;color:${INK};text-align:center">Your trip has been canceled</h1>
+        ${paragraph(`Your trip with the ${escapeHtml(carName(car))} from <strong>${escapeHtml(longDateTime(booking.start_time))}</strong> to <strong>${escapeHtml(longDateTime(booking.end_time))}</strong> has been canceled.`)}
+        ${paragraph(guestRefundLine(outcome, laterRefund, underGuestTerms(booking)))}
         ${note ? paragraph(`<span style="color:${MUTED};font-size:13px">${escapeHtml(note)}</span>`) : ''}
     </td></tr>
-${canceledByUs(booking) ? reasonBox(booking.cancellation_reason, 'Why we cancelled') : ''}
+${canceledByUs(booking) ? reasonBox(booking.cancellation_reason, 'Why we canceled') : ''}
 ${breakdown}
 ${carCard({
-        captionLabel: 'Cancelled trip',
+        captionLabel: 'Canceled trip',
         car,
         sentAt,
         statsRowHtml: `
@@ -323,12 +373,12 @@ ${carCard({
 function buildGuestText(booking: CancellationEmailRow, outcome: RefundOutcome, laterRefund = 0): string {
     const note = settlementNote(outcome, laterRefund)
     return [
-        `Your trip with the ${carName(booking.cars)} has been cancelled.`,
+        `Your trip with the ${carName(booking.cars)} has been canceled.`,
         '',
-        guestRefundLine(outcome, laterRefund).replace(/<[^>]+>/g, ''),
+        guestRefundLine(outcome, laterRefund, underGuestTerms(booking)).replace(/<[^>]+>/g, ''),
         ...(note ? ['', note] : []),
         ...(canceledByUs(booking) && booking.cancellation_reason?.trim()
-            ? ['', 'Why we cancelled:', `  ${booking.cancellation_reason.trim()}`]
+            ? ['', 'Why we canceled:', `  ${booking.cancellation_reason.trim()}`]
             : []),
         '',
         `Trip start:  ${longDateTime(booking.start_time)}`,
@@ -391,8 +441,8 @@ export async function notifyBookingCanceled(
         await sendEmail({
             to: ADMIN_RECIPIENT,
             subject: canceledByUs(row)
-                ? `Bluefin - ${who}'s trip with your ${carName(row.cars)} was cancelled`
-                : `Bluefin - ${who} has cancelled their trip with your ${carName(row.cars)}`,
+                ? `Bluefin - ${who}'s trip with your ${carName(row.cars)} was canceled`
+                : `Bluefin - ${who} has canceled their trip with your ${carName(row.cars)}`,
             html: buildHostHtml(row, outcome, laterRefund),
             text: buildHostText(row, outcome, laterRefund),
         })
@@ -403,7 +453,7 @@ export async function notifyBookingCanceled(
         if (guestEmail) {
             await sendEmail({
                 to: guestEmail,
-                subject: `Your Bluefin trip with the ${carName(row.cars)} has been cancelled`,
+                subject: `Your Bluefin trip with the ${carName(row.cars)} has been canceled`,
                 html: buildGuestHtml(row, outcome, laterRefund),
                 text: buildGuestText(row, outcome, laterRefund),
             })

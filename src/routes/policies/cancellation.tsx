@@ -67,7 +67,7 @@ function CancellationPolicy() {
 
             <Section title="Your free cancellation window">
                 <p>
-                    Every booking has a window during which cancelling costs you nothing. When it
+                    Every booking has a window during which canceling costs you nothing. When it
                     closes depends on the rate you chose:
                 </p>
                 <ul className="list-disc pl-5 space-y-1.5">
@@ -89,7 +89,7 @@ function CancellationPolicy() {
                     </li>
                 </ul>
                 <p>
-                    Cancelling inside your window is always a full refund. What happens after it
+                    Canceling inside your window is always a full refund. What happens after it
                     closes is what the two rates actually differ on, below.
                 </p>
             </Section>
@@ -98,8 +98,23 @@ function CancellationPolicy() {
                 <p>You receive a full refund if any of the following apply:</p>
                 <ul className="list-disc pl-5 space-y-1.5">
                     <li>You cancel inside your free cancellation window, as defined above.</li>
-                    <li>Bluefin Rentals cancels your trip, for any reason.</li>
+                    <li>
+                        Bluefin Rentals cancels your trip, for any reason except the one below.
+                    </li>
                 </ul>
+            </Section>
+
+            {/* refundsAsBusiness (src/lib/booking-status.ts): an owner's cancel
+                under the guest's terms. Decided 2026-12-03. */}
+            <Section title="If your insurance isn't verified">
+                <p>
+                    After booking, you add proof of your auto insurance and sign the rental agreement on
+                    your trip page, by the deadline shown there. If that isn't done in time, or we can't
+                    verify your insurance, we may cancel the trip. A trip canceled for this reason is
+                    refunded exactly as if you had canceled it yourself at that moment, under the rules
+                    on this page: in full inside your free cancellation window, and otherwise as your
+                    rate allows.
+                </p>
             </Section>
 
             <Section title="Partial refund">
@@ -148,7 +163,7 @@ function CancellationPolicy() {
                 ImportantFiles/cancellation-and-refunds.md. */}
             <Section title="Charges made after booking">
                 <p>
-                    If your trip is cancelled, anything charged to your card after you booked follows
+                    If your trip is canceled, anything charged to your card after you booked follows
                     the same outcome as the trip itself:
                 </p>
                 <ul className="list-disc pl-5 space-y-1.5">
@@ -170,7 +185,7 @@ function CancellationPolicy() {
                     </li>
                     <li>
                         Charges for damage, mileage, fuel, tolls or other costs from a trip that already
-                        took place aren't affected by cancelling.
+                        took place aren't affected by canceling.
                     </li>
                 </ul>
             </Section>

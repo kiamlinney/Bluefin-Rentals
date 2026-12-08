@@ -192,6 +192,13 @@
     .error-draw, .error-pop { animation: none; }
 }
 
+/* The page-loading bar along the top edge (NavigationProgress.tsx). It slows
+   as it goes and never quite arrives; the bar finishes when the page does. */
+@keyframes nav-progress {
+    from { transform: scaleX(0.08); }
+    to { transform: scaleX(0.9); }
+}
+
 /* Used by the trip photo lightbox via animate-[fadeIn_...], behind motion-safe. */
 @keyframes fadeIn {
     from { opacity: 0; }

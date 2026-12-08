@@ -37,6 +37,13 @@ paths:
     verification. Now the picker shows its own error (`FieldAlert`) only once its panel is
     closed, with a muted hint while typing. The car page keeps `pickupError` apart from
     `tripError`. `verify-pickup-pricing.ts` covers it.
+  - **Checkout never resolves a delivery in the browser.** Its URL carries only the address
+    text, so `resolvePickup` there saw no coordinates and its summary left out the delivery
+    fee (until 2026-12-08; the charge was right). The loader calls `getDeliveryPickup`
+    (`db.ts`), the server's own resolution with the fee and the address's sales tax area
+    (`.claude/rules/tax.md`), and `useCheckoutQuote` picks it through `checkoutPickup`
+    (`pickup.ts`). That tests `error`'s value: a good `ResolvedPickup` carries `error: null`,
+    so a first version testing `'error' in` it always fell back, caught on the dev server.
 - **Opening hours are `BUSINESS_OPEN_MINUTES`/`BUSINESS_CLOSE_MINUTES` in `src/lib/availability.ts`** (10 AM–11 PM every day since 2026-10-07), which are also the first and last pickup/return slot. `OPENING_HOURS` and `DAILY_HOURS` in `business.ts` are built from them, so the footer, FAQ, homepage and JSON-LD can't drift from the booking calendar. Never type hours into a page. The selection travels to checkout as structured search params (`pickupKind`/`pickupId`/`pickupAddress`/…) alongside the human-readable `pickupLocation` string — the string is display-only, and `createCheckoutSession` re-resolves the selection server-side (re-geocoding delivery addresses via `src/lib/geocode.ts`) to recompute the fee and the stored `pickup_location`.
 - **Anyone can price a trip and press Continue.** The car page's booking widget (`src/routes/fleet/$carSlug.tsx`) shows whether or not you're signed in; sign-in happens at checkout through `_authed`.
 - **Checkout signs people in itself** (since 2026-10-26). `_authed` renders `<Outlet />` for the

@@ -34,10 +34,18 @@ import {SwapVehicleModal} from "@/components/admin/SwapVehicleModal";
 import {CancelTripModal} from "@/components/admin/CancelTripModal";
 import {AddExtrasModal} from "@/components/admin/AddExtrasModal";
 import {ExtendTripDialog} from "@/components/trip/ExtendTripDialog";
-import {TRIP_PHASE_LABEL, tripPhase} from "@/lib/booking-status";
+import {tripPhase} from "@/lib/booking-status";
+import {TripPhaseBadge} from "@/components/trip/TripPhaseBadge";
 import {getCustomerFlags} from "@/lib/crm";
 import {CustomerFlags} from "@/components/admin/CustomerFlags";
 import {TripVehicleSwapSection} from "@/components/trip/TripVehicleSwapSection";
+import {getTripRequirements} from "@/lib/trip-documents";
+import {InsuranceReviewSection} from "@/components/admin/InsuranceReviewSection";
+import {TripInspectionSection} from "@/components/admin/TripInspectionSection";
+import {getTripInspections} from "@/lib/inspections";
+import {hasPrepaidFuel} from "@/lib/trip-messages";
+import {isAirportPickup} from "@/components/trip/TripLocation";
+import {SHORT_TRIP_DAYS} from "@/lib/cancellation-policy.ts";
 
 export const Route = createFileRoute('/admin/reservation/$bookingId')({
     loader: async ({ params }) => {
@@ -52,13 +60,15 @@ export const Route = createFileRoute('/admin/reservation/$bookingId')({
         const extras = await getTripExtras({ data: params.bookingId })
         const payments = await getTripPayments({ data: params.bookingId })
         const flags = (await getCustomerFlags({ data: [booking.user_id] }))[booking.user_id] ?? { tags: [], blocked: false }
-        return { booking, priceOverrides, drivers, lockboxCode, extras, payments, flags }
+        const requirements = await getTripRequirements({ data: params.bookingId })
+        const inspections = await getTripInspections({ data: params.bookingId })
+        return { booking, priceOverrides, drivers, lockboxCode, extras, payments, flags, requirements, inspections }
     },
     component: ReservationDetailsPage,
 })
 
 function ReservationDetailsPage() {
-    const { booking, priceOverrides, drivers, lockboxCode, extras, payments, flags } = Route.useLoaderData()
+    const { booking, priceOverrides, drivers, lockboxCode, extras, payments, flags, requirements, inspections } = Route.useLoaderData()
     const car = booking.cars
     const profile = booking.profiles
     // Shared with the trip list and the profile pages, so the same renter reads
@@ -67,7 +77,7 @@ function ReservationDetailsPage() {
 
     // Status and clock together (tripPhase), the same as the guest's page: a
     // trip that has ended reads as ended before the hourly job marks it
-    // completed, and a cancelled one never counts down.
+    // completed, and a canceled one never counts down.
     const phase = tripPhase(booking)
     const isCanceled = phase === 'canceled'
     // A checkout that was abandoned or declined: never a trip at all.
@@ -127,7 +137,7 @@ function ReservationDetailsPage() {
             pricingRules: NO_PRICING_RULES,
         })
 
-    // What the guest was told about cancelling — and, since cancelBooking now
+    // What the guest was told about canceling — and, since cancelBooking now
     // enforces the policy, also the rule it applies. effectiveFreeCancellation-
     // Deadline rather than freeCancellationDeadline: the raw helper doesn't
     // know about the late-booking grace or the cap that keeps non-refundable
@@ -135,7 +145,7 @@ function ReservationDetailsPage() {
     // later deadline than the one actually enforced.
     // What this trip has actually brought in: the checkout less its refund, plus
     // every charge since net of its refunds (a kept deposit included). The
-    // checkout total alone overstated a cancelled trip and understated an
+    // checkout total alone overstated a canceled trip and understated an
     // extended one.
     const checkoutRefunded = Number(booking.refunded_amount) || 0
     const later = paidAfterCheckout([...payments.charges, ...payments.deposit.history])
@@ -186,7 +196,7 @@ function ReservationDetailsPage() {
     const router = useRouter()
 
     const [swapping, setSwapping] = useState(false)
-    const [cancelling, setCancelling] = useState(false)
+    const [canceling, setCanceling] = useState(false)
     const [extending, setExtending] = useState(false)
     const [addingExtras, setAddingExtras] = useState(false)
     const [notice, setNotice] = useState<string | null>(null)
@@ -220,6 +230,20 @@ function ReservationDetailsPage() {
         </>
     )
 
+    const insuranceReview = (
+        <InsuranceReviewSection
+            bookingId={booking.id}
+            view={requirements}
+            tripEnd={booking.end_time}
+            guestName={firstName(profile)}
+        />
+    )
+    const insuranceFirst = requirements.readiness === 'verifying' || requirements.overdue
+
+    // Tappable, for an owner calling a guest from the car. They looked like
+    // links before and weren't.
+    const phoneHref = profile.phone ? profile.phone.replace(/[^\d+]/g, '') : null
+
     return (
         <div className="py-8 md:py-16 px-4 md:px-8">
             <div className="max-w-5xl mx-auto">
@@ -237,13 +261,13 @@ function ReservationDetailsPage() {
                     </div>
                     <div className="flex flex-row-reverse sm:flex-row items-center justify-end gap-3 sm:text-right">
                         <div>
-                            <h2 className="text-s font-semibold text-gray-800">
+                            <h2 className="text-sm font-semibold text-gray-800">
                                 {car.make} {car.model} {car.year}
                             </h2>
                             <Link
                                 to="/fleet/$carSlug"
                                 params={{ carSlug: carSlug(car) }}
-                                className="text-s font-semibold text-emerald-700 hover:underline cursor-pointer">
+                                className="text-sm font-semibold text-emerald-700 hover:underline cursor-pointer">
                                 View car details
                             </Link>
                         </div>
@@ -260,8 +284,16 @@ function ReservationDetailsPage() {
                 {/* In large screens, right column takes up 360px, left column takes up the rest, (1 fractional unit) */}
                 <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-12 items-start">
 
-                    {/* LEFT COLUMN, 1fr width */}
-                    <div className="space-y-8">
+                    {/* LEFT COLUMN, 1fr width. Second on a phone: the status
+                        card, its actions and the renter's contact details come
+                        first, as on the guest page (critique, 2026-12-07). They
+                        were below all of this. */}
+                    <div className="space-y-8 min-w-0 order-2 lg:order-1">
+                        {/* The owners' own task, first while it's waiting on
+                            them: verifying holds up the guest's code, and an
+                            overdue trip needs a decision. */}
+                        {insuranceFirst && insuranceReview}
+
                         {/* Date/Time Banner */}
                         <section className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-6 border-b border-gray-200 pb-6">
                             <div>
@@ -286,7 +318,7 @@ function ReservationDetailsPage() {
                         <section className="space-y-2">
                             <h3 className="text-xs font-bold uppercase tracking-wider text-black">Location</h3>
                             <div className="flex items-center gap-3 text-sm text-gray-500">
-                                {booking.pickup_location === 'MSP - Minneapolis, MN' ? (
+                                {isAirportPickup(booking.pickup_location) ? (
                                     <div className="flex items-center gap-2">
                                         <div className="p-2 border border-gray-700 rounded-full bg-gray-50 text-gray-700">
                                             <Plane size={20}/>
@@ -348,8 +380,7 @@ function ReservationDetailsPage() {
 
                         <section className="space-y-1">
                             <h3 className="text-xs font-bold uppercase tracking-wider text-black">Miles Driven</h3>
-                            {/* Still dashes until the odometer flow that writes
-                                miles_driven exists. */}
+                            {/* Written by the return check (TripInspectionSection). */}
                             {booking.miles_driven ? (
                                 <p className="text-lg text-gray-500">{formatMiles(booking.miles_driven)} miles</p>
                             ) : (
@@ -362,6 +393,19 @@ function ReservationDetailsPage() {
                                 </p>
                             )}
                         </section>
+
+                        {!isCanceled && !isUnpaid && (
+                            <TripInspectionSection
+                                bookingId={booking.id}
+                                view={inspections}
+                                tripEnd={booking.end_time}
+                                guestName={renterName?.split(' ')[0] ?? 'The guest'}
+                                mileage={{ milesIncluded: totalMilesIncluded, perMileFee, unlimited: unlimitedMiles }}
+                                prepaidRefuel={hasPrepaidFuel(receipt.quote)}
+                                depositHeld={payments.deposit.charge?.status === 'authorized'}
+                                mediaCount={mediaCount}
+                            />
+                        )}
 
                         {/* Money after checkout: the same components the guest
                             sees, with the owner's controls. */}
@@ -397,7 +441,7 @@ function ReservationDetailsPage() {
                             charges={payments.charges}
                             voice="host"
                             // The server's rule: confirmed, completed, or
-                            // cancelled once the guest already had the car,
+                            // canceled once the guest already had the car,
                             // and only from pickup on.
                             chargeBlockedReason={chargeBlockedReason}
                             hasCard={payments.hasCard}
@@ -427,31 +471,31 @@ function ReservationDetailsPage() {
                                     ? `Free cancellation until ${formatBusinessDateTime(cancelDeadline)}.`
                                     : `Free cancellation ended ${formatBusinessDateTime(cancelDeadline)}.`}
                                 {booking.booking_rate === 'refundable'
-                                    ? ' After that, a cancellation fee of one day (or half a day on trips of two days or less) is retained.'
+                                    ? ` After that, a cancellation fee of one day (or half a day on trips of ${SHORT_TRIP_DAYS} days or less) is retained.`
                                     : ' After that, no refund is issued.'}
                             </p>
                         </section>
 
-                        <section className="space-y-1">
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-black">Vehicle Documents</h3>
-                            <p className="text-lg text-gray-500">- -</p>
-                        </section>
+                        {!insuranceFirst && insuranceReview}
 
-                        <section className="space-y-1">
-                            <h3 className="text-xs font-bold uppercase tracking-wider text-black">
-                                Trip Photos{mediaCount > 0 && ` (${mediaCount})`}
-                            </h3>
-                            {/* Guest and host share one photos page now; the
-                                back link there points wherever the viewer came
-                                from. */}
-                            <Link
-                                to="/trips/$bookingId/photos"
-                                params={{ bookingId: booking.id }}
-                                className="text-sm font-semibold text-emerald-700 hover:underline cursor-pointer block pt-1"
-                            >
-                                {mediaCount > 0 ? 'View and add more' : 'Add photos'}
-                            </Link>
-                        </section>
+                        {/* On a live trip the photos link sits in the pickup and
+                            return checks (TripInspectionSection), where they're
+                            taken. A canceled or unpaid trip has no checks, so
+                            any photos it has are reached from here. */}
+                        {(isCanceled || isUnpaid) && mediaCount > 0 && (
+                            <section className="space-y-1">
+                                <h3 className="text-xs font-bold uppercase tracking-wider text-black">
+                                    Trip Photos ({mediaCount})
+                                </h3>
+                                <Link
+                                    to="/trips/$bookingId/photos"
+                                    params={{ bookingId: booking.id }}
+                                    className="text-sm font-semibold text-emerald-700 hover:underline cursor-pointer block pt-1"
+                                >
+                                    View
+                                </Link>
+                            </section>
+                        )}
 
                         {/* The rest of this column is the guest page's own
                             components, so the two sides cannot disagree about
@@ -483,19 +527,17 @@ function ReservationDetailsPage() {
                     </div>
 
                     {/* RIGHT COLUMN, 360px width*/}
-                    <div className="lg:sticky lg:top-6 space-y-6">
+                    <div className="lg:sticky lg:top-6 space-y-6 order-1 lg:order-2">
 
                         {/* Countdown Banner */}
                         {/* Status comes before the clock. This card used to
-                            branch on the time alone, so a trip cancelled before
+                            branch on the time alone, so a trip canceled before
                             its start date still counted down to pickup and
                             still offered Cancel Trip. */}
                         <div className="border border-gray-200 rounded-xl p-5 bg-white shadow-sm space-y-4">
                             {isCanceled ? (
                                 <div className="space-y-3">
-                                    <span className="inline-block text-xs font-bold px-3 py-1 rounded-full bg-red-100 text-red-800">
-                                        CANCELED
-                                    </span>
+                                    <TripPhaseBadge phase="canceled" />
                                     <p className="text-sm text-gray-700 leading-relaxed">
                                         {booking.canceled_by === 'admin'
                                             ? 'You canceled this trip'
@@ -532,9 +574,7 @@ function ReservationDetailsPage() {
                                 </p>
                             ) : phase === 'ended' ? (
                                 <div className="flex flex-col gap-y-3">
-                                    <span className="inline-block w-fit text-xs font-bold px-3 py-1 rounded-full bg-blue-100 text-blue-800">
-                                        {TRIP_PHASE_LABEL.ended.toUpperCase()}
-                                    </span>
+                                    <TripPhaseBadge phase="ended" />
                                     <p className="text-sm text-gray-700 leading-relaxed">
                                         This trip ended{' '}
                                         <span className="font-semibold">{formatBusinessDateTime(endDate)}</span>.
@@ -597,19 +637,21 @@ function ReservationDetailsPage() {
                                         dialog explains which of the two it is. */}
                                     {(booking.status === 'confirmed' || booking.status === 'pending') && (
                                         <button
-                                            onClick={() => setCancelling(true)}
+                                            onClick={() => setCanceling(true)}
                                             className="w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
                                         >
                                             {booking.status === 'pending' ? 'Discard hold' : 'Cancel trip'}
                                         </button>
                                     )}
-                                    {cancelling && (
+                                    {canceling && (
                                         <CancelTripModal
                                             bookingId={booking.id}
                                             isHold={booking.status === 'pending'}
                                             guestName={firstName(profile)}
                                             rateLabel={bookingRateLabel(booking.booking_rate)}
-                                            onClose={() => setCancelling(false)}
+                                            // Past the deadline, the likely reason is the missing insurance.
+                                            initialTerms={requirements.overdue ? 'guest' : 'business'}
+                                            onClose={() => setCanceling(false)}
                                             onCanceled={() => router.invalidate()}
                                         />
                                     )}
@@ -622,10 +664,10 @@ function ReservationDetailsPage() {
                                     currentEnd={booking.end_time}
                                     forGuest={{ name: firstName(profile) }}
                                     onClose={() => setExtending(false)}
-                                    onDone={(message) => {
+                                    onDone={async (message) => {
+                                        await router.invalidate()
                                         setExtending(false)
                                         setNotice(message)
-                                        router.invalidate()
                                     }}
                                 />
                             )}
@@ -637,10 +679,10 @@ function ReservationDetailsPage() {
                                     billableDays={receipt.quote?.billableDays ?? 1}
                                     taxContext={taxContextFromQuote(receipt.quote)}
                                     onClose={() => setAddingExtras(false)}
-                                    onDone={(message) => {
+                                    onDone={async (message) => {
+                                        await router.invalidate()
                                         setAddingExtras(false)
                                         setNotice(message)
-                                        router.invalidate()
                                     }}
                                 />
                             )}
@@ -670,10 +712,10 @@ function ReservationDetailsPage() {
                                     </Link>
                                     <CustomerFlags tags={flags.tags} blocked={flags.blocked} className="my-1" />
                                     {(profile.num_trips ?? 0) > 0 && (
-                                        <p className="text-s text-gray-500">{profile.num_trips} trips</p>
+                                        <p className="text-sm text-gray-500">{profile.num_trips} trips</p>
                                     )}
                                     {createdAt && (
-                                        <p className="text-s text-gray-500">Joined {formatDateYear(createdAt)}</p>
+                                        <p className="text-sm text-gray-500">Joined {formatDateYear(createdAt)}</p>
                                     )}
                                 </div>
                             </div>
@@ -687,29 +729,50 @@ function ReservationDetailsPage() {
                                     {profile.identity_verified ? (
                                         <div className="flex items-center gap-2">
                                             <span className="text-gray-600">Driver's license verified</span>
-                                            <span className="text-emerald-700 font-bold"><Check size={16}/></span>
-                                            <button className="justify-end text-emerald-700 font-bold cursor-pointer">
+                                            <span className="text-emerald-700 font-bold"><Check size={16} aria-hidden="true"/></span>
+                                            {/* The licence photos and details are on the customer's CRM page. */}
+                                            <Link
+                                                to="/admin/customers/$userId"
+                                                params={{ userId: booking.user_id }}
+                                                className="justify-end text-emerald-700 font-bold hover:underline"
+                                            >
                                                 View
-                                            </button >
+                                            </Link>
                                         </div>
 
                                     ) : (
-                                        <span className="text-red-800 font-bold"><X size={16}/></span>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-gray-600">Driver's license not verified</span>
+                                            <span className="text-red-800 font-bold"><X size={16} aria-hidden="true"/></span>
+                                        </div>
                                     )}
 
                                 </div>
                                 <hr className="border-gray-100" />
-                                <div className="flex justify-between items-center text-sm">
+                                <div className="flex justify-between items-center gap-3 text-sm">
                                     <span className="text-gray-600">Phone number</span>
-                                    <span className="text-emerald-700 cursor-pointer hover:underline">
-                                        {numberFormatted ?? 'Not provided'}
-                                    </span>
+                                    {phoneHref ? (
+                                        <span className="flex items-center gap-3">
+                                            <a href={`tel:${phoneHref}`} className="text-emerald-700 hover:underline">
+                                                {numberFormatted ?? profile.phone}
+                                            </a>
+                                            <a href={`sms:${phoneHref}`} className="font-semibold text-emerald-700 hover:underline">
+                                                Text
+                                            </a>
+                                        </span>
+                                    ) : (
+                                        <span className="text-gray-500">Not provided</span>
+                                    )}
                                 </div>
-                                <div className="flex justify-between items-center text-sm">
+                                <div className="flex justify-between items-center gap-3 text-sm">
                                     <span className="text-gray-600">Email address</span>
-                                    <span className="text-emerald-700 cursor-pointer hover:underline">
-                                        {profile.email ? profile.email : 'Not provided'}
-                                    </span>
+                                    {profile.email ? (
+                                        <a href={`mailto:${profile.email}`} className="text-emerald-700 hover:underline truncate min-w-0">
+                                            {profile.email}
+                                        </a>
+                                    ) : (
+                                        <span className="text-gray-500">Not provided</span>
+                                    )}
                                 </div>
 
                             </div>

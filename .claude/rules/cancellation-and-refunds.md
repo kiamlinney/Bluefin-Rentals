@@ -88,6 +88,15 @@ admin got the full "we cancelled" refund, which made every rehearsal run from Li
 on-session charging. **Liam's usual test account is an admin**, so when a rehearsal result
 looks too generous, check `canceled_by` and who owns the booking first.
 
+**The one exception: an owner cancelling under the guest's terms** (since 2026-12-03, for a
+renter whose insurance wasn't provided or couldn't be verified). `CancelTripModal` passes
+`terms: 'guest'`; it starts there once `requirements.overdue`. `bookings.cancellation_terms`
+records it and `refundsAsBusiness` reads it, so `previewCancellation`, `cancelBooking` and the
+sweep's `completeCancellation` all compute the guest's own refund at that moment.
+`canceled_by` stays `admin`. The option is **ignored from a guest** (only an admin cancelling
+someone else's trip can choose it). The cancellation email says why. Stated on
+`/policies/cancellation` ("If your insurance isn't verified"), the terms and at checkout.
+
 **`cancelBooking` refuses anything but `pending` and `confirmed`** (returns `alreadyCanceled` for
 `canceled`/`expired`/`failed`, throws for `completed`; the rule is `cancelDecisionFor` in
 `cancellation-policy.ts`). Before 2026-10-06 it didn't check: the

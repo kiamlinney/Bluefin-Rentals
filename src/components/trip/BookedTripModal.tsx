@@ -11,9 +11,10 @@ import type { Car } from '@/types.ts'
 // PhotoGallery — so dismissing it leaves the guest on the permanent page for
 // their trip instead of somewhere they have to navigate back from.
 //
-// No QR code and no "next steps": there is no app to download, and the arrival
-// instructions are in the Messages section on the page behind this and in the
-// email that has just been sent.
+// No QR code: there is no app to download, and the arrival instructions are in
+// the Messages section on the page behind this and in the email that has just
+// been sent. The one next step is the insurance and agreement (since
+// 2026-12-03), which the page behind leads with.
 
 const DATE_FORMAT = { month: 'short', day: 'numeric', year: 'numeric' } as const
 
@@ -22,12 +23,15 @@ export function BookedTripModal({
     startTime,
     endTime,
     pickupLocation,
+    stepLeft = false,
     onClose,
 }: {
     car: Car
     startTime: string
     endTime: string
     pickupLocation: string
+    /** The insurance and agreement step is still to do (trip-requirements.ts). */
+    stepLeft?: boolean
     onClose: () => void
 }) {
     const overlayRef = useRef<HTMLDivElement>(null)
@@ -105,17 +109,25 @@ export function BookedTripModal({
                         <p className="text-muted">{pickupDisplayName(pickupLocation)}</p>
                     </div>
 
-                    <p className="text-sm text-muted">
-                        We've emailed your confirmation and pickup instructions. They're on this
-                        page too, any time you need them.
-                    </p>
+                    {stepLeft ? (
+                        <p className="text-ink">
+                            <strong>One step left:</strong> add proof of your auto insurance and sign your
+                            rental agreement. It takes a few minutes, and we send your lockbox code once
+                            we've verified your insurance.
+                        </p>
+                    ) : (
+                        <p className="text-sm text-muted">
+                            We've emailed your confirmation and pickup instructions. They're on this
+                            page too, any time you need them.
+                        </p>
+                    )}
 
                     <button
                         type="button"
                         onClick={onClose}
                         className="w-full py-3 rounded-xl bg-brand text-on-brand font-bold hover:bg-pine-800 transition-colors cursor-pointer"
                     >
-                        View trip details
+                        {stepLeft ? 'Add insurance and sign' : 'View trip details'}
                     </button>
                 </div>
             </div>

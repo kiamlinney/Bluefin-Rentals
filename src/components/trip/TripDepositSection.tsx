@@ -21,6 +21,7 @@ import { formatBusinessDateTime } from '@/lib/dates'
 import { CREDIT_CARDS_ONLY_MESSAGE } from '@/lib/card-funding'
 import { TripSection } from './TripSection'
 import { CardUpdateDialog } from './CardUpdateDialog'
+import { Busy } from '@/components/Spinner'
 import {
     DialogError,
     ModalShell,
@@ -66,7 +67,8 @@ export function TripDepositSection({
     tripEnd: string
     /** False for a canceled or unpaid trip: nothing to hold. */
     active: boolean
-    onChanged: () => void
+    /** The page's refresh; awaited, so a button spins until it's done. */
+    onChanged: () => void | Promise<unknown>
 }) {
     const [updatingCard, setUpdatingCard] = useState(false)
     const [capturing, setCapturing] = useState(false)
@@ -88,17 +90,22 @@ export function TripDepositSection({
     // isn't a credit card, so it wasn't kept.
     const needsCard = !hasCard && (deposit.state === 'not-yet' || deposit.state === 'missing')
 
-    const run = async (fn: () => Promise<unknown>, done?: string) => {
+    // `pressed` says which link spins. It stays on until the page has the new
+    // state (onChanged is the page's refresh, awaited).
+    const [pressed, setPressed] = useState<string | null>(null)
+    const run = async (key: string, fn: () => Promise<unknown>, done?: string) => {
         setWorking(true)
+        setPressed(key)
         setError(null)
         try {
             await fn()
+            await onChanged()
             if (done) setNotice(done)
-            onChanged()
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'That didn’t work.')
         } finally {
             setWorking(false)
+            setPressed(null)
         }
     }
 
@@ -126,7 +133,7 @@ export function TripDepositSection({
                     {isHost ? (
                         <>No credit card is on file, so the {amount} hold can't be placed and the lockbox code is withheld from the guest. They can add one on their trip page, or you can waive the deposit.</>
                     ) : (
-                        <>Your trip needs a credit card for its {amount} security hold. {CREDIT_CARDS_ONLY_MESSAGE} Add one here; your lockbox code is sent once the hold is placed.</>
+                        <>Your trip needs a credit card for its {amount} security hold. {CREDIT_CARDS_ONLY_MESSAGE} Add one here; your lockbox code is sent once the hold is placed and your insurance is verified.</>
                     )}
                 </div>
             )}
@@ -137,7 +144,7 @@ export function TripDepositSection({
                     before pickup ({formatBusinessDateTime(depositPlaceAt(new Date(tripStart)))}).
                     It isn't a charge, and it's released once the car has been inspected, no later than{' '}
                     {DEPOSIT_RELEASE_AFTER_HOURS} hours after {isHost ? 'the guest returns' : 'you return'} it.
-                    {!isHost && ' Your lockbox code is sent once the hold is placed.'}
+                    {!isHost && ' Your lockbox code is sent once the hold is placed and your insurance is verified.'}
                 </p>
             )}
 
@@ -161,7 +168,7 @@ export function TripDepositSection({
                     {isHost ? (
                         <>No hold is in place{hold?.failure_message ? ` — last attempt: "${hold.failure_message}"` : ''}. The lockbox code is withheld from the guest. The system retries every {DEPOSIT_RETRY_AFTER_HOURS} hours; the guest has been asked to update their card.</>
                     ) : (
-                        <>We couldn't place your {formatDepositAmount()} security hold{hold?.failure_message ? ` ("${hold.failure_message}")` : ''}. Your lockbox code is sent as soon as a hold goes through. Add or update your card to try again now.</>
+                        <>We couldn't place your {formatDepositAmount()} security hold{hold?.failure_message ? ` ("${hold.failure_message}")` : ''}. Your lockbox code needs a hold in place, as well as your verified insurance. Add or update your card to try again now.</>
                     )}
                 </div>
             )}
@@ -184,17 +191,17 @@ export function TripDepositSection({
                                 type="button"
                                 className={linkButton}
                                 disabled={working}
-                                onClick={() => run(() => releaseTripDeposit({ data: hold.id }), 'Hold released.')}
+                                onClick={() => run('release', () => releaseTripDeposit({ data: hold.id }), 'Hold released.')}
                             >
-                                Release now
+                                <Busy on={pressed === 'release'} size={14}>{pressed === 'release' ? 'Releasing…' : 'Release now'}</Busy>
                             </button>
                             <button
                                 type="button"
                                 className={linkButton}
                                 disabled={working}
-                                onClick={() => run(() => setDepositKeepHolding({ data: { chargeId: hold.id, keep: !hold.keep_holding } }))}
+                                onClick={() => run('keep', () => setDepositKeepHolding({ data: { chargeId: hold.id, keep: !hold.keep_holding } }))}
                             >
-                                {hold.keep_holding ? 'Allow automatic release' : 'Keep holding'}
+                                <Busy on={pressed === 'keep'} size={14}>{hold.keep_holding ? 'Allow automatic release' : 'Keep holding'}</Busy>
                             </button>
                         </>
                     )}
@@ -203,13 +210,13 @@ export function TripDepositSection({
                             type="button"
                             className={linkButton}
                             disabled={working}
-                            onClick={() => run(async () => {
+                            onClick={() => run('place', async () => {
                                 const attempt = await placeTripDeposit({ data: bookingId })
                                 if (attempt.state === 'declined') throw new Error(`Declined${attempt.message ? `: ${attempt.message}` : ''}`)
                                 if (attempt.state === 'no-card') throw new Error('There is no saved card on this trip.')
                             }, 'Hold placed.')}
                         >
-                            Try the hold now
+                            <Busy on={pressed === 'place'} size={14}>{pressed === 'place' ? 'Placing the hold…' : 'Try the hold now'}</Busy>
                         </button>
                     )}
                     {active && deposit.state !== 'held' && (
@@ -217,9 +224,9 @@ export function TripDepositSection({
                             type="button"
                             className={linkButton}
                             disabled={working}
-                            onClick={() => run(() => setDepositWaived({ data: { bookingId, waived: deposit.state !== 'waived' } }))}
+                            onClick={() => run('waive', () => setDepositWaived({ data: { bookingId, waived: deposit.state !== 'waived' } }))}
                         >
-                            {deposit.state === 'waived' ? 'Require a deposit again' : 'Waive deposit'}
+                            <Busy on={pressed === 'waive'} size={14}>{deposit.state === 'waived' ? 'Require a deposit again' : 'Waive deposit'}</Busy>
                         </button>
                     )}
                 </div>
@@ -243,10 +250,10 @@ export function TripDepositSection({
                 <CardUpdateDialog
                     bookingId={bookingId}
                     onClose={() => setUpdatingCard(false)}
-                    onDone={(message) => {
+                    onDone={async (message) => {
+                        await onChanged()
                         setUpdatingCard(false)
                         setNotice(message)
-                        onChanged()
                     }}
                 />
             )}
@@ -255,14 +262,14 @@ export function TripDepositSection({
                 <CaptureDepositDialog
                     hold={hold}
                     onClose={() => setCapturing(false)}
-                    onDone={() => { setCapturing(false); onChanged() }}
+                    onDone={async () => { await onChanged(); setCapturing(false) }}
                 />
             )}
         </TripSection>
     )
 }
 
-function CaptureDepositDialog({ hold, onClose, onDone }: { hold: ChargeRow; onClose: () => void; onDone: () => void }) {
+function CaptureDepositDialog({ hold, onClose, onDone }: { hold: ChargeRow; onClose: () => void; onDone: () => void | Promise<unknown> }) {
     const [amount, setAmount] = useState('')
     const [reason, setReason] = useState('')
     const [working, setWorking] = useState(false)
@@ -275,7 +282,7 @@ function CaptureDepositDialog({ hold, onClose, onDone }: { hold: ChargeRow; onCl
         setError(null)
         try {
             await captureTripDeposit({ data: { chargeId: hold.id, amount: value, reason } })
-            onDone()
+            await onDone()
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'The capture failed.')
             setWorking(false)
@@ -291,7 +298,7 @@ function CaptureDepositDialog({ hold, onClose, onDone }: { hold: ChargeRow; onCl
                 <>
                     <button type="button" className={secondaryButtonClass} disabled={working} onClick={onClose}>Cancel</button>
                     <button type="button" className={primaryButtonClass} disabled={!valid || working} onClick={submit}>
-                        {working ? 'Capturing…' : `Capture $${Number.isFinite(value) ? value.toFixed(2) : '0.00'}`}
+                        <Busy on={working}>{working ? 'Capturing…' : `Capture $${Number.isFinite(value) ? value.toFixed(2) : '0.00'}`}</Busy>
                     </button>
                 </>
             }

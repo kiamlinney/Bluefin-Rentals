@@ -167,8 +167,8 @@ export const Route = createFileRoute('/api/stripe-webhook')({
                                 break
                             }
                             // Only a still-pending checkout. cancelBooking marks its
-                            // row `expired` before cancelling the intent, and
-                            // intentForBooking repoints the row before cancelling
+                            // row `expired` before canceling the intent, and
+                            // intentForBooking repoints the row before canceling
                             // the one it replaced — neither should be overwritten.
                             //
                             // `expired`, not `canceled`: nothing was paid, so this

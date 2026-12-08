@@ -96,7 +96,7 @@ export type VehicleDetail = {
 type Admin = ReturnType<typeof getServiceRoleClient>
 
 // Statuses where the car really is (or was) out on the trip. Pending,
-// expired and failed are checkouts that never became a trip; cancelled trips
+// expired and failed are checkouts that never became a trip; canceled trips
 // never held it.
 const HOLDS_CAR = new Set(['confirmed', 'completed'])
 

@@ -45,7 +45,7 @@ export function useIdentityReturn(onVerified: () => void): {
         const params = new URLSearchParams(window.location.search)
         if (params.get(VERIFICATION_RETURN_PARAM) !== 'true') return
 
-        let cancelled = false
+        let canceled = false
         // intervalId is declared in the outer scope so the cleanup below can
         // reach the actual timer handle. Storing it inside the async function
         // would put it out of the cleanup's reach entirely.
@@ -60,7 +60,7 @@ export function useIdentityReturn(onVerified: () => void): {
 
                 // Fast path: the webhook already confirmed verification.
                 if (profile?.identity_verified) {
-                    if (!cancelled) {
+                    if (!canceled) {
                         setPolling(false)
                         onVerified()
                     }
@@ -73,7 +73,7 @@ export function useIdentityReturn(onVerified: () => void): {
                 let attempts = 0
 
                 intervalId = setInterval(async () => {
-                    if (cancelled) {
+                    if (canceled) {
                         if (intervalId) clearInterval(intervalId)
                         return
                     }
@@ -83,13 +83,13 @@ export function useIdentityReturn(onVerified: () => void): {
                         const res = await finalizeIdentitySession({ data: { sessionId } })
                         if ((res as { verified?: boolean })?.verified) {
                             if (intervalId) clearInterval(intervalId)
-                            if (!cancelled) {
+                            if (!canceled) {
                                 setPolling(false)
                                 onVerified()
                             }
                         } else if (attempts >= MAX_ATTEMPTS) {
                             if (intervalId) clearInterval(intervalId)
-                            if (!cancelled) {
+                            if (!canceled) {
                                 setPolling(false)
                                 setError('Verification is taking longer than expected. Please try again or contact support.')
                             }
@@ -98,7 +98,7 @@ export function useIdentityReturn(onVerified: () => void): {
                         // Never swallow these — an empty catch here is what made
                         // a failed finalize look like an indefinite wait.
                         if (intervalId) clearInterval(intervalId)
-                        if (!cancelled) {
+                        if (!canceled) {
                             setPolling(false)
                             setError(e instanceof Error ? e.message : 'Verification check failed. Please try again.')
                         }
@@ -106,7 +106,7 @@ export function useIdentityReturn(onVerified: () => void): {
                 }, POLL_INTERVAL_MS)
 
             } catch (e: unknown) {
-                if (!cancelled) {
+                if (!canceled) {
                     setPolling(false)
                     setError(e instanceof Error ? e.message : 'An error occurred during verification')
                 }
@@ -118,7 +118,7 @@ export function useIdentityReturn(onVerified: () => void): {
         return () => {
             // Both matter: the flag stops in-flight callbacks from calling
             // setState after unmount, the clearInterval stops the timer itself.
-            cancelled = true
+            canceled = true
             if (intervalId) clearInterval(intervalId)
         }
     }, [])

@@ -45,7 +45,8 @@ browser pages import** — type-only imports are fine.
   happen again (an amount going back to a value it had before) silently does nothing. That
   broke checkout on 2026-12-02 (`.claude/rules/checkout-and-payment.md`, the in-place update).
 - **Deposit** (`ensureDepositHold`): `DEPOSIT_AMOUNT` in `src/lib/deposit.ts` (the one place the
-  figure lives), off-session manual-capture PI, placed `DEPOSIT_PLACE_BEFORE_HOURS` before
+  figure lives; **no page, email or test types it**, Liam 2026-12-07: "$250 EVERYWHERE … no
+  hardcoded numbers". The test fixtures and expectations read the constant since then), off-session manual-capture PI, placed `DEPOSIT_PLACE_BEFORE_HOURS` before
   pickup — never earlier, because a
   hold lasts ~7 days. At most one attempt in flight per booking
   (`booking_charges_one_deposit_in_flight`). Renewed new-hold-first before `capture_before`,
@@ -97,7 +98,20 @@ browser pages import** — type-only imports are fine.
 - **`TripDepositSection` is shared, so its copy goes through `voice`.** It used to tell the
   owner about "your Visa card" and "after you return the car".
 - **The payments sweep** (`runPaymentsSweep`, `/api/cron/payments`, every 15 min via pg_cron):
-  places, retries, renews and releases holds, and expires abandoned extension payments.
+  places, retries, renews and releases holds, and expires abandoned extension payments. Since
+  2026-12-03 it also sends the insurance reminders (`sendRequirementsNotices`).
+- **The rental agreement follows the money** (since 2026-12-03,
+  `.claude/rules/insurance-and-rental-agreement.md`). `confirmExtension` adds an `amendment`
+  version. `applyChargeEffects` (adjustment and deposit rows), `refundCharge` (adjustments) and
+  `releaseDepositHold` call `refreshCloseout`, which writes a new `closeout` version only when
+  the Rental Return block changed and never throws. **A new path that settles an owner charge
+  or ends a hold must call it too**, or the signed contract's Rental Return box goes stale. The
+  release hook sits in `releaseDepositHold` itself, so the button, the return check and the
+  sweep's 48-hour release all reach it.
+- **The return check is a second way to release or keep a hold** (`inspection.server.ts`
+  `#recordInspection`): it calls the same `releaseDepositHold` / `setDepositKeepHolding`, so
+  emails and double-press safety are shared. It also writes `bookings.miles_driven`, which the
+  "Charge guest" mileage pre-fill reads.
 - An extended trip's mileage allowance and receipt billable days come from its *current* times
   (`billableDaysFor` in `receipt.ts` takes the larger), so overage isn't billed on paid-for days.
 - **`syncChargeFromIntent` treats a row's first sync as a change** even when the status didn't

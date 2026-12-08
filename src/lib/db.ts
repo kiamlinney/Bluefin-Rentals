@@ -21,7 +21,7 @@ import { assertMeetsMinimumAge, dateOfBirthFor } from './eligibility.server'
 import { loadPricingRules } from './pricing-rules.server'
 import { distanceFeeForTrip } from './distance'
 import { recordVerifiedIdentity } from './identity.server'
-import { cancelsAsBusiness, holdHasLapsed } from './booking-status.ts'
+import { cancelsAsBusiness, holdHasLapsed, refundsAsBusiness, type CancellationTerms } from './booking-status.ts'
 import { DEFAULT_BOOKING_RATE, type BookingRate } from './booking-rate.ts'
 import { bookableRate, cancelDecisionFor, laterChargesRefundTotal, refundForCancellation } from './cancellation-policy.ts'
 // Pure module — safe to import here without dragging anything into the browser
@@ -53,6 +53,7 @@ import {
 } from './pickup'
 import { exampleTripFor, FEATURED_WINDOW_DAYS } from './homepage'
 import { geocodeAddresses } from './geocode'
+import { taxAreaAt } from './tax-areas.server'
 import {
     LEAD_TIME_RULE,
     MIN_LEAD_TIME_HOURS,
@@ -527,11 +528,19 @@ async function resolvePickupOnServer(input: PickupInput): Promise<ResolvedPickup
     // selection is rebuilt from the customer's own address text, with the verified
     // coordinates attached only so resolvePickup can re-apply the radius rule
     // from a single code path — they die with this function's scope.
+    // The delivery address's own sales tax area (§ 297A.668 subd. 2(c): taxed
+    // where the customer receives the car), from the Department's boundaries.
+    // Every address within the radius is inside one; a miss would mean the
+    // snapshot no longer covers it, so it's logged and taxed at the home base.
+    const taxArea = taxAreaAt(best)
+    if (!taxArea) console.error(`[tax] No sales tax area at ${best.lat},${best.lng}; taxed at the home base's rates`)
+
     const resolved = resolvePickup({
         kind: 'delivery',
         address,
         lat: best.lat,
         lng: best.lng,
+        taxArea: taxArea ?? undefined,
     })
 
     // Belt and braces, but cheap, and it guarantees the fee and the eligibility
@@ -539,6 +548,23 @@ async function resolvePickupOnServer(input: PickupInput): Promise<ResolvedPickup
     if (resolved.error) throw new Error(resolved.error)
     return resolved
 }
+
+/**
+ * A delivery pickup as the server will charge it: verified, with its fee and
+ * its sales tax area. The checkout page quotes from this, because the URL
+ * carries only the address text: resolved in the browser, a delivery had no
+ * coordinates, so the summary left out the delivery fee (the charge was right).
+ * Public like the address search; it only reads Mapbox and the boundaries.
+ */
+export const getDeliveryPickup = createServerFn({ method: 'GET' })
+    .inputValidator((address: string) => address)
+    .handler(async ({ data: address }): Promise<ResolvedPickup | { error: string }> => {
+        try {
+            return await resolvePickupOnServer({ pickupKind: 'delivery', pickupAddress: address })
+        } catch (error) {
+            return { error: error instanceof Error ? error.message : 'We could not verify that delivery address.' }
+        }
+    })
 
 // Recomputes what a trip costs from data only the server can vouch for: the
 // car's base rate and its price overrides, both read with the service-role
@@ -770,7 +796,7 @@ async function intentForBooking(
 
     if (error) throw new Error(error.message)
 
-    // Only after the row points at the replacement. Cancelling first would leave
+    // Only after the row points at the replacement. Canceling first would leave
     // a window where a failed update strands the booking on a dead intent.
     // Best-effort: an intent Stripe considers uncancellable is abandoned
     // instead, which costs nothing since it was never confirmed.
@@ -1224,7 +1250,7 @@ export const getCheckoutEligibility = createServerFn({ method: 'GET' })
  * and then pays could be paying for dates somebody else booked in the meantime.
  * The webhook catches that and refunds them (confirmPaidCheckout), but it's far
  * better never to take the money: so once the hold has lapsed, the dates are
- * checked again here, and if they've gone the intent is cancelled and the guest
+ * checked again here, and if they've gone the intent is canceled and the guest
  * is told before anything is charged.
  *
  * This narrows the window to the seconds between this check and the payment;
@@ -1397,7 +1423,7 @@ function normalizeReason(reason: string | undefined): string | null {
 // guest sees a retryable failure instead of a silently half-finished
 // cancellation. The idempotency key means that retry cannot double-refund.
 export const cancelBooking = createServerFn({ method: 'POST' })
-    .inputValidator((input: { bookingId: string; reason?: string }) => input)
+    .inputValidator((input: { bookingId: string; reason?: string; terms?: CancellationTerms }) => input)
     .handler(async ({ data }) => {
         // Admin, or the renter on this booking. Without this, knowing a booking
         // UUID was enough to cancel the trip and refund the charge.
@@ -1412,18 +1438,18 @@ export const cancelBooking = createServerFn({ method: 'POST' })
         if (readErr) throw new Error(readErr.message)
         if (!existing) throw new Error('Booking not found')
 
-        // An owner cancelling their own booking is the guest on it.
+        // An owner canceling their own booking is the guest on it.
         const isAdmin = cancelsAsBusiness(callerIsAdmin, user.id, existing.user_id)
 
-        // Only a live trip or a live hold can be cancelled. The claim below is
+        // Only a live trip or a live hold can be canceled. The claim below is
         // pinned to whatever status was read, so without this it happily
         // claimed a row that was already `canceled` and ran the refund again:
         // after the idempotency key's 24 hours Stripe refuses a second refund,
         // and the failure path below "restores" the row to `confirmed` —
-        // reviving a cancelled, refunded trip onto the calendar. A `completed`
+        // reviving a canceled, refunded trip onto the calendar. A `completed`
         // trip would have been refunded in full on an owner's click.
         const decision = cancelDecisionFor(existing.status)
-        if (decision === 'refuse') throw new Error('This trip has already been completed, so it can no longer be cancelled.')
+        if (decision === 'refuse') throw new Error('This trip has already been completed, so it can no longer be canceled.')
         if (decision === 'already-done') return { success: true, alreadyCanceled: true, outcome: null }
 
         // A `pending` row is a soft hold that was never charged. Everything the
@@ -1443,14 +1469,14 @@ export const cancelBooking = createServerFn({ method: 'POST' })
         // `.eq(existing.status)` rather than `.in(['pending','confirmed'])`: just
         // as strong a claim, but it also pins the branch below to the status
         // actually read. With `.in`, a row that flipped pending → confirmed
-        // between the read and the claim would be cancelled down the pending
+        // between the read and the claim would be canceled down the pending
         // path — no refund, no emails, money kept. Now that caller loses the
         // claim and correctly reports the booking as already handled.
         const { data: claimed, error: claimErr } = await supabaseAdmin
             .from('bookings')
             .update({
                 // An abandoned checkout the guest closed by hand is still an
-                // abandoned checkout, not a cancelled trip. `expired` is the
+                // abandoned checkout, not a canceled trip. `expired` is the
                 // status getUserBookings already filters out, so it leaves their
                 // trip list instead of sitting in it as a "canceled" trip that
                 // never happened. canceled_at/canceled_by still get written, so
@@ -1459,6 +1485,9 @@ export const cancelBooking = createServerFn({ method: 'POST' })
                 canceled_at: new Date().toISOString(),
                 canceled_by: isAdmin ? 'admin' : 'guest',
                 cancellation_reason: normalizeReason(data.reason),
+                // Only an owner chooses: a guest's own cancellation is on their
+                // terms anyway (booking-status.ts#refundsAsBusiness).
+                cancellation_terms: isAdmin ? (data.terms === 'guest' ? 'guest' : 'business') : null,
             })
             .eq('id', data.bookingId)
             .eq('status', existing.status)
@@ -1473,7 +1502,7 @@ export const cancelBooking = createServerFn({ method: 'POST' })
         const releaseClaim = async (to: 'pending' | 'confirmed') => {
             await supabaseAdmin
                 .from('bookings')
-                .update({ status: to, canceled_at: null, canceled_by: null, cancellation_reason: null })
+                .update({ status: to, canceled_at: null, canceled_by: null, cancellation_reason: null, cancellation_terms: null })
                 .eq('id', data.bookingId)
                 .then(undefined, (e: any) =>
                     console.error('[cancel] failed to release claim:', e?.message))
@@ -1502,7 +1531,7 @@ export const cancelBooking = createServerFn({ method: 'POST' })
 
             // Deliberately no notifyBookingCanceled. Nothing was charged, nothing
             // was promised to anyone, and no refund was computed — a "your trip
-            // was cancelled" email here describes a trip that never existed. The
+            // was canceled" email here describes a trip that never existed. The
             // host learns nothing from it either: the car was never really off
             // the market beyond the hold.
             return { success: true, alreadyCanceled: false, outcome: null }
@@ -1527,7 +1556,7 @@ export const cancelBooking = createServerFn({ method: 'POST' })
 })
 
 // Read-only companion to cancelBooking: what WOULD happen if this booking were
-// cancelled right now.
+// canceled right now.
 //
 // The dialog could compute this itself — refundForCancellation is isomorphic on
 // purpose — but it would have to be handed created_at, booking_rate and the
@@ -1535,7 +1564,7 @@ export const cancelBooking = createServerFn({ method: 'POST' })
 // list already loads. Asking the server keeps the quoted figure and the charged
 // figure derived from the same place.
 export const previewCancellation = createServerFn({ method: 'GET' })
-    .inputValidator((input: { bookingId: string }) => input)
+    .inputValidator((input: { bookingId: string; terms?: CancellationTerms }) => input)
     .handler(async ({ data }) => {
         const { isAdmin: callerIsAdmin, user, supabaseAdmin } = await assertBookingAccess(data.bookingId)
 
@@ -1550,6 +1579,10 @@ export const previewCancellation = createServerFn({ method: 'GET' })
         // Same rule as cancelBooking, or the dialog quotes one refund and the
         // cancel pays another.
         const isAdmin = cancelsAsBusiness(callerIsAdmin, user.id, booking.user_id)
+        const asBusiness = refundsAsBusiness(
+            isAdmin ? 'admin' : 'guest',
+            isAdmin ? (data.terms === 'guest' ? 'guest' : 'business') : null,
+        )
 
         const bookedEnd = await originalEndTime(supabaseAdmin, data.bookingId, booking.end_time)
 
@@ -1563,7 +1596,7 @@ export const previewCancellation = createServerFn({ method: 'GET' })
             // card is refunded another.
             quote: storedQuote(booking),
             totalPaid: Number(booking.total_price),
-            byAdmin: isAdmin,
+            byAdmin: asBusiness,
         })
 
         // What comes back for extensions and later extras, from the same rule
@@ -1580,7 +1613,10 @@ export const previewCancellation = createServerFn({ method: 'GET' })
                 : outcome,
             laterRefund,
             wasCharged: booking.status === 'confirmed',
+            // An owner canceling someone else's trip, and whether it's refunded
+            // in full (not under the guest's own terms).
             byAdmin: isAdmin,
+            asBusiness,
         }
     })
 
@@ -3066,7 +3102,7 @@ export const addAdditionalDriver = createServerFn({ method: 'POST' })
         if (readErr || !booking) throw new Error('Booking not found')
 
         // Only on a trip that is actually happening. Adding a driver to an
-        // unpaid hold or a cancelled trip means nothing, and would leave rows
+        // unpaid hold or a canceled trip means nothing, and would leave rows
         // behind describing people on trips that never ran.
         if (booking.status !== 'confirmed') {
             throw new Error('Drivers can only be added to a confirmed trip.')
@@ -3191,9 +3227,14 @@ export const removeAdditionalDriver = createServerFn({ method: 'POST' })
             .from('booking_additional_drivers')
             .select('id, booking_id')
             .eq('id', data.driverId)
-            .single()
+            .maybeSingle()
 
-        if (readErr || !driver) throw new Error('Driver not found')
+        if (readErr) throw new Error(readErr.message)
+        // Already gone: a second press, or another tab, got there first. That's
+        // the outcome asked for, so it isn't an error (it used to show
+        // "Driver not found" in red after a removal that had worked). Says
+        // nothing about any other trip: there's no row to describe.
+        if (!driver) return { success: true }
 
         const { isAdmin } = await assertBookingAccess(driver.booking_id)
 

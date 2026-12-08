@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { RefreshCw } from 'lucide-react'
 import { syncTuroBookings } from '@/lib/db'
+import { Busy } from '@/components/Spinner'
 
 // The Turo catch-up. The scheduled sync only looks back a day, so anything Turo
 // emailed while it couldn't run (the site down, the domain suspended) is missed
@@ -33,7 +34,7 @@ export function SyncTuroButton() {
 
     const summary = result && [
         `${result.synced} updated`,
-        result.canceled > 0 && `${result.canceled} cancelled`,
+        result.canceled > 0 && `${result.canceled} canceled`,
         result.swapsFlagged > 0 && `${result.swapsFlagged} swap${result.swapsFlagged === 1 ? '' : 's'} to sort out`,
         result.overlapsAlerted > 0 && `${result.overlapsAlerted} new overlap${result.overlapsAlerted === 1 ? '' : 's'}`,
     ].filter(Boolean).join(' · ')
@@ -47,7 +48,7 @@ export function SyncTuroButton() {
                 className="flex items-center gap-2 border border-gray-200 rounded-lg px-4 py-2 text-gray-700 hover:bg-gray-50 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
             >
                 <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-                {loading ? 'Syncing Turo…' : 'Sync Turo (last 30 days)'}
+                <Busy on={loading} size={14}>{loading ? 'Syncing Turo…' : 'Sync Turo (last 30 days)'}</Busy>
             </button>
             {summary && <p className="text-green-700">Synced: {summary}.</p>}
             {result && result.errors.length > 0 && (

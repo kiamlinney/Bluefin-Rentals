@@ -3,7 +3,7 @@
 // Three paths act on it — the webhook (confirmCheckout), confirmBooking and the
 // trip page's revival in getTripForGuest — and before this they each had their
 // own idea. confirmBooking had none at all: it confirmed whatever row matched,
-// so a refunded, cancelled trip could be flipped back to confirmed by calling
+// so a refunded, canceled trip could be flipped back to confirmed by calling
 // it directly. Pure and isomorphic so scripts/verify-booking-status.ts can check
 // every status against it.
 
@@ -26,7 +26,7 @@ export type CheckoutPaymentEffect =
  * Whether a deposit hold that has just landed on the card may stay there.
  *
  * A confirmed trip is what it's for; a completed one keeps its hold through
- * the inspection window. Anything else — above all a trip cancelled while the
+ * the inspection window. Anything else — above all a trip canceled while the
  * hold was being placed — has it released at once, without the "hold placed"
  * email (applyDepositEffects).
  */
@@ -64,12 +64,12 @@ export function holdHasLapsed(status: string, createdAt: string | Date, now: Dat
  *
  * Status alone isn't enough: a trip stays `confirmed` after it ends until the
  * hourly job marks it `completed` (up to an hour, or 48 with an extension
- * request waiting). And time alone isn't enough: a cancelled trip still has
+ * request waiting). And time alone isn't enough: a canceled trip still has
  * future dates. Before this existed each page decided for itself, and they
  * disagreed: in that hour the owner's page said "Booked trip" while the guest's
  * said "Past trip" under a CONFIRMED badge with nothing else to say, and the
  * owner's trip list read "Ending at 3:43 pm" at 4:45 pm (found in rehearsal
- * Test 18, 2026-10-08). It's the same mistake as the cancelled trip that kept
+ * Test 18, 2026-10-08). It's the same mistake as the canceled trip that kept
  * counting down to pickup.
  */
 export type TripPhase =
@@ -111,13 +111,36 @@ export const TRIP_PHASE_LABEL: Record<TripPhase, string> = {
  * had to cancel" email) rather than the guest.
  *
  * Decided by who the trip belongs to, not by whether the caller is an admin: an
- * owner cancelling a booking they made for themselves is the guest on it, and
+ * owner canceling a booking they made for themselves is the guest on it, and
  * gets the guest's terms. Found 2026-10-08 in the rehearsal, where an owner's own
  * non-refundable test booking was refunded in full. Same rule startExtension
  * uses for who is present.
  */
 export function cancelsAsBusiness(callerIsAdmin: boolean, callerId: string, bookingUserId: string): boolean {
     return actsAsBusiness(callerIsAdmin, callerId, bookingUserId)
+}
+
+/**
+ * Whose cancellation terms an owner's cancellation is refunded under
+ * (bookings.cancellation_terms). 'business' is a full refund, as for any trip we
+ * call off. 'guest' is for a renter who didn't provide insurance or sign the
+ * rental agreement by the deadline, or whose insurance we couldn't verify
+ * (trip-requirements.ts): refunded exactly as if they had canceled at that
+ * moment (decided 2026-12-03). Without it, never sending proof would be a free
+ * way out of a non-refundable rate.
+ */
+export type CancellationTerms = 'business' | 'guest'
+
+/**
+ * Whether a cancellation is refunded on the business's terms (in full). The one
+ * rule cancelBooking, previewCancellation and completeCancellation all apply,
+ * so the dialog's quote and the refund can't differ.
+ *
+ * Only an owner's cancellation of someone else's trip (canceled_by 'admin', see
+ * cancelsAsBusiness) is, and only when it wasn't made under the guest's terms.
+ */
+export function refundsAsBusiness(canceledBy: string | null, terms: string | null): boolean {
+    return canceledBy === 'admin' && terms !== 'guest'
 }
 
 /**
@@ -133,9 +156,9 @@ export function actsAsBusiness(callerIsAdmin: boolean, callerId: string, booking
 /**
  * Whether the owners may bill a trip after checkout (damage, tolls, mileage…).
  *
- * A confirmed or completed trip, and a cancelled one only if it was cancelled
+ * A confirmed or completed trip, and a canceled one only if it was canceled
  * once it had started: the guest had the car, and that cancellation refunds
- * nothing, so damage or tolls from it are still owed. A trip cancelled before
+ * nothing, so damage or tolls from it are still owed. A trip canceled before
  * pickup, an unpaid hold or an abandoned checkout never had the car.
  */
 export function ownerChargeAllowed(status: string, startTime: string, canceledAt: string | null): boolean {

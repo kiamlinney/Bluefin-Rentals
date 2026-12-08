@@ -7,6 +7,30 @@ paths:
 
 ### UI conventions (every page)
 
+- **After an action, refresh first, then reset the form** (2026-12-04). `await router.invalidate()`
+  before `setMode('idle')` / `setEditing(false)`, with the `Spinner` in the pressed button the
+  whole time. The other order shows the old state while the data reloads, then the new one
+  (Liam saw it on Approve/Reject). Never change the cursor. **The await only waits because
+  `src/router.tsx` sets `defaultStaleReloadMode: 'blocking'`**: TanStack's default
+  ('background') resolves `invalidate()` at once and reloads behind it (measured on the dev
+  server: 8ms vs the data at 69ms), so the first fix did nothing. `tests/router-refresh.test.ts`
+  keeps the setting.
+- **Every button that waits spins, stays disabled, and keeps spinning until the page shows the
+  result** (Liam, 2026-12-07, iPhone: "lack of user feedback seems to be a pattern throughout
+  … it's very important"). Wrap the label in `<Busy on={working}>…</Busy>`
+  (`src/components/Spinner.tsx`), which adds the spinner without touching the button's
+  classes. A dialog's `onDone`/`onChanged` is typed `() => void | Promise<unknown>` and
+  **awaited** in the child; the parent passes `async () => { await router.invalidate();
+  setOpen(false) }`. With two buttons in one row (Approve/Decline), key the working state by
+  button so only the pressed one spins. Labels use `…`, never `...`.
+  `tests/busy-buttons.test.ts` fails on a file with an "…ing…" label and no spinner
+  (mutation-checked).
+- **A thin bar along the top edge while the next page loads** (`NavigationProgress`, in
+  `__root.tsx`, 2026-12-07). Fixed, 3px, `bg-brand`, over the page, so nothing shifts. It shows
+  only when the location is changing (`isLoading` and `location.href !==
+  resolvedLocation.href`), so a same-page `invalidate()` leaves it to the button's spinner, and
+  only after 150ms, so an instant page never flashes it. Reduced motion: a still bar. Checked
+  2026-12-07 with server functions slowed to 1.5s: there during, gone after, `main` unmoved.
 - UI is hand-written Tailwind v4 with Lucide icons; there is no component library (shadcn/ui was removed). `src/lib/utils.ts` exports a `cn()` (clsx + tailwind-merge) helper for conditional classNames.
 - **Colours come from named tokens in `src/index.css`, never raw greys or hex values.** Use the semantic classes — `bg-page`, `bg-surface` (cards/popovers), `bg-subtle` (chips, hover fills), `border-line`, `text-ink` (main text, also the body default), `text-muted` (secondary text), `bg-brand` / `text-on-brand` — and fall back to the palette (`pine-*`, `cream-*`, `ink-*`) only for a deliberate one-off. Exceptions: text/overlays sitting on photos or the homepage video stay `white`/`black`, and `src/components/admin/*` keeps its own neutral greys inside `.admin-shell`.
 - **No `tabular-nums` on guest-facing prices or times.** Mona Sans's tabular figures carry a
@@ -31,6 +55,43 @@ paths:
   `/trips/$bookingId/photos` and `/trips/$bookingId/receipt` live outside `/admin`, so without
   it an admin lands in the cream guest theme mid-admin-session. The class redefines the colour
   tokens, so it is the entire fix.
+- **One colour per trip state, everywhere** (Liam approved a devtools preview, 2026-12-08):
+  `TRIP_PHASE_COLORS` / `TripPhaseBadge` in `src/components/trip/TripPhaseBadge.tsx`. Pine
+  Tint for upcoming and in progress, `bg-subtle` for completed, Alert Tint/Red for canceled,
+  amber for awaiting payment. Used by the guest trip page's badge, the owners' reservation
+  page, a customer's trip list and the Booked/History cards (`TripCard`). Before, each page
+  picked its own: completed was blue on one and grey on the next, and an in-progress trip
+  was red on the owners' pages. A new place that colours a trip's state uses this map.
+  Readiness chips (`OWNER_READINESS_LABEL`) and the Turo/Bluefin source chip are separate.
+- **Never read `localStorage`, `sessionStorage` or `window` during a component's first
+  render.** The server can't see them, so the browser's first render differs from the
+  server's HTML. React reports "Hydration failed" and rebuilds the whole page in the
+  browser. `AdminSidebar`'s saved open sections and collapsed state did this on every owners'
+  page load with a section left open, until 2026-12-08. Start from a value the server can
+  compute too (the sidebar uses the current page's section) and read storage in a
+  `useEffect`; `contact.tsx` and `ExtensionRequestModal` do the same. Write back only after
+  the read, or mounting overwrites the saved value.
+- **Each item in a `.map()` gets a `key`.** The Booked and History tabs' date groups had none
+  until 2026-12-08 (`key={group.dateKey}`).
+- **"Canceled", one L, everywhere** (Liam, 2026-12-08: "there should not be two"): pages,
+  emails, errors, code and comments; "canceling" likewise. It matches the status value and
+  Stripe. "Cancellation" is the same in both spellings. `tests/spelling.test.ts` fails on
+  "cancelled"/"cancelling" in `src`; only `turo-email.ts` is exempt, because it matches Turo's
+  own identifiers (`CancelledReservationOwner`) letter for letter. Never "fix" those.
+- **Both trip pages put the status card first on a phone** (`order-1 lg:order-2` on the right
+  column). The guest page always did; the owners' reservation page didn't until the
+  2026-12-07 critique, so on a phone every owner action and the guest's contact card sat below
+  sixteen sections. Order by the moment someone opens the page: **the guest's lockbox code is in
+  the status card** (it was only in Messages, the last section), and **Insurance & agreement
+  leads the owners' left column while it waits on them** (`verifying` or overdue). The guest's
+  phone and email there are real `tel:`/`sms:`/`mailto:` links. **On the guest page the
+  insurance card is at the top only while something's left** (send, sign, or our check;
+  `requirementsCardShown`). Once ready it becomes "Insurance & agreement" in the list, above
+  Protection options (`TripInsuranceSummary`), and "Ready for pickup" shows only until the
+  trip starts (Liam, 2026-12-08, previewed first). Until then the verified card sat above the
+  lockbox code all trip long, beside "In progress · Ready for pickup". The full critique (scores,
+  the open P2s such as grouping the sections) is in `.impeccable/critique/`, git-ignored, on
+  Liam's machine only.
 - **`src/components/trip/*` is shared by the guest trip page and the admin reservation page.**
   `.admin-shell` in `src/index.css` redefines `--color-surface/-subtle/-line/-ink/-muted`, so a
   component written with the semantic tokens re-themes to the admin greys for free — sharing

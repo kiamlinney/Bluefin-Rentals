@@ -15,6 +15,7 @@ import {
     todayInBusinessTz,
 } from '@/lib/pricing.ts'
 import { cn } from '@/lib/utils.ts'
+import { Spinner } from '@/components/Spinner.tsx'
 
 // What a caller may hand us as a starting value. Dates arrive from the URL as
 // 'YYYY-MM-DD' keys, so strings are accepted alongside real Dates; times are
@@ -166,22 +167,34 @@ export function SearchBar({
         setFocus('start')
     }
 
-    function handleSearch() {
-        if (!start || !end) return
-        setOpen(null)
+    // While the results load. The pressed Search button spins and reads
+    // "Searching…", the phone sheet stays open until the results are in, and
+    // the bar's own button is disabled with a spinner too (Liam, 2026-12-07,
+    // on an iPhone: the sheet closed at once onto the old page, and he thought
+    // he had to press the bar's Search as well).
+    const [searching, setSearching] = useState(false)
+
+    async function handleSearch() {
+        if (!start || !end || searching) return
+        setSearching(true)
         // Navigate with URL as the source of truth. Bare 'YYYY-MM-DD' keys
         // rather than toISOString(): a full UTC instant shifts the calendar day
         // by one for anyone west of Greenwich, and the car page has to read
         // these back as the days the customer actually clicked.
-        navigate({
-            to: '/fleet',
-            search: () => ({
-                start: toDateKey(start),
-                end: toDateKey(end),
-                startTime: startTime || undefined,
-                endTime: endTime || undefined,
-            }),
-        })
+        try {
+            await navigate({
+                to: '/fleet',
+                search: () => ({
+                    start: toDateKey(start),
+                    end: toDateKey(end),
+                    startTime: startTime || undefined,
+                    endTime: endTime || undefined,
+                }),
+            })
+        } finally {
+            setSearching(false)
+            setOpen(null)
+        }
     }
 
     const datesOpen = open === 'dates'
@@ -332,7 +345,7 @@ export function SearchBar({
                             </button>
                             <button
                                 type="button"
-                                disabled={!canSearch}
+                                disabled={!canSearch || searching}
                                 onClick={handleSearch}
                                 className={cn(
                                     'h-12 flex-1 max-w-56 rounded-full flex items-center justify-center gap-2 font-semibold',
@@ -341,8 +354,8 @@ export function SearchBar({
                                         : 'bg-cream-300 text-muted cursor-not-allowed',
                                 )}
                             >
-                                <Search aria-hidden size={18} strokeWidth={2.5} />
-                                {canSearch ? 'Search' : start ? 'Pick a return date' : 'Pick your dates'}
+                                {searching ? <Spinner size={18} /> : <Search aria-hidden size={18} strokeWidth={2.5} />}
+                                {searching ? 'Searching…' : canSearch ? 'Search' : start ? 'Pick a return date' : 'Pick your dates'}
                             </button>
                         </div>
                     </div>
@@ -372,27 +385,28 @@ export function SearchBar({
             <div className="pr-1.5 pl-1 sm:pr-2 flex items-center justify-center">
                 <button
                     type="button"
-                    disabled={!canSearch}
+                    disabled={!canSearch || searching}
                     onClick={handleSearch}
                     className={cn(
                         'hidden sm:flex h-12 w-12 rounded-full items-center justify-center transition-transform shadow-md',
                         // Near-white text on the
                         // light disabled fill was barely readable.
                         canSearch
-                            ? 'bg-brand text-on-brand hover:bg-pine-800 hover:scale-101 cursor-pointer'
+                            ? 'bg-brand text-on-brand hover:bg-pine-800 hover:scale-101 cursor-pointer disabled:hover:scale-100'
                             : 'bg-cream-300 text-muted cursor-not-allowed',
                     )}
                 >
-                    <Search size={18} strokeWidth={2.5} />
-                    <span className="sr-only">Search</span>
+                    {searching ? <Spinner size={18} /> : <Search size={18} strokeWidth={2.5} />}
+                    <span className="sr-only">{searching ? 'Searching…' : 'Search'}</span>
                 </button>
                 <button
                     type="button"
+                    disabled={searching}
                     onClick={() => (canSearch ? handleSearch() : toggleDates('start'))}
                     className="sm:hidden h-12 w-12 rounded-full flex items-center justify-center bg-brand text-on-brand shadow-md cursor-pointer"
                 >
-                    <Search size={18} strokeWidth={2.5} />
-                    <span className="sr-only">{canSearch ? 'Search' : 'Add dates'}</span>
+                    {searching ? <Spinner size={18} /> : <Search size={18} strokeWidth={2.5} />}
+                    <span className="sr-only">{searching ? 'Searching…' : canSearch ? 'Search' : 'Add dates'}</span>
                 </button>
             </div>
         </div>

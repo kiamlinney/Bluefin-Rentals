@@ -25,6 +25,14 @@ import {
 } from './identity.server'
 import { normalizeLicense, type BlockRow } from './blocks.ts'
 import {
+    INSURANCE_SELECT,
+    insuranceDocumentLinks,
+    type InsuranceDocumentLink,
+    type InsuranceRow,
+} from './trip-requirements.server'
+import { signedAgreementUrls } from './rental-agreement.server'
+import { currentInsurance } from './trip-requirements'
+import {
     MAX_NOTE_LENGTH,
     normalizeTags,
     summarizeCustomerMoney,
@@ -87,7 +95,61 @@ export type CustomerTrip = {
     refunded_amount: number | null
     canceled_by: string | null
     pickup_location: string | null
+    insurance_id: string | null
     cars: { id: number; make: string; model: string; year: number } | null
+}
+
+/** One proof of insurance the customer sent, with everything we know about it. */
+export type CustomerInsurance = {
+    id: string
+    company: string
+    /** In full: the CRM is owners only. */
+    policyNumber: string
+    contactName: string | null
+    contactPhone: string
+    proofKind: 'declarations' | 'card'
+    status: 'submitted' | 'verified' | 'rejected'
+    rejectionReason: string | null
+    /** Entered by whoever verified it. */
+    policyEndDate: string | null
+    submittedAt: string
+    /** Set when someone other than the customer added it (one of us). */
+    submittedByName: string | null
+    reviewedAt: string | null
+    reviewedByName: string | null
+    /** Short-lived links (10 minutes); reloading the page makes new ones. */
+    documents: InsuranceDocumentLink[]
+    /** Their trips that used this policy, newest first. */
+    tripIds: string[]
+    /** Their newest submission (currentInsurance). Every earlier one is replaced. */
+    current: boolean
+}
+
+/** A trip's rental agreement this customer signed, as the renter or as a driver. */
+export type CustomerAgreement = {
+    bookingId: string
+    role: 'renter' | 'driver'
+    car: string | null
+    tripStart: string | null
+    /** The renter, when this customer signed as a driver on someone else's trip. */
+    renter: { id: string; name: string | null } | null
+    signedAt: string | null
+    signedName: string | null
+    /** The trip's current version, with every signature on it. */
+    currentUrl: string | null
+    versions: number
+}
+
+/** A trip this customer was added to as an additional driver. */
+export type CustomerDriverTrip = {
+    bookingId: string
+    renter: { id: string; name: string | null } | null
+    car: string | null
+    start: string
+    end: string
+    status: string
+    invitedAt: string | null
+    acceptedAt: string | null
 }
 
 export type CustomerNote = { id: string; body: string; createdAt: string; authorName: string | null }
@@ -118,6 +180,9 @@ export type CustomerDetail = {
         stripeCustomerUrl: string | null
     }
     identity: CustomerIdentity | null
+    insurance: CustomerInsurance[]
+    agreements: CustomerAgreement[]
+    drivingOn: CustomerDriverTrip[]
     trips: CustomerTrip[]
     money: CustomerMoney
     reviews: { id: string; rating: number; body: string; createdAt: string; removedAt: string | null; car: string | null }[]
@@ -145,6 +210,118 @@ async function namesFor(admin: Admin, ids: (string | null | undefined)[]): Promi
 async function assertCustomerExists(admin: Admin, userId: string) {
     const { data } = await admin.from('profiles').select('id').eq('id', userId).maybeSingle()
     if (!data) throw new Error('Customer not found')
+}
+
+const carName = (c: any) => (c ? `${c.make} ${c.model} ${c.year}` : null)
+
+/**
+ * Everything from the insurance step about one person: every proof of
+ * insurance they sent (the files too), every rental agreement they signed,
+ * and the trips they were a driver on.
+ */
+async function loadCustomerPaperwork(admin: Admin, userId: string, trips: CustomerTrip[]) {
+    const [insuranceRes, signedRes, driverRes] = await Promise.all([
+        admin.from('customer_insurance').select(`${INSURANCE_SELECT}, submitted_by`).eq('user_id', userId)
+            .order('created_at', { ascending: false }),
+        admin.from('rental_agreements').select('booking_id, role, signed_at, signed_name, created_at')
+            .eq('signer_user_id', userId).eq('kind', 'signed').order('created_at', { ascending: false }),
+        admin.from('booking_additional_drivers').select('booking_id, invite_sent_at, accepted_at, created_at')
+            .eq('user_id', userId),
+    ])
+    for (const r of [insuranceRes, signedRes, driverRes]) if (r.error) throw new Error(r.error.message)
+    const submissions = (insuranceRes.data ?? []) as unknown as (InsuranceRow & { submitted_by: string | null })[]
+    const signatures = (signedRes.data ?? []) as { booking_id: string; role: 'renter' | 'driver'; signed_at: string | null; signed_name: string | null; created_at: string }[]
+    const driverRows = (driverRes.data ?? []) as { booking_id: string; invite_sent_at: string | null; accepted_at: string | null; created_at: string }[]
+
+    // Trips that aren't theirs: the ones they drove or signed on as a driver.
+    const own = new Map(trips.map(t => [t.id, t]))
+    const otherIds = [...new Set([...driverRows.map(d => d.booking_id), ...signatures.map(s => s.booking_id)])]
+        .filter(id => !own.has(id))
+    const { data: others, error: othersError } = otherIds.length
+        ? await admin.from('bookings').select('id, user_id, status, start_time, end_time, cars(make, model, year)').in('id', otherIds)
+        : { data: [], error: null }
+    if (othersError) throw new Error(othersError.message)
+    const otherTrips = new Map((others ?? []).map((b: any) => [b.id as string, b]))
+
+    // Each signed trip's current version: the newest row, every signature on it.
+    const signedTripIds = [...new Set(signatures.map(s => s.booking_id))]
+    const { data: versions, error: versionsError } = signedTripIds.length
+        ? await admin.from('rental_agreements').select('booking_id, pdf_path, created_at').in('booking_id', signedTripIds)
+            .order('created_at', { ascending: true })
+        : { data: [], error: null }
+    if (versionsError) throw new Error(versionsError.message)
+    const versionsByTrip = new Map<string, { pdf_path: string }[]>()
+    for (const v of (versions ?? []) as { booking_id: string; pdf_path: string }[]) {
+        versionsByTrip.set(v.booking_id, [...(versionsByTrip.get(v.booking_id) ?? []), v])
+    }
+    const currentPath = (bookingId: string) => versionsByTrip.get(bookingId)?.at(-1)?.pdf_path ?? null
+    const urls = await signedAgreementUrls(admin, signedTripIds.flatMap(id => currentPath(id) ?? []))
+
+    const names = await namesFor(admin, [
+        ...submissions.flatMap(s => [s.reviewed_by, s.submitted_by !== userId ? s.submitted_by : null]),
+        ...[...otherTrips.values()].map((b: any) => b.user_id),
+    ])
+    const renterOf = (bookingId: string) => {
+        const b = otherTrips.get(bookingId)
+        return b?.user_id ? { id: b.user_id as string, name: names.get(b.user_id) ?? null } : null
+    }
+
+    const currentId = currentInsurance(submissions)?.id ?? null
+    const insurance: CustomerInsurance[] = await Promise.all(submissions.map(async s => ({
+        id: s.id,
+        company: s.company,
+        policyNumber: s.policy_number,
+        contactName: s.contact_name,
+        contactPhone: s.contact_phone,
+        proofKind: s.proof_kind,
+        status: s.status,
+        rejectionReason: s.rejection_reason,
+        policyEndDate: s.policy_end_date,
+        submittedAt: s.created_at,
+        submittedByName: s.submitted_by && s.submitted_by !== userId ? names.get(s.submitted_by) ?? 'One of us' : null,
+        reviewedAt: s.reviewed_at,
+        reviewedByName: s.reviewed_by ? names.get(s.reviewed_by) ?? null : null,
+        documents: await insuranceDocumentLinks(admin, s),
+        tripIds: trips.filter(t => t.insurance_id === s.id).map(t => t.id),
+        current: s.id === currentId,
+    })))
+
+    // One line per trip: their latest signature on it.
+    const seen = new Set<string>()
+    const agreements: CustomerAgreement[] = signatures.flatMap(s => {
+        if (seen.has(s.booking_id)) return []
+        seen.add(s.booking_id)
+        const trip: any = own.get(s.booking_id) ?? otherTrips.get(s.booking_id)
+        const path = currentPath(s.booking_id)
+        return [{
+            bookingId: s.booking_id,
+            role: s.role,
+            car: carName(trip?.cars),
+            tripStart: trip?.start_time ?? null,
+            renter: own.has(s.booking_id) ? null : renterOf(s.booking_id),
+            signedAt: s.signed_at ?? s.created_at,
+            signedName: s.signed_name,
+            currentUrl: path ? urls.get(path) ?? null : null,
+            versions: versionsByTrip.get(s.booking_id)?.length ?? 0,
+        }]
+    })
+
+    const drivingOn: CustomerDriverTrip[] = driverRows.flatMap(d => {
+        const b: any = otherTrips.get(d.booking_id) ?? own.get(d.booking_id)
+        if (!b) return []
+        return [{
+            bookingId: d.booking_id,
+            renter: renterOf(d.booking_id),
+            car: carName(b.cars),
+            start: b.start_time,
+            end: b.end_time,
+            status: b.status,
+            invitedAt: d.invite_sent_at ?? d.created_at,
+            acceptedAt: d.accepted_at,
+        }]
+    }).sort((a, b) => b.start.localeCompare(a.start))
+
+    return { insurance, agreements, drivingOn }
 }
 
 // ── The list ─────────────────────────────────────────────────────────────────
@@ -247,7 +424,7 @@ export const getCustomer = createServerFn({ method: 'GET' })
         const [identityRes, tripsRes, reviewsRes, notesRes, tagsRes, allTagsRes, historyRes] = await Promise.all([
             admin.from('customer_identities').select('*').eq('user_id', userId).maybeSingle(),
             admin.from('bookings')
-                .select('id, status, start_time, end_time, created_at, total_price, refunded_amount, canceled_by, pickup_location, cars(id, make, model, year)')
+                .select('id, status, start_time, end_time, created_at, total_price, refunded_amount, canceled_by, pickup_location, insurance_id, cars(id, make, model, year)')
                 .eq('user_id', userId)
                 .order('start_time', { ascending: false }),
             admin.from('reviews').select('id, rating, body, created_at, removed_at, cars(make, model, year)').eq('user_id', userId)
@@ -294,7 +471,7 @@ export const getCustomer = createServerFn({ method: 'GET' })
             viaAccount: b.user_id && b.user_id !== userId ? { id: b.user_id, name: names.get(b.user_id) ?? null } : null,
         })
 
-        const carName = (c: any) => (c ? `${c.make} ${c.model} ${c.year}` : null)
+        const paperwork = await loadCustomerPaperwork(admin, userId, trips)
 
         return {
             profile: {
@@ -334,6 +511,7 @@ export const getCustomer = createServerFn({ method: 'GET' })
                     sameLicense,
                 }
                 : null,
+            ...paperwork,
             trips,
             money: summarizeCustomerMoney(trips, (charges ?? []) as MoneyCharge[]),
             reviews: (reviewsRes.data ?? []).map((r: any) => ({

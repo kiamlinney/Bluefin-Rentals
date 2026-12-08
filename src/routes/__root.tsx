@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { getUserWithProfile } from "../lib/auth.ts";
 import { ALLOW_INDEXING } from "../lib/site.ts";
 import { NotFoundPage, RouteErrorPage } from "../components/ErrorPage.tsx";
+import { NavigationProgress } from "../components/NavigationProgress.tsx";
 import '../index.css'
 
 interface MyRouterContext {
@@ -65,6 +66,7 @@ function RootComponent() {
 
     return (
         <>
+            <NavigationProgress />
             <div className="flex min-h-svh flex-col">
                 {!isBareShell && <Navbar user={user}/>}
                 <main className="flex-1">

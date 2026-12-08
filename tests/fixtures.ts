@@ -7,6 +7,7 @@ import { calculateTripPrice, NO_PRICING_RULES } from '../src/lib/pricing'
 import { businessDateKey, businessWallClockTime } from '../src/lib/dates'
 import type { BookingRate } from '../src/lib/booking-rate'
 import type { Row } from './fakes/supabase'
+import { DEPOSIT_AMOUNT } from '../src/lib/deposit'
 
 export const GUEST = '00000000-0000-4000-8000-00000000000a'
 export const OTHER_GUEST = '00000000-0000-4000-8000-00000000000b'
@@ -156,18 +157,18 @@ export function paidExtension(booking: Row, amount: number, refundablePremium = 
     return { charge, intent, extension }
 }
 
-/** A $1,500 deposit hold on the card. */
+/** A deposit hold on the card, for DEPOSIT_AMOUNT (never a typed figure). */
 export function depositHold(booking: Row) {
-    const intent = h.stripe.seedIntent({ amount: 150000, status: 'requires_capture', capture_method: 'manual', metadata: { kind: 'deposit', bookingId: booking.id } })
-    const charge = ledgerRow(booking, { kind: 'deposit', amount: 1500, status: 'authorized', stripe_payment_intent_id: intent.id, initiated_by: 'system' })
+    const intent = h.stripe.seedIntent({ amount: Math.round(DEPOSIT_AMOUNT * 100), status: 'requires_capture', capture_method: 'manual', metadata: { kind: 'deposit', bookingId: booking.id } })
+    const charge = ledgerRow(booking, { kind: 'deposit', amount: DEPOSIT_AMOUNT, status: 'authorized', stripe_payment_intent_id: intent.id, initiated_by: 'system' })
     intent.metadata.chargeId = charge.id
     return { charge, intent }
 }
 
 /** A deposit hold the guest's bank still wants them to authenticate. */
 export function depositAwaiting3ds(booking: Row) {
-    const intent = h.stripe.seedIntent({ amount: 150000, status: 'requires_action', capture_method: 'manual', metadata: { kind: 'deposit', bookingId: booking.id } })
-    const charge = ledgerRow(booking, { kind: 'deposit', amount: 1500, status: 'requires_payment', stripe_payment_intent_id: intent.id, initiated_by: 'guest' })
+    const intent = h.stripe.seedIntent({ amount: Math.round(DEPOSIT_AMOUNT * 100), status: 'requires_action', capture_method: 'manual', metadata: { kind: 'deposit', bookingId: booking.id } })
+    const charge = ledgerRow(booking, { kind: 'deposit', amount: DEPOSIT_AMOUNT, status: 'requires_payment', stripe_payment_intent_id: intent.id, initiated_by: 'guest' })
     intent.metadata.chargeId = charge.id
     return { charge, intent }
 }
@@ -200,6 +201,26 @@ export function extensionRequest(booking: Row, amount = 80) {
         charge_id: charge.id,
     })
     return { charge, intent, extension }
+}
+
+/**
+ * The renter's insurance verified and the agreement signed, so the lockbox
+ * gate only waits on the deposit (trip-requirements.ts). Written straight into
+ * the database; tests/rental-agreement.test.ts covers getting there.
+ */
+export function readyTrip(booking: Row) {
+    const insurance = h.db.insert('customer_insurance', {
+        user_id: booking.user_id, company: 'Acme Mutual', policy_number: 'POL-1', contact_phone: '800-555-0100',
+        proof_kind: 'declarations', document_paths: [], status: 'verified', policy_end_date: '2099-01-01',
+        reviewed_at: booking.created_at,
+    })
+    h.db.find('bookings', booking.id)!.insurance_id = insurance.id
+    h.db.insert('rental_agreements', {
+        booking_id: booking.id, role: 'renter', signer_user_id: booking.user_id, kind: 'signed',
+        insurance_id: insurance.id, pdf_path: `bookings/${booking.id}/signed.pdf`, pdf_sha256: 'x', fields: {},
+        terms_version: 'test', signed_name: 'Gina Guest', signed_at: booking.created_at,
+    })
+    return insurance
 }
 
 export const chargeRow = (id: string) => h.db.find('booking_charges', id)!

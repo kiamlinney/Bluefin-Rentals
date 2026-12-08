@@ -5,8 +5,8 @@
 //
 // A plain script like its siblings: prints a table, exits non-zero on failure.
 // Every status a booking can hold is checked, because both bugs found on
-// 2026-10-06 were a status nobody had thought about: a cancelled trip that could
-// be confirmed again, and one that could be cancelled again.
+// 2026-10-06 were a status nobody had thought about: a canceled trip that could
+// be confirmed again, and one that could be canceled again.
 //
 // No network, no database, no Stripe.
 
@@ -48,7 +48,7 @@ console.log('\nA checkout payment succeeding (checkoutPaymentEffect)')
         pass(got === expected[status], `${status} -> ${expected[status]}`, got === expected[status] ? '' : `got ${got}`)
     }
     pass(!(CONFIRMABLE_BY_PAYMENT as readonly string[]).includes('canceled'),
-        'confirmBooking can never flip a cancelled trip back (canceled not confirmable)')
+        'confirmBooking can never flip a canceled trip back (canceled not confirmable)')
     pass(checkoutPaymentEffect('something-new') === 'leave', 'an unknown status is left alone')
 }
 
@@ -58,7 +58,7 @@ console.log('\nA deposit hold landing (depositHoldBelongs)')
         confirmed: true,
         completed: true,      // held through the inspection window
         pending: false,
-        canceled: false,      // cancelled while the hold was being placed
+        canceled: false,      // canceled while the hold was being placed
         expired: false,
         failed: false,
     }

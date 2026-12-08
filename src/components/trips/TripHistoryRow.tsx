@@ -2,10 +2,10 @@ import { Link } from '@tanstack/react-router'
 import { carMainImageUrl } from '@/lib/car-images.ts'
 import { formatBusinessDate } from '@/lib/dates.ts'
 
-// A finished or cancelled trip, in the History list.
+// A finished or canceled trip, in the History list.
 //
 // Compact on purpose: these are rows you scan, not cards you act on. The dates
-// are struck through for a cancelled trip, which says "this was going to happen
+// are struck through for a canceled trip, which says "this was going to happen
 // and didn't" without removing the information.
 
 const DATE_FORMAT = { month: 'short', day: 'numeric' } as const

@@ -22,6 +22,7 @@ import { getAdminCars } from '@/lib/db'
 import {
     addDays,
     dailyPrice,
+    dateKeyToLocalDate,
     dayMultiplier,
     daysBetween,
     DAY_ADJUSTMENT_LABEL,
@@ -40,6 +41,14 @@ import {
     primaryButtonClass,
     secondaryButtonClass,
 } from '@/components/trip/ModalShell'
+import { DatePicker } from '@/components/DatePicker'
+import { Busy } from '@/components/Spinner'
+
+function yearAgo(): Date {
+    const d = new Date()
+    d.setFullYear(d.getFullYear() - 1)
+    return d
+}
 
 // The automatic pricing rules: busy, slow and weekend multipliers on every
 // car's base price, and the busy and slow periods they apply to. The rule
@@ -220,7 +229,7 @@ function MultipliersCard({ rules, onChange }: { rules: PricingRulesAdmin; onChan
 
             <div className="mt-4 flex items-center gap-3">
                 <button type="button" className={primaryButtonClass} disabled={!dirty || saving} onClick={save}>
-                    {saving ? 'Saving…' : 'Save multipliers'}
+                    <Busy on={saving}>{saving ? 'Saving…' : 'Save multipliers'}</Busy>
                 </button>
                 {saved && !dirty && <span className="text-sm text-emerald-700">Saved</span>}
             </div>
@@ -363,7 +372,7 @@ function PeriodDialog({ editing, onClose, onSaved }: { editing: Editing; onClose
                 <>
                     <button type="button" className={secondaryButtonClass} disabled={saving} onClick={onClose}>Cancel</button>
                     <button type="button" className={primaryButtonClass} disabled={saving} onClick={submit}>
-                        {saving ? 'Saving…' : 'Save'}
+                        <Busy on={saving}>{saving ? 'Saving…' : 'Save'}</Busy>
                     </button>
                 </>
             }
@@ -399,14 +408,36 @@ function PeriodDialog({ editing, onClose, onSaved }: { editing: Editing; onClose
                 />
             </label>
             <div className="grid grid-cols-2 gap-3">
-                <label className="block text-sm">
+                {/* A year back, so an existing period that has started can
+                    still be edited; the calendar opens on today. */}
+                <div className="text-sm">
                     <span className="font-semibold text-ink">First day</span>
-                    <input type="date" value={form.startDate} onChange={e => set({ startDate: e.target.value })} className={cn(dialogInputClass, 'mt-1')} />
-                </label>
-                <label className="block text-sm">
+                    <div className="mt-1">
+                        <DatePicker
+                            value={form.startDate}
+                            onChange={v => set({ startDate: v })}
+                            ariaLabel="First day"
+                            sheetTitle="First day"
+                            minDate={yearAgo()}
+                            defaultMonth={new Date()}
+                            className={dialogInputClass}
+                        />
+                    </div>
+                </div>
+                <div className="text-sm">
                     <span className="font-semibold text-ink">Last day</span>
-                    <input type="date" value={form.endDate} min={form.startDate || undefined} onChange={e => set({ endDate: e.target.value })} className={cn(dialogInputClass, 'mt-1')} />
-                </label>
+                    <div className="mt-1">
+                        <DatePicker
+                            value={form.endDate}
+                            onChange={v => set({ endDate: v })}
+                            ariaLabel="Last day"
+                            sheetTitle="Last day"
+                            minDate={dateKeyToLocalDate(form.startDate) ?? yearAgo()}
+                            defaultMonth={dateKeyToLocalDate(form.startDate) ?? new Date()}
+                            className={dialogInputClass}
+                        />
+                    </div>
+                </div>
             </div>
             <p className="text-xs text-muted">Both days included. Periods can’t overlap.</p>
             <DialogError message={error} />

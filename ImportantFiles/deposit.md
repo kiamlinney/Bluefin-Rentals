@@ -50,9 +50,13 @@ hold can't be placed until the guest adds a credit card. After the trip the hold
   never sees the code on the trip page, in an email, or through a direct server call
   without one. You always see it.
   → `src/lib/lockbox.server.ts#guestLockboxCode`
-- The code is emailed in the **"Your security hold is placed"** email. The booking
-  confirmation email only carries it when the hold is already in place, i.e. for trips
-  booked within a day of pickup.
+- **Since 2026-12-03 it is also withheld until the trip is ready**: the renter's insurance
+  verified by you and the rental agreement signed (decisions-log 94). The code goes out once,
+  in whichever email opens the gate last: the hold email (subject "Your {car} is ready") when
+  the trip was already ready, or "You're all set" on approval when the hold was already in.
+  The booking confirmation email never carries it now. For a trip booked within a day, that
+  confirmation email also covers the hold (decisions-log 98), so no separate hold email goes
+  out. See `rental-agreement.md`.
 
 ## Long trips
 
@@ -104,6 +108,10 @@ Card holds saved through Link don't get extended authorization; they renew more 
 
 ## After the trip
 
+- **The return check** (reservation page, "Pickup & return checks", decisions-log 100) ends
+  with **"All good: release the hold"** or **"Keep the hold, there's a problem"**. They are the
+  same release and Keep holding as below, emails included, recorded together with the
+  odometer, fuel and damage. → `src/lib/inspection.server.ts#recordInspection`
 - **Release after inspection** (reservation page, **Release**): the usual case, often the
   same day the car comes back. The guest is emailed.
   → `src/lib/payments.ts#releaseTripDeposit`
@@ -150,6 +158,5 @@ listed in [payments-overview.md](payments-overview.md).
 
 ## Open questions for you
 
-- Whether to refuse prepaid cards for the deposit (they often can't hold $1,500). Not
-  implemented; say if you want it.
-- The amount itself, once you've settled on it.
+None open. Prepaid and debit cards are refused and the amount is
+<!-- const:DEPOSIT_AMOUNT -->$250<!-- /const --> (both decided 2026-12-03, decisions-log 92–93).

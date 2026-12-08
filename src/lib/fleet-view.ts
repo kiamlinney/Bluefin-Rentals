@@ -160,7 +160,7 @@ export type VehicleTripStatus<T extends TripSpan = TripSpan> =
 /**
  * The one line a vehicle card shows: on a trip now, else the next trip, else
  * the last one. Pass only trips that really hold the car (confirmed or
- * completed Bluefin trips, Turo trips), not cancelled ones.
+ * completed Bluefin trips, Turo trips), not canceled ones.
  */
 export function vehicleTripStatus<T extends TripSpan>(trips: readonly T[], now: Date = new Date()): VehicleTripStatus<T> {
     const t = now.getTime()
@@ -199,7 +199,7 @@ export type TripCount = {
  * moment is added from turo_bookings, and every completed Bluefin trip is
  * added. A Turo trip that had already ended was in the number entered, so it
  * isn't counted again, and one still under way then is counted when it ends.
- * Cancelled Turo trips are deleted from turo_bookings, so they never count.
+ * Canceled Turo trips are deleted from turo_bookings, so they never count.
  *
  * Until the Turo count is entered, it's Bluefin trips only: adding the Turo
  * trips we happen to have synced would give a number that's neither.

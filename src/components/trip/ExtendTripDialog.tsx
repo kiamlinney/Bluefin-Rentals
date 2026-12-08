@@ -8,6 +8,9 @@ import { displayTaxLines } from '@/lib/tax'
 import { businessDateKey, formatBusinessDateTime, formatMinutesOfDay } from '@/lib/dates'
 import { DialogError, ModalShell, Money, dialogInputClass, primaryButtonClass, secondaryButtonClass } from './ModalShell'
 import { OwnerChargeWarning } from '@/components/admin/OwnerChargeWarning'
+import { DatePicker } from '@/components/DatePicker'
+import { dateKeyToLocalDate } from '@/lib/pricing'
+import { Busy } from '@/components/Spinner'
 
 // Extending a trip (ImportantFiles/extensions.md).
 //
@@ -41,7 +44,8 @@ export function ExtendTripDialog({
      */
     forGuest?: { name: string }
     onClose: () => void
-    onDone: (message: string) => void
+    /** Awaited: the button keeps spinning until the page has refreshed. */
+    onDone: (message: string) => void | Promise<unknown>
 }) {
     const minDate = useMemo(() => businessDateKey(currentEnd), [currentEnd])
     const [date, setDate] = useState(minDate)
@@ -95,7 +99,7 @@ export function ExtendTripDialog({
                 if (forGuest) {
                     // Off-session: the guest has already been emailed a pay link.
                     // The pay page is theirs to use, not ours.
-                    onDone(`${forGuest.name}'s card was declined (${result.error}). They've been emailed a link to pay, and the added time is held for an hour.`)
+                    await onDone(`${forGuest.name}'s card was declined (${result.error}). They've been emailed a link to pay, and the added time is held for an hour.`)
                     return
                 }
                 if (extension.charge_id) setPayLinkChargeId(extension.charge_id)
@@ -103,16 +107,17 @@ export function ExtendTripDialog({
             }
 
             const newEnd = formatBusinessDateTime(extension.to_end_time)
+            // Awaited: the button spins until the page shows the new end.
             if (forGuest) {
-                onDone(extension.status === 'confirmed'
+                await onDone(extension.status === 'confirmed'
                     ? `Extended. The trip now ends ${newEnd}, and ${forGuest.name} has been emailed.`
                     : 'The extension is being processed. This page will update.')
             } else if (extension.status === 'confirmed') {
-                onDone(`Your trip now ends ${newEnd}.`)
+                await onDone(`Your trip now ends ${newEnd}.`)
             } else if (extension.status === 'requested') {
-                onDone(`Request sent. Your card is held for $${Number(extension.amount).toFixed(2)} until Bluefin answers; nothing is charged if they decline.`)
+                await onDone(`Request sent. Your card is held for $${Number(extension.amount).toFixed(2)} until Bluefin answers; nothing is charged if they decline.`)
             } else {
-                onDone('Your extension is being processed. This page will update.')
+                await onDone('Your extension is being processed. This page will update.')
             }
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'The extension did not go through.')
@@ -138,15 +143,17 @@ export function ExtendTripDialog({
                         disabled={!preview || quoting || working}
                         className={primaryButtonClass}
                     >
-                        {working
-                            ? 'Working…'
-                            : !preview
-                                ? 'Extend trip'
-                                : preview.mode === 'request'
-                                    ? `Request · hold $${preview.total.toFixed(2)}`
-                                    : preview.total > 0
-                                        ? `Extend · ${forGuest ? 'charge' : 'pay'} $${preview.total.toFixed(2)}`
-                                        : 'Extend · no charge'}
+                        <Busy on={working}>
+                            {working
+                                ? 'Working…'
+                                : !preview
+                                    ? 'Extend trip'
+                                    : preview.mode === 'request'
+                                        ? `Request · hold $${preview.total.toFixed(2)}`
+                                        : preview.total > 0
+                                            ? `Extend · ${forGuest ? 'charge' : 'pay'} $${preview.total.toFixed(2)}`
+                                            : 'Extend · no charge'}
+                        </Busy>
                     </button>
                 </>
             }
@@ -165,17 +172,18 @@ export function ExtendTripDialog({
             )}
 
             <div className="grid grid-cols-2 gap-3">
-                <label className="block">
+                <div>
                     <span className="block text-sm font-semibold text-ink mb-1.5">Return date</span>
-                    <input
-                        type="date"
+                    <DatePicker
                         className={dialogInputClass}
-                        min={minDate}
+                        ariaLabel="Return date"
+                        sheetTitle="Return date"
+                        minDate={dateKeyToLocalDate(minDate) ?? undefined}
                         value={date}
-                        onChange={(e) => setDate(e.target.value)}
+                        onChange={setDate}
                         disabled={working}
                     />
-                </label>
+                </div>
                 <label className="block">
                     <span className="block text-sm font-semibold text-ink mb-1.5">Return time</span>
                     <select

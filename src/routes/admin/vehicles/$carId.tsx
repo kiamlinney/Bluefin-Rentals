@@ -38,6 +38,7 @@ import { money } from '@/lib/email-template'
 import { formatAverage } from '@/lib/reviews'
 import { cn } from '@/lib/utils'
 import { ListingBadge, vehicleStatusText } from '@/components/admin/VehicleStatus'
+import { Busy } from '@/components/Spinner'
 import {
     DialogError,
     ModalShell,
@@ -259,7 +260,7 @@ function ListingDialog({
                 <>
                     <button type="button" className={secondaryButtonClass} disabled={working} onClick={onClose}>Cancel</button>
                     <button type="button" className={primaryButtonClass} disabled={working} onClick={submit}>
-                        {working ? 'Saving…' : listed ? 'Unlist' : 'List'}
+                        <Busy on={working} size={14}>{working ? 'Saving…' : listed ? 'Unlist' : 'List'}</Busy>
                     </button>
                 </>
             }
@@ -267,7 +268,7 @@ function ListingDialog({
             {listed ? (
                 <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink">
                     <li>Guests can’t book it. Its page stays up and says it isn’t available.</li>
-                    <li>Any checkout in progress on this car is cancelled, so it can’t be paid.</li>
+                    <li>Any checkout in progress on this car is canceled, so it can’t be paid.</li>
                     <li>
                         Trips already booked are not changed.
                         {upcoming.length > 0 && ' Cancel or move any of these from its reservation page:'}
@@ -428,7 +429,7 @@ function PricingCard({
 
             <div className="mt-4 flex items-center gap-3">
                 <button type="button" className={primaryButtonClass} disabled={!dirty || saving} onClick={save}>
-                    {saving ? 'Saving…' : 'Save prices'}
+                    <Busy on={saving}>{saving ? 'Saving…' : 'Save prices'}</Busy>
                 </button>
                 {dirty && !saving && (
                     <button type="button" className="text-sm underline cursor-pointer" onClick={() => { setPrice(storedPrice); setFee(storedFee); setError(null) }}>
@@ -484,7 +485,7 @@ function LockboxCard({ vehicle: v, onChange }: { vehicle: VehicleDetail; onChang
                         autoFocus
                     />
                     <button type="button" className={primaryButtonClass} disabled={saving} onClick={submit}>
-                        {saving ? 'Saving…' : 'Save'}
+                        <Busy on={saving}>{saving ? 'Saving…' : 'Save'}</Busy>
                     </button>
                     <button type="button" className={secondaryButtonClass} disabled={saving} onClick={() => setEditing(false)}>
                         Cancel
@@ -504,7 +505,7 @@ function LockboxCard({ vehicle: v, onChange }: { vehicle: VehicleDetail; onChang
 
 // ── Trips ────────────────────────────────────────────────────────────────────
 
-const TRIP_TABS = { all: 'All', upcoming: 'Upcoming', past: 'Past', canceled: 'Cancelled' } as const
+const TRIP_TABS = { all: 'All', upcoming: 'Upcoming', past: 'Past', canceled: 'Canceled' } as const
 type TripTab = keyof typeof TRIP_TABS
 
 function tabOf(t: VehicleTrip, now: number): Exclude<TripTab, 'all'> {

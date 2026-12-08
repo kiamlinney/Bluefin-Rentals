@@ -4,6 +4,7 @@ import { Menu, X } from "lucide-react";
 import { logoutUser } from "@/lib/auth.ts";
 import { cn } from "@/lib/utils.ts";
 import { NAV_HEIGHT } from "@/lib/layout.ts";
+import { Busy } from "@/components/Spinner.tsx";
 
 const navLinks = [
     { name: "fleet", to: "/fleet" },
@@ -137,15 +138,19 @@ const Navbar = ({ user }: { user: any | null }) => {
         setAccountOpen(false);
     };
 
+    const [loggingOut, setLoggingOut] = useState(false);
+    // The menu stays open, its button spinning, until the signed-out page is up.
     const handleLogout = async () => {
+        setLoggingOut(true);
         try {
             await logoutUser();
             await router.invalidate();
+            await router.navigate({ to: "/" });
             closeMenus();
-            router.navigate({ to: "/" });
-
         } catch (err) {
             console.error("Logout failed:", err);
+        } finally {
+            setLoggingOut(false);
         }
     }
 
@@ -228,9 +233,10 @@ const Navbar = ({ user }: { user: any | null }) => {
                                 <button
                                     type="button"
                                     onClick={handleLogout}
+                                    disabled={loggingOut}
                                     className="w-full text-left block px-4 py-2 text-sm text-red-600 hover:bg-red-50 cursor-pointer"
                                 >
-                                    Log Out
+                                    <Busy on={loggingOut} size={14}>{loggingOut ? 'Logging out…' : 'Log Out'}</Busy>
                                 </button>
                             </div>
                         )}
@@ -309,9 +315,10 @@ const Navbar = ({ user }: { user: any | null }) => {
                                 <button
                                     type="button"
                                     onClick={handleLogout}
+                                    disabled={loggingOut}
                                     className="block py-2 text-red-600 cursor-pointer"
                                 >
-                                    Log Out
+                                    <Busy on={loggingOut} size={14}>{loggingOut ? 'Logging out…' : 'Log Out'}</Busy>
                                 </button>
                             </>
                         ) : (

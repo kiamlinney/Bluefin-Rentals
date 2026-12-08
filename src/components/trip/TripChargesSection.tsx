@@ -15,6 +15,7 @@ import {
 } from '@/lib/charges'
 import { formatBusinessDateTime } from '@/lib/dates'
 import { TripSection } from './TripSection'
+import { Busy } from '@/components/Spinner'
 import {
     DialogError,
     ModalShell,
@@ -61,7 +62,8 @@ export function TripChargesSection({
      */
     charging?: boolean
     onChargingChange?: (open: boolean) => void
-    onChanged: () => void
+    /** The page's refresh; awaited, so a button spins until it's done. */
+    onChanged: () => void | Promise<unknown>
 }) {
     const [ownNewCharge, setOwnNewCharge] = useState(false)
     const newCharge = charging ?? ownNewCharge
@@ -157,14 +159,15 @@ export function TripChargesSection({
                     suggestedMileage={suggestedMileage}
                     taxContext={taxContext}
                     onClose={() => setNewCharge(false)}
-                    onDone={() => { setNewCharge(false); onChanged() }}
+                    onCharged={onChanged}
+                    onDone={() => setNewCharge(false)}
                 />
             )}
             {refunding && (
                 <RefundChargeDialog
                     charge={refunding}
                     onClose={() => setRefunding(null)}
-                    onDone={() => { setRefunding(null); onChanged() }}
+                    onDone={async () => { await onChanged(); setRefunding(null) }}
                 />
             )}
         </TripSection>
@@ -191,6 +194,7 @@ function NewChargeDialog({
     suggestedMileage,
     taxContext,
     onClose,
+    onCharged,
     onDone,
 }: {
     bookingId: string
@@ -198,6 +202,8 @@ function NewChargeDialog({
     suggestedMileage: { amount: number; description: string } | null
     taxContext?: TaxContext
     onClose: () => void
+    /** The page's refresh, awaited before the result shows, so Done closes onto the new charge. */
+    onCharged: () => void | Promise<unknown>
     onDone: () => void
 }) {
     const [category, setCategory] = useState<string>('')
@@ -238,6 +244,7 @@ function NewChargeDialog({
             const { charge, error: chargeError } = await createTripCharge({
                 data: { bookingId, category, description, amount: value },
             })
+            await onCharged()
             if (charge.status === 'succeeded') setResult(`Charged $${chargeTotal(charge).toFixed(2)} to the guest's card.`)
             else if (charge.status === 'requires_payment') setResult(`The card couldn't be charged${chargeError ? ` (${chargeError})` : ''}. The guest has been emailed a link to pay it.`)
             else setResult(`The charge is ${chargeStatusLabel(charge).toLowerCase()}.`)
@@ -265,7 +272,7 @@ function NewChargeDialog({
                 <>
                     <button type="button" className={secondaryButtonClass} disabled={working} onClick={() => setConfirming(false)}>Back</button>
                     <button type="button" className={primaryButtonClass} disabled={working} onClick={submit}>
-                        {working ? 'Charging…' : `Charge $${chargeTotalWithTax.toFixed(2)}`}
+                        <Busy on={working}>{working ? 'Charging…' : `Charge $${chargeTotalWithTax.toFixed(2)}`}</Busy>
                     </button>
                 </>
             ) : (
@@ -350,7 +357,8 @@ function RefundChargeDialog({
 }: {
     charge: ChargeRow
     onClose: () => void
-    onDone: () => void
+    /** Awaited: the button keeps spinning until the page has refreshed. */
+    onDone: () => void | Promise<unknown>
 }) {
     const refundable = Math.round((charge.amount_captured - charge.amount_refunded) * 100) / 100
     const [amount, setAmount] = useState(refundable.toFixed(2))
@@ -364,7 +372,7 @@ function RefundChargeDialog({
         setError(null)
         try {
             await refundTripCharge({ data: { chargeId: charge.id, amount: value, reason } })
-            onDone()
+            await onDone()
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'The refund failed.')
             setWorking(false)
@@ -385,7 +393,7 @@ function RefundChargeDialog({
                         disabled={working || !(value > 0 && value <= refundable)}
                         onClick={submit}
                     >
-                        {working ? 'Refunding…' : `Refund $${Number.isFinite(value) ? value.toFixed(2) : '0.00'}`}
+                        <Busy on={working}>{working ? 'Refunding…' : `Refund $${Number.isFinite(value) ? value.toFixed(2) : '0.00'}`}</Busy>
                     </button>
                 </>
             }

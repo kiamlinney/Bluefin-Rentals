@@ -10,16 +10,16 @@ type AdminClient = SupabaseClient<any, any, any>
 
 /**
  * Closes every checkout for this customer or this car that could still be
- * paid. Each one's PaymentIntent is cancelled, and a `pending` row is marked
+ * paid. Each one's PaymentIntent is canceled, and a `pending` row is marked
  * `expired`, the way cancelBooking discards a hold: no email.
  *
  * `expired` and `failed` rows are included because their intents stay payable.
  * The webhook revives either to `confirmed` when a late payment lands
  * (checkoutPaymentEffect). A cancel Stripe refuses (already succeeded or
- * already cancelled) is skipped: a payment that already succeeded is a trip,
+ * already canceled) is skipped: a payment that already succeeded is a trip,
  * and the owners decide about it like any other confirmed trip.
  *
- * Returns how many intents were cancelled.
+ * Returns how many intents were canceled.
  */
 export async function releaseOpenCheckouts(
     admin: AdminClient,

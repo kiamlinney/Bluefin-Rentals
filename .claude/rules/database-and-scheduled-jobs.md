@@ -100,7 +100,12 @@ That day about one sync in six failed on its first database read while both ran 
 has existed since 2026-12-01.
 - **Since laptop and Railway share one database, the scheduled sweep acts on every sandbox
   booking.** Never run the sweep by hand during a laptop rehearsal; the scheduled one would
-  race it.
+  race it. **And it runs the *deployed* code, which can be older than the laptop's.** During
+  Test 28 (2026-12-04, 8:07 PM, a :07 run) the live sweep placed a $1,500 hold on a test
+  booking and emailed about it, because the $250 change was committed but not pushed. A
+  hold placed at :07/:22/:37/:52 came from Railway. To rehearse unpushed money changes,
+  pause the job (`select cron.alter_job(4, active := false);`) and turn it back on after
+  deploying (`active := true`).
 - **Check a Vault entry by its name.** `vault.create_secret(value, name)` takes the value
   first. On 2026-12-03 the entry was first saved with the healthchecks.io URL as its name, so
   the job found no `payments_sweep_url` and its request had no address. It was fixed with

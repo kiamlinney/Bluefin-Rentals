@@ -51,6 +51,11 @@ vi.mock('../src/lib/supabase.server', () => ({
     getSupabaseServerClient: () => live(() => h.db.asUser()),
 }))
 
+// The signer's address and browser, recorded on a signed agreement.
+vi.mock('../src/lib/request-meta.server', () => ({
+    requestMeta: () => ({ ip: '203.0.113.7', userAgent: 'vitest' }),
+}))
+
 vi.mock('../src/lib/email', () => ({
     sendEmail: async (msg: { to: string; subject: string; text?: string; html?: string; priority?: 'high' }) => {
         if (h.failNextEmails > 0) {

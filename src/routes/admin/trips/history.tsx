@@ -93,7 +93,7 @@ function HistoryPage() {
                 ) : (
                     <div className="space-y-10">
                         {groups.map(group => (
-                            <section>
+                            <section key={group.dateKey}>
                                 <h2 className="text-base text-gray-700 mb-3">
                                     {group.dateLabel}
                                 </h2>

@@ -3,18 +3,19 @@ import { useMemo } from 'react'
 import { z } from 'zod'
 import { ChevronRight, Download } from 'lucide-react'
 import { getTaxSales } from '@/lib/payments'
-import { buildTaxMonths, buildTaxReport, taxReportCsv, type TaxMonth, type TaxPlace } from '@/lib/tax-report'
+import { buildSalesTotals, buildTaxMonths, buildTaxReport, salesTotalsCsv, taxReportCsv, type SalesTotals, type TaxMonth, type TaxPlace } from '@/lib/tax-report'
 import { isTopicOpen, parseTaxQuestions, type TaxQuestionTopic } from '@/lib/tax-questions'
-import { TAX_CONFIG_REVIEWED, TAX_JURISDICTIONS, formatTaxRate, isTaxJurisdiction } from '@/lib/tax'
+import { TAX_CONFIG_REVIEWED, formatTaxRate, taxJurisdictionName } from '@/lib/tax'
 import { todayInBusinessTz } from '@/lib/pricing'
 import { formatBusinessDate } from '@/lib/dates'
 import { roundMoney } from '@/lib/money'
 import taxTodo from '../../../../ImportantFiles/tax-todo.md?raw'
 
-// Tax collected and refunded, month by month — the figures a Minnesota sales tax
-// return is filed from (ImportantFiles/tax.md). Checkout tax comes from
+// Sales, tax collected and refunds, month by month — the figures a Minnesota
+// sales tax return is filed from (ImportantFiles/tax.md). Checkout tax comes from
 // each booking's frozen quote and later charges from the ledger, so these are
-// the amounts actually charged, not a recalculation.
+// the amounts actually charged, not a recalculation. Refunds come from Stripe
+// and count in the month they were given.
 //
 // Each month leads with what's owed and shows the taxes the way a receipt does
 // (sales tax, rental tax); the per-rate rows the return needs, which are also
@@ -27,7 +28,7 @@ export const Route = createFileRoute('/admin/business/tax-information')({
     loaderDeps: ({ search }) => ({ year: search.year }),
     loader: ({ deps }) => {
         const year = deps.year ?? Number(todayInBusinessTz().slice(0, 4))
-        return getTaxSales({ data: year }).then(sales => ({ year, sales }))
+        return getTaxSales({ data: year }).then(({ sales, refunds }) => ({ year, sales, refunds }))
     },
     component: TaxInformationPage,
 })
@@ -36,8 +37,7 @@ const QUESTIONS = parseTaxQuestions(taxTodo)
 
 const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
 
-const placeName = (jurisdiction: string) =>
-    isTaxJurisdiction(jurisdiction) ? TAX_JURISDICTIONS[jurisdiction].name : jurisdiction
+const placeName = taxJurisdictionName
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
@@ -47,24 +47,27 @@ function monthName(month: string): string {
 }
 
 function TaxInformationPage() {
-    const { year, sales } = Route.useLoaderData()
+    const { year, sales, refunds } = Route.useLoaderData()
     const navigate = useNavigate()
 
-    const rows = useMemo(() => buildTaxReport(sales), [sales])
-    const months = useMemo(() => buildTaxMonths(sales), [sales])
+    const rows = useMemo(() => buildTaxReport(sales, refunds), [sales, refunds])
+    const salesTotals = useMemo(() => buildSalesTotals(sales, refunds), [sales, refunds])
+    const months = useMemo(() => buildTaxMonths(sales, refunds), [sales, refunds])
     const collected = roundMoney(months.reduce((sum, m) => sum + m.collected, 0))
     const refunded = roundMoney(months.reduce((sum, m) => sum + m.refunded, 0))
     const owed = roundMoney(months.reduce((sum, m) => sum + m.owed, 0))
+    const netSales = roundMoney(salesTotals.reduce((sum, t) => sum + t.netSales, 0))
 
-    const download = () => {
-        const blob = new Blob([taxReportCsv(rows)], { type: 'text/csv' })
+    const download = (text: string, name: string) => {
+        const blob = new Blob([text], { type: 'text/csv' })
         const url = URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = `bluefin-tax-${year}.csv`
+        a.download = name
         a.click()
         URL.revokeObjectURL(url)
     }
+    const csvButton = 'inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-line text-sm font-semibold hover:bg-subtle transition-colors cursor-pointer disabled:opacity-50'
 
     return (
         <div className="py-8 md:py-16 px-4 md:px-8">
@@ -81,12 +84,21 @@ function TaxInformationPage() {
                         </select>
                         <button
                             type="button"
-                            onClick={download}
+                            onClick={() => download(salesTotalsCsv(salesTotals), `bluefin-sales-${year}.csv`)}
+                            disabled={salesTotals.length === 0}
+                            title="Gross sales, refunds, taxable and untaxed sales by month, for the return's sales lines"
+                            className={csvButton}
+                        >
+                            <Download size={16} /> Sales CSV
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => download(taxReportCsv(rows), `bluefin-tax-${year}.csv`)}
                             disabled={rows.length === 0}
                             title="The per-rate rows, for the tax return or the accountant"
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-line text-sm font-semibold hover:bg-subtle transition-colors cursor-pointer disabled:opacity-50"
+                            className={csvButton}
                         >
-                            <Download size={16} /> CSV
+                            <Download size={16} /> Tax CSV
                         </button>
                     </div>
                 </div>
@@ -110,6 +122,7 @@ function TaxInformationPage() {
                     </p>
                     <p className="text-sm text-gray-600">
                         Tax charged to customers {money(collected)}, minus {money(refunded)} given back in refunds.
+                        Sales after refunds, before tax: {money(netSales)}.
                     </p>
                     <details className="text-sm text-gray-700">
                         <summary className="cursor-pointer font-semibold text-gray-900">How to read this page</summary>
@@ -129,7 +142,13 @@ function TaxInformationPage() {
                             </li>
                             <li>
                                 A booking counts in the month it was made, and a later charge in the month it was
-                                paid. A refund lowers the month of the original booking, not the month it was given.
+                                paid. A refund counts in the month it was given, even when the booking was in an
+                                earlier month: that's how the state wants refunds reported.
+                            </li>
+                            <li>
+                                <strong>Gross sales</strong> are everything customers paid, before tax, including
+                                things that aren't taxed (damage, tolls, a kept deposit). The return asks for them
+                                as well as the taxed amount.
                             </li>
                             <li>
                                 Turo trips aren't here: Turo collected and paid that tax.
@@ -139,7 +158,7 @@ function TaxInformationPage() {
                 </section>
 
                 {months.length === 0 ? (
-                    <p className="text-gray-500">No taxed sales in {year}.</p>
+                    <p className="text-gray-500">No sales in {year}.</p>
                 ) : months.map(month => <MonthSection key={month.month} month={month} />)}
             </div>
         </div>
@@ -196,18 +215,21 @@ function MonthSection({ month }: { month: TaxMonth }) {
                     <p className="text-sm text-gray-600">
                         {plural(month.bookingCount, 'booking', 'bookings')}
                         {month.chargeCount > 0 && <> · {plural(month.chargeCount, 'later charge', 'later charges')}</>}
+                        {month.refunds.length > 0 && <> · {plural(month.refunds.length, 'refund', 'refunds')}</>}
                     </p>
                 </div>
                 <p className="font-bold text-gray-900">You owe {money(month.owed)}</p>
             </div>
 
-            <div className="divide-y divide-gray-100">
+            <SalesSummary totals={month.totals} />
+
+            <div className="divide-y divide-gray-100 border-t border-gray-100">
                 {month.places.map(place => <PlaceSummary key={place.jurisdiction} place={place} />)}
             </div>
 
             <details className="border-t border-gray-200">
                 <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-gray-900">
-                    Bookings and charges this month
+                    Bookings, charges and refunds this month
                 </summary>
                 <div className="overflow-x-auto">
                     <table className="w-full text-sm">
@@ -216,9 +238,8 @@ function MonthSection({ month }: { month: TaxMonth }) {
                                 <th className="px-4 py-2 font-medium">Paid</th>
                                 <th className="px-4 py-2 font-medium">What</th>
                                 <th className="px-4 py-2 font-medium">Pickup</th>
-                                <th className="px-4 py-2 font-medium text-right">Customer paid</th>
-                                <th className="px-4 py-2 font-medium text-right">Refunded</th>
-                                <th className="px-4 py-2 font-medium text-right">Tax owed</th>
+                                <th className="px-4 py-2 font-medium text-right">Amount</th>
+                                <th className="px-4 py-2 font-medium text-right">Tax</th>
                                 <th className="px-4 py-2" />
                             </tr>
                         </thead>
@@ -229,12 +250,34 @@ function MonthSection({ month }: { month: TaxMonth }) {
                                     <td className="px-4 py-2 text-gray-900">{sale.source === 'checkout' ? 'Booking' : 'Later charge'}</td>
                                     <td className="px-4 py-2 text-gray-700">{placeName(sale.jurisdiction)}</td>
                                     <td className="px-4 py-2 text-right tabular-nums">{money(sale.total)}</td>
-                                    <td className="px-4 py-2 text-right tabular-nums">{money(sale.refunded)}</td>
-                                    <td className="px-4 py-2 text-right tabular-nums font-semibold">{money(sale.taxOwed)}</td>
+                                    <td className="px-4 py-2 text-right tabular-nums font-semibold">{money(sale.taxCharged)}</td>
                                     <td className="px-4 py-2 text-right">
                                         <Link
                                             to="/admin/reservation/$bookingId"
                                             params={{ bookingId: sale.bookingId }}
+                                            className="text-sm font-semibold underline whitespace-nowrap"
+                                        >
+                                            View trip
+                                        </Link>
+                                    </td>
+                                </tr>
+                            ))}
+                            {month.refunds.map(refund => (
+                                <tr key={`refund-${refund.reference}`}>
+                                    <td className="px-4 py-2 text-gray-700 whitespace-nowrap">{formatBusinessDate(refund.date)}</td>
+                                    <td className="px-4 py-2 text-gray-900">
+                                        Refund
+                                        {refund.sale.month !== month.month && (
+                                            <span className="text-gray-500"> (sale in {monthName(refund.sale.month)})</span>
+                                        )}
+                                    </td>
+                                    <td className="px-4 py-2 text-gray-700">{placeName(refund.sale.jurisdiction)}</td>
+                                    <td className="px-4 py-2 text-right tabular-nums">−{money(refund.amount)}</td>
+                                    <td className="px-4 py-2 text-right tabular-nums font-semibold">−{money(refund.taxRefunded)}</td>
+                                    <td className="px-4 py-2 text-right">
+                                        <Link
+                                            to="/admin/reservation/$bookingId"
+                                            params={{ bookingId: refund.sale.bookingId }}
                                             className="text-sm font-semibold underline whitespace-nowrap"
                                         >
                                             View trip
@@ -250,12 +293,35 @@ function MonthSection({ month }: { month: TaxMonth }) {
     )
 }
 
+function SalesSummary({ totals }: { totals: SalesTotals }) {
+    const cells: [string, number][] = [
+        ['Gross sales', totals.grossSales],
+        ['Refunds given', totals.refunds],
+        ['Net sales', totals.netSales],
+        ['Taxable', totals.taxableSales],
+        ['Not taxed', totals.untaxedSales],
+    ]
+    return (
+        <div className="px-4 py-3">
+            <dl className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-sm">
+                {cells.map(([label, value]) => (
+                    <div key={label}>
+                        <dt className="text-gray-500">{label}</dt>
+                        <dd className="tabular-nums font-semibold text-gray-900">{money(value)}</dd>
+                    </div>
+                ))}
+            </dl>
+            <p className="mt-1 text-xs text-gray-500">Before tax. Not taxed: damage, tolls, other costs and kept deposits.</p>
+        </div>
+    )
+}
+
 function PlaceSummary({ place }: { place: TaxPlace }) {
     return (
         <div className="px-4 py-4 space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="font-semibold text-gray-900">{placeName(place.jurisdiction)}</h3>
-                <p className="text-sm text-gray-600">{money(place.rentalPriceTaxed)} of rentals taxed (before refunds)</p>
+                <p className="text-sm text-gray-600">{money(place.rentalPriceTaxed)} of sales taxed this month</p>
             </div>
 
             <div className="overflow-x-auto">
@@ -291,7 +357,8 @@ function PlaceSummary({ place }: { place: TaxPlace }) {
                             <tr>
                                 <th className="py-1 pr-4 font-medium">Tax</th>
                                 <th className="py-1 px-4 font-medium text-right">Rate</th>
-                                <th className="py-1 px-4 font-medium text-right">Rental price taxed</th>
+                                <th className="py-1 px-4 font-medium text-right">Taxable sales</th>
+                                <th className="py-1 px-4 font-medium text-right">Taxable refunds</th>
                                 <th className="py-1 px-4 font-medium text-right">Tax charged</th>
                                 <th className="py-1 px-4 font-medium text-right">Given back</th>
                                 <th className="py-1 pl-4 font-medium text-right">You owe</th>
@@ -303,6 +370,7 @@ function PlaceSummary({ place }: { place: TaxPlace }) {
                                     <td className="py-1 pr-4 text-gray-900">{r.label}</td>
                                     <td className="py-1 px-4 text-right tabular-nums">{formatTaxRate(r.rate)}</td>
                                     <td className="py-1 px-4 text-right tabular-nums">{money(r.taxable)}</td>
+                                    <td className="py-1 px-4 text-right tabular-nums">{money(r.taxableRefunded)}</td>
                                     <td className="py-1 px-4 text-right tabular-nums">{money(r.collected)}</td>
                                     <td className="py-1 px-4 text-right tabular-nums">{money(r.refunded)}</td>
                                     <td className="py-1 pl-4 text-right tabular-nums font-semibold">{money(r.net)}</td>
@@ -311,8 +379,8 @@ function PlaceSummary({ place }: { place: TaxPlace }) {
                         </tbody>
                     </table>
                     <p className="mt-2 text-xs text-gray-500">
-                        Each tax is charged on the same rental price (the rental tax leaves out trips booked
-                        for more than 28 days), so don't add up that column.
+                        Each tax is charged on the same sales (the rental tax leaves out trips booked for more
+                        than 28 days), so don't add up those columns.
                     </p>
                 </div>
             </details>

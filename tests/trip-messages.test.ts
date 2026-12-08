@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { h, emailsTo } from './harness'
-import { world, paidTrip, depositHold, bookingRow, CAR, GUEST_EMAIL } from './fixtures'
+import { world, paidTrip, depositHold, readyTrip, bookingRow, CAR, GUEST_EMAIL } from './fixtures'
 import { Constants } from '../src/lib/database.types'
 import { HOME_BASE, PICKUP_LOCATIONS } from '../src/lib/pickup'
 import {
@@ -213,7 +213,7 @@ describe('the sweep sends them', () => {
         expect(returnEmails()).toHaveLength(1)
     })
 
-    it('sends nothing to a cancelled trip, or after the trip has ended', async () => {
+    it('sends nothing to a canceled trip, or after the trip has ended', async () => {
         world('2026-10-23T16:00:00Z')
         paidTrip({ start: START, end: END, bookedAt: BOOKED, status: 'canceled' })
         paidTrip({ start: '2026-10-19T15:00:00Z', end: '2026-10-23T15:00:00Z', bookedAt: BOOKED, carId: 7 })
@@ -269,13 +269,13 @@ describe('the sweep sends them', () => {
     it('claims each message itself, whoever calls it: once, on time, and only for a live trip', async () => {
         world('2026-10-23T15:10:00Z')
         const { booking } = paidTrip({ start: START, end: END, bookedAt: BOOKED })
-        const cancelled = paidTrip({ start: START, end: END, bookedAt: BOOKED, status: 'canceled', carId: 7 })
+        const canceled = paidTrip({ start: START, end: END, bookedAt: BOOKED, status: 'canceled', carId: 7 })
 
         // Too early, even when asked directly; the claim is let go.
         expect(await notifyGuestTripMessage(db(), booking.id, 'return', new Date('2026-10-22T15:00:00Z'))).toBe(false)
         expect(bookingRow(booking.id).return_notified_at).toBeNull()
-        // A cancelled trip is never owed it.
-        expect(await notifyGuestTripMessage(db(), cancelled.booking.id, 'return', new Date('2026-10-23T15:10:00Z'))).toBe(false)
+        // A canceled trip is never owed it.
+        expect(await notifyGuestTripMessage(db(), canceled.booking.id, 'return', new Date('2026-10-23T15:10:00Z'))).toBe(false)
         // A confirmed trip isn't owed the thank-you.
         expect(await notifyGuestTripMessage(db(), booking.id, 'post-trip', new Date('2026-10-23T15:10:00Z'))).toBe(false)
 
@@ -296,6 +296,7 @@ describe('the sweep sends them', () => {
 
         h.db.find('bookings', booking.id)!.return_notified_at = null
         depositHold(booking)
+        readyTrip(booking)
         await notifyGuestTripMessage(db(), booking.id, 'return', new Date('2026-10-23T15:20:00Z'))
         expect(returnEmails()[1].text).toContain('Enter the code (4821)')
     })

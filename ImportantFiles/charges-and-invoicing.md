@@ -20,9 +20,13 @@ taxed as cleaning (tax-todo.md item 4). The terms state both, in "Using the car"
 → `src/lib/charges.ts#chargeCategoryDefaultAmount`. You enter every other amount for the
 specific trip. The one pre-filled figure is **mileage overage**, calculated from
 `bookings.miles_driven` at the per-mile rate the guest was shown when booking; you still
-confirm it. **Nothing on the site records miles driven yet**: it's entered by hand in
-Supabase until an odometer form exists, so without it there's no pre-fill.
-→ `src/lib/distance.ts#calculateOverage`
+confirm it. **Miles driven comes from the return check** (since 2026-12-03, decisions-log 100):
+you type the odometer at pickup and at return on the reservation page, and the difference is
+written to `miles_driven`. The check shows the overage beside it, but nothing is charged
+until you press "Charge guest". A returned trip's signed rental agreement gets a new close-out
+version whenever one of your charges is paid or refunded, so its Rental Return block matches
+what was charged. → `src/lib/distance.ts#calculateOverage`,
+`src/lib/inspection.server.ts#recordInspection`, `rental-agreement.md`
 
 **A swapped trip keeps its quoted per-mile rate** (decided 2026-10-06). The rate is worked
 out from the car the trip was *priced* on (the first swap's original car), not the car it's

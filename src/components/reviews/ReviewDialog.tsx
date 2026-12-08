@@ -5,6 +5,7 @@ import { REVIEW_BODY_MAX, validateReviewBody } from '@/lib/reviews.ts'
 import { formatBusinessDate } from '@/lib/dates.ts'
 import type { PublicReview, ReviewableTrip } from '@/types.ts'
 import { StarInput } from './Stars.tsx'
+import { Busy } from '@/components/Spinner.tsx'
 
 // Write or edit a review. Modal mechanics follow CancelTripDialog: no portal,
 // fixed backdrop, Escape to close (never mid-request), focus in and back out,
@@ -15,8 +16,8 @@ const inputClass =
     'placeholder:text-ink-400 focus:outline-none focus:border-brand hover:border-ink-400 transition-colors'
 
 type Props =
-    | { mode: 'create'; trips: ReviewableTrip[]; onClose: () => void; onSaved: () => void }
-    | { mode: 'edit'; review: PublicReview; onClose: () => void; onSaved: () => void }
+    | { mode: 'create'; trips: ReviewableTrip[]; onClose: () => void; onSaved: () => void | Promise<unknown> }
+    | { mode: 'edit'; review: PublicReview; onClose: () => void; onSaved: () => void | Promise<unknown> }
 
 function tripLabel(trip: ReviewableTrip) {
     const { year, make, model } = trip.cars
@@ -70,7 +71,8 @@ export function ReviewDialog(props: Props) {
             } else {
                 await createReview({ data: { bookingId, rating, body: checked.body } })
             }
-            onSaved()
+            // Awaited: the button spins until the page shows the review.
+            await onSaved()
         } catch (err: unknown) {
             setError(err instanceof Error ? err.message : 'Could not save your review. Please try again.')
             setWorking(false)
@@ -169,7 +171,7 @@ export function ReviewDialog(props: Props) {
                         disabled={working}
                         className="px-4 py-2 rounded-lg text-sm font-semibold bg-brand text-on-brand hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
                     >
-                        {working ? 'Saving…' : editing ? 'Save changes' : 'Post review'}
+                        <Busy on={working}>{working ? 'Saving…' : editing ? 'Save changes' : 'Post review'}</Busy>
                     </button>
                 </div>
             </form>

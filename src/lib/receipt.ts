@@ -21,7 +21,7 @@ import type { TripQuote } from './pricing.ts'
 import { getTripDurationMinutes } from './pricing.ts'
 import { businessDateKey, businessWallClockTime } from './dates.ts'
 import { distanceFeeForTrip, maxDistanceFee, milesIncluded } from './distance.ts'
-import { DEFAULT_TAX_JURISDICTION, isTaxJurisdiction } from './tax.ts'
+import { normalizeTaxJurisdiction } from './tax.ts'
 import type { Car } from '@/types.ts'
 
 
@@ -91,7 +91,7 @@ export function storedQuote(booking: Pick<ReceiptBooking, 'price_quote'>): TripQ
         ...quote,
         extras: Array.isArray(quote.extras) ? quote.extras : [],
         extrasTotal: Number(quote.extrasTotal) || 0,
-        taxJurisdiction: isTaxJurisdiction(quote.taxJurisdiction) ? quote.taxJurisdiction : DEFAULT_TAX_JURISDICTION,
+        taxJurisdiction: normalizeTaxJurisdiction(quote.taxJurisdiction),
         taxLines,
         taxTotal,
         preTaxTotal: typeof quote.preTaxTotal === 'number' ? quote.preTaxTotal : roundMoney(Number(quote.total) - taxTotal),

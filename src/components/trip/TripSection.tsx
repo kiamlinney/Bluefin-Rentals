@@ -10,15 +10,18 @@ import type { ReactNode } from 'react'
 export function TripSection({
     title,
     action,
+    id,
     children,
 }: {
     title: string
     /** Usually a link — "View", "Add photos", "Get directions". */
     action?: ReactNode
+    /** An anchor to link to, clear of the sticky navbar. */
+    id?: string
     children: ReactNode
 }) {
     return (
-        <section className="space-y-1.5">
+        <section id={id} className="space-y-1.5 scroll-mt-20">
             <div className="flex items-baseline justify-between gap-4">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-ink">{title}</h3>
                 {action}

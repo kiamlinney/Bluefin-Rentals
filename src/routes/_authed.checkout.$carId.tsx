@@ -7,6 +7,7 @@ import {
     getProfile,
     createCheckoutSession,
     getCheckoutEligibility,
+    getDeliveryPickup,
     type CheckoutRefusal as Refusal,
 } from '@/lib/db'
 import {
@@ -16,7 +17,7 @@ import {
 } from '@/lib/pricing'
 import { getPricingRules } from '@/lib/pricing-rules'
 import { carSlug } from '@/lib/slug'
-import { resolvePickup, type PickupSelection } from '@/lib/pickup'
+import { checkoutPickup, type PickupSelection } from '@/lib/pickup'
 import { checkoutSearchSchema, type Step } from '@/lib/checkout-search'
 import type { BookingRate } from '@/lib/booking-rate'
 import { refundableRateOffered } from '@/lib/cancellation-policy'
@@ -37,9 +38,13 @@ import { LoginOrSignUp } from '@/components/LoginOrSignUp'
 export const Route = createFileRoute('/_authed/checkout/$carId')({
     validateSearch: checkoutSearchSchema,
     head: () => ({ meta: [{ title: 'Checkout | Bluefin Rentals' }] }),
-    // Only what the eligibility check needs. A rate or extras change mustn't
-    // re-run the loader.
-    loaderDeps: ({ search }) => ({ startDate: search.startDate, startTime: search.startTime }),
+    // Only what the eligibility check and a delivery need. A rate or extras
+    // change mustn't re-run the loader.
+    loaderDeps: ({ search }) => ({
+        startDate: search.startDate,
+        startTime: search.startTime,
+        deliveryAddress: search.pickupKind === 'delivery' ? search.pickupAddress : undefined,
+    }),
     loader: async ({ params, context, deps }) => {
         // Promise.all fetches all three in parallel — faster than awaiting
         // sequentially. If any throws, the loader fails and TanStack Router
@@ -60,7 +65,11 @@ export const Route = createFileRoute('/_authed/checkout/$carId')({
         // refusal: whether we'd refuse this guest anyway (blocked, or under the
         // minimum age on the trip's start), asked up front so they're told
         // before the ID check rather than under "Payment" after it.
-        const [car, profile, priceOverrides, pricingRules, refusal] = await Promise.all([
+        //
+        // delivery: a delivery pickup as the server will charge it (fee and
+        // sales tax area). The URL holds only the address text, and the tax
+        // boundaries are server-only.
+        const [car, profile, priceOverrides, pricingRules, refusal, delivery] = await Promise.all([
             getCarById({ data: params.carId }),
             context.isLoggedIn ? getProfile() : Promise.resolve(null),
             getCarPriceOverrides({ data: params.carId }),
@@ -68,13 +77,14 @@ export const Route = createFileRoute('/_authed/checkout/$carId')({
             context.isLoggedIn
                 ? getCheckoutEligibility({ data: { startTime: buildDateTime(deps.startDate, deps.startTime) } })
                 : Promise.resolve(null),
+            deps.deliveryAddress ? getDeliveryPickup({ data: deps.deliveryAddress }) : Promise.resolve(null),
         ])
         // An unlisted car can't be booked (createCheckoutSession refuses it);
         // its page says so, so that's where a stale checkout link goes.
         if (car.is_available === false) {
             throw redirect({ to: '/fleet/$carSlug', params: { carSlug: carSlug(car) } })
         }
-        return { car, profile, priceOverrides, pricingRules, refusal }
+        return { car, profile, priceOverrides, pricingRules, refusal, delivery }
     },
     component: CheckoutPage,
 })
@@ -130,7 +140,7 @@ function CheckoutPage() {
 // This mirrors the car page (src/routes/fleet/$carSlug.tsx), which quotes the
 // same trip the same way; the two must not be allowed to drift.
 function useCheckoutQuote(rate?: BookingRate) {
-    const { car, priceOverrides, pricingRules } = Route.useLoaderData()
+    const { car, priceOverrides, pricingRules, delivery } = Route.useLoaderData()
     const search = Route.useSearch()
     const bookingRate = rate ?? search.bookingRate
 
@@ -144,7 +154,8 @@ function useCheckoutQuote(rate?: BookingRate) {
         return { kind: 'home' }
     }, [search.pickupKind, search.pickupId, search.pickupAddress])
 
-    const resolvedPickup = useMemo(() => resolvePickup(pickupSelection), [pickupSelection])
+    // A delivery comes from the server (the loader), with its fee and tax area.
+    const resolvedPickup = useMemo(() => checkoutPickup(pickupSelection, delivery), [pickupSelection, delivery])
 
     const overrides = useMemo(() => buildOverrideMap(priceOverrides), [priceOverrides])
 

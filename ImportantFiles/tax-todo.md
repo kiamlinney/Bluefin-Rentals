@@ -26,31 +26,38 @@ fails if a question would drop off the page.
 
 | # | Topic | What we do now | Needed before launch? |
 |---|---|---|---|
-| 1 | Sales tax permit and registration | Not registered | **Yes** |
-| 2 | 5% Motor Vehicle Rental Fee exemption | Not charged (assumed exempt) | **Yes** |
-| 3 | Local rates and sourcing (Minneapolis, MSP, deliveries) | Saint Paul confirmed; others are our reading; deliveries taxed at Saint Paul rates | **Yes** |
-| 4 | Which charges are taxable, including kept cancellation fees | Almost everything taxed; tolls and damage not | **Yes** |
+| 1 | Sales tax permit and registration | Permit in place (2026-12-05) | Filing details only |
+| 2 | 5% Motor Vehicle Rental Fee exemption | Not charged: exempt, 20 vehicles or fewer (answered 2026-12-07) | Answered |
+| 3 | Local rates and sourcing (Minneapolis, MSP, deliveries) | Rates from the Department's own boundary data; deliveries taxed at the delivery address's rates (2026-12-08). MSP airport extras still open | **Yes** (MSP) |
+| 4 | Which charges are taxable, including kept cancellation fees | Everything paid for the rental taxed at the full rate; damage, tolls and Other not | **Yes** |
 | 5 | Rentals booked for more than 28 days | Sales tax only, no rental tax | **Yes** |
 | 6 | Turo history and the period before registration | Not reviewed | Before or soon after |
-| 7 | Filing, reporting and records | Report built; conventions assumed | Before the first return |
-| 8 | Related questions: fleet and equipment purchases | Not reviewed | When convenient |
+| 7 | Filing, reporting and records | Refunds in the month given, gross sales and single rounding built 2026-12-08; chargebacks, records and the CSV layout open | Before the first return |
+| 8 | Related questions: fleet and equipment purchases | Child seats answered (buy exempt for resale); vehicles not reviewed | When convenient |
 
 ---
 
 ## 1. Sales tax permit and registration
 
-**Current position.** Bluefin Rentals LLC is not registered to collect Minnesota sales tax.
-On Turo, Turo collected the tax. Direct bookings at rentbluefin.com make Bluefin the
-collector.
+**Current position.** Bluefin Rentals LLC has its Minnesota sales tax permit (Liam,
+2026-12-05). On Turo, Turo collected the tax. Direct bookings at rentbluefin.com make Bluefin
+the collector.
 
 **Questions:**
-- [ ] Please register the LLC (or confirm what it needs) for Minnesota sales and use tax,
+- [x] Please register the LLC (or confirm what it needs) for Minnesota sales and use tax,
   including the **Motor Vehicle Rental Tax**. The Department says to report the rental tax
   on the "Car Rentals" line of the sales tax return.
-- [ ] Does that registration also cover the **local** sales taxes (Saint Paul, Ramsey
+- [x] Does that registration also cover the **local** sales taxes (Saint Paul, Ramsey
   County transit, Metro Area, Hennepin County, Minneapolis)? Or do any of them need a
   separate registration?
+  **Answer:** the same account and return. Local taxes are added to the Sales and Use Tax
+  account in e-Services (or while filing) and "reported separately from the state sales tax"
+  on their own lines. The special local taxes (lodging, food and drink, entertainment) are not
+  on car rentals. ([Local tax requirements](https://www.revenue.state.mn.us/local-sales-tax-requirements-sellers))
 - [ ] What **filing frequency** will the Department assign (monthly, quarterly or annual)?
+  **Partly answered:** it follows the tax owed: annual under $100 a month (due February 5),
+  quarterly from $100 to $500, monthly over $500 (due the 20th). The assigned frequency is in
+  the permit letter or e-Services; **Liam to check**. ([Filing information](https://www.revenue.state.mn.us/guide/filing-information))
 
 **What we'll need from the business:** the EIN, Secretary of State filing, owners' details,
 the home base address, and the expected start date for collecting tax.
@@ -69,13 +76,25 @@ less in gross receipts subject to the fee**. Bluefin lists 9 vehicles today. Its
 far have been through Turo.
 
 **Questions:**
-- [ ] Does Bluefin qualify for the exemption for 2026, and for 2027?
-- [ ] Do vehicles listed on Turo, and Turo-booked receipts, count toward the 20-vehicle and
+- [x] Does Bluefin qualify for the exemption for 2026, and for 2027?
+  **Answer: yes.** The test is "no more than 20 vehicles" **or** "no more than $50,000 in
+  gross receipts" in the previous calendar year (§ 297A.64 subd. 4(b)). Bluefin has had at
+  most 10 cars, so it passes the vehicle test for 2026, and for 2027 as long as it has 20 or
+  fewer in 2026.
+- [x] Do vehicles listed on Turo, and Turo-booked receipts, count toward the 20-vehicle and
   $50,000 tests?
-- [ ] Does the exemption apply automatically, or must it be claimed?
-- [ ] If Bluefin ever stops qualifying: the fee is reported once a year, less the
+  **Answer: it doesn't matter.** Counting every car listed on Turo too, the fleet is under 20.
+- [x] Does the exemption apply automatically, or must it be claimed?
+  **Answer:** it's the lessor's choice: the statute says the lessor "may elect not to charge
+  the fee", and the Department's guide says a lessor "may choose to be exempt". Neither
+  describes an application, so not charging the fee is the election.
+- [x] If Bluefin ever stops qualifying: the fee is reported once a year, less the
   registration taxes paid on the rental vehicles. How should we track those registration
   taxes?
+  **Answer: not needed while exempt.** If it ever applies: fees on the "Car Rental Fee
+  (December)" line of the December return (or the quarter's or year's last return), the year's
+  Minnesota registration taxes on "Registration Taxes Paid", and the difference is paid. Keep
+  each car's registration receipts. ([Short-Term Rentals](https://www.revenue.state.mn.us/guide/short-term-rentals-0))
 
 *Code: set `RENTAL_FEE_APPLIES` in `src/lib/tax.ts` to `true` if not exempt. This test is
 re-run every January.*
@@ -85,63 +104,88 @@ re-run every January.*
 **Current position.** A rental is taxed at the rates of the place where the customer
 receives the car. Minnesota sources a rental like a retail sale
 ([§ 297A.668](https://www.revisor.mn.gov/statutes/cite/297A.668) subd. 4(b) and 2).
-Rates come from the Department's Q4 2026 rate guide. tax.md section 4 has the breakdown.
+Since 2026-12-08 the rates come from the Department's own map of local tax areas (the data
+behind its Sales Tax Rate Map), read for each quarter. tax.md section 4 has the breakdown.
 
-| Pickup | What we charge (sales tax only) | Confidence |
+| Pickup | What we charge (sales tax only) | Source |
 |---|---|---|
-| Home base, 2033 Sargent Ave, Saint Paul 55105 | 9.875% | Confirmed from the rate guide |
-| The Grand Hotel, 615 2nd Ave S, Minneapolis 55402 | 9.025% | The rate guide's row did not read cleanly |
-| MSP Airport and the MSP light rail station (Fort Snelling) | 8.525% | The airport has its own row in the guide |
-| Delivery to the customer's address (up to 10 miles from home base) | 9.875%, the home base rate | Probably wrong (below) |
+| Home base, 2033 Sargent Ave, Saint Paul 55105 | 9.875% | The Department's map, at the address |
+| The Grand Hotel, 615 2nd Ave S, Minneapolis 55402 | 9.025% | The Department's map, at the address |
+| MSP Airport and the MSP light rail station (Fort Snelling) | 8.525% (Hennepin County, no city tax) | The Department's map, at the terminals and the station |
+| Delivery to the customer's address (up to 10 miles from home base) | The address's own rate, 8.125% to 9.875% | The Department's map, at the address |
 
 **Questions:**
-- [ ] Are the Minneapolis and MSP rates right?
+- [x] Are the Minneapolis and MSP rates right?
+  **Answer: yes.** The Department's own boundary layer for 2026 Q4 and 2027 Q1 puts the Grand
+  Hotel in Minneapolis (9.025%) and MSP's terminals and light rail station in Hennepin County
+  outside any taxing city (8.525%). The site now reads every rate from that layer.
 - [ ] Does a rental handed over **at MSP Airport** carry any additional tax or airport fee?
   Separately, does handing cars over there require a Metropolitan Airports Commission permit?
   That is not a tax question, but it would affect the price.
-- [ ] **Deliveries.** § 297A.668 subd. 2(c) sources a delivered sale to where the customer
+- [x] **Deliveries.** § 297A.668 subd. 2(c) sources a delivered sale to where the customer
   receives it. Should a delivered car be taxed at the **delivery address's** rates? (We
   charge the home base's rates now.) If yes, the system needs an address-to-rate lookup.
   Delivery addresses are within 10 miles of Saint Paul, so several cities' rates can apply.
+  **Answer: yes.** A rental without recurring payments is sourced "the same as a retail sale"
+  (subd. 4(b)), and a sale not received at the seller's business location is sourced to "the
+  location where receipt by the purchaser … occurs" (subd. 2(c)). **Built 2026-12-08:** the
+  delivery address is placed on the Department's map and taxed at that area's rates.
 - [ ] Is it acceptable to keep a later charge (extension, damage, etc.) at the **trip's
   pickup** jurisdiction, wherever the car is returned?
 
-*Code: `TAX_JURISDICTIONS` and `taxJurisdictionForPickup` in `src/lib/tax.ts`. Local rates
-change on Jan 1, Apr 1, Jul 1 and Oct 1, so they are re-checked against each quarter's
-[rate guide](https://www.revenue.state.mn.us/rate-charts-sales-tax).*
+*Code: `taxJurisdictionForPickup` in `src/lib/tax.ts`, `taxAreaAt` in
+`src/lib/tax-areas.server.ts`, and the rates in `src/lib/tax-areas.generated.ts`. Local rates
+change on Jan 1, Apr 1, Jul 1 and Oct 1. `npm run tax-areas` reads the new quarter once the
+Department publishes it (about a month ahead), and `npm test` fails once the newest quarter
+in the snapshot has ended.*
 
 ## 4. Which charges are taxable
 
-**Current position.** Revenue Notice #06-08 includes "mandatory charges" and charges
-"necessary to complete the transaction" in the base. It does not list specific charges, and
-it does not mention fuel, cleaning, optional equipment or charges made after the trip.
-tax.md section 5 gives our reasoning for each.
+**Current position.** Revenue Notice #06-08 (as modified 2025-09-08) taxes "the total
+amount of consideration paid by the customer to the lessor", the same base for sales tax, the
+9.2% rental tax and the 5% fee. Its only stated exclusions are damage waiver fees and
+optional personal accident insurance, which we don't sell. The Department's delivery-charges
+guidance says delivery and pick-up charges are part of the sales price "even if separately
+stated". So we tax everything paid to us for the rental at the full rate, and leave out only
+reimbursements, pass-throughs and the rental agreement's costs and interest (decided
+2026-12-07). tax.md section 5 has the full table.
 
-For each charge below: is it part of the taxable sales price, for sales tax **and** for the
-9.2% rental tax?
+**Please confirm:**
+
+- [ ] **Child seat ($25/trip): taxed at the full rate.** The 9.2% rental tax and 5% fee are
+  on the lease of the vehicle (§ 297A.64), so a separately chosen child seat may owe sales tax
+  only. We found no source that says either way, so we charge the full rate.
+
+For the rest, is our rule right, for sales tax **and** for the 9.2% rental tax?
 
 | | Charge | We charge tax? | Specific doubt |
 |---|---|---|---|
-| [ ] | Same-day booking surcharge (5%) | Yes | — |
-| [ ] | Refundable-rate premium (10% for free cancellation) | Yes | Is it rental price, or a separate optional service? |
-| [ ] | Pickup-location fee ($100) and delivery fee ($120) | Yes | Optional for the customer, since home-base pickup is free. The $100 fee pays for us driving the car to the airport, a hotel or the light-rail station. Is that a taxable delivery charge (our reading), or is it untaxed labor? And if it is taxable, does the 9.2% rental tax apply to it as well as sales tax? |
-| [ ] | Prepaid refuel ($70/trip) | Yes | **Motor fuel is generally exempt from sales tax** |
-| [ ] | Fuel charge after the trip | Yes | Same as above |
-| [ ] | Unlimited mileage ($80/day) | Yes | — |
-| [ ] | Mileage overage (per mile) | Yes | — |
-| [ ] | Child seat ($25/trip) | Yes | — |
-| [ ] | Cleaning fee after the trip | Yes | — |
-| [ ] | Smoking fee and excess pet hair fee (at least $250 each) | Yes, as cleaning | Both pay for cleaning the car, so we tax them the way we tax cleaning. Or are they a penalty, and not a sale at all? |
-| [ ] | Late return fee | Yes | — |
+| [x] | Same-day booking surcharge (5%) | Yes, part of the rental | — |
+| [x] | Refundable-rate premium (10% for free cancellation) | Yes, part of the rental | Is it rental price, or a separate optional service? |
+| [x] | Pickup-location fee ($100) and delivery fee ($120) | Yes | The Department lists delivery and pick-up charges as taxable. Does the 9.2% rental tax apply to them too (we charge it)? |
+| [x] | Unlimited mileage ($80/day) | Yes | — |
+| [x] | Mileage overage (per mile) | Yes | — |
+| [x] | Late return fee | Yes, more rental time | — |
+| [ ] | Prepaid refuel ($70/trip), and fuel charged after the trip | Yes | **Motor fuel is generally exempt from sales tax** |
+| [ ] | Cleaning fee, and the smoking and excess pet hair fees (at least $250 each) | Yes | Charged after the trip. Part of the rental's price, or a separate charge? |
 | [ ] | Tolls passed on to the customer | No | — |
 | [ ] | Damage repair charged to the customer | No | — |
 | [ ] | Security deposit captured for damage | No | — |
+| [ ] | Loss of use (days the car can't be rented while it's repaired × its daily rate), charged as damage | No | It's priced like rental days. Is it rental, or compensation for damage? |
+| [ ] | Diminished value, and our administrative costs of handling a damage claim, charged as damage | No | — |
+| [ ] | Recovering a car that wasn't returned ($50 plus $5 a mile, plus our costs), collection and attorney costs, and the 2%-a-month late fee on unpaid amounts, charged as "Other" | No | Is the recovery fee part of the rental? Is the late fee interest (not a sale)? |
 | [ ] | **Cancellation fee kept on a late cancellation** | Yes: we keep the tax on the part of the rental price we keep | Is a cancellation fee a sale? If not, the tax on it should be refunded. |
+
+**Answered rows (2026-12-07):** the ticked ones are all money paid to us for the rental, so
+they're in "the total amount of consideration paid by the customer to the lessor", the one
+base for sales tax, the rental tax and the fee (Revenue Notice #06-08). Delivery and pick-up
+charges are named outright ("part of the sales price, even if separately stated").
 
 Also:
 
-- [ ] For a charge we can't categorise ("Other"), we charge tax so as not to under-collect.
-  Is that the right default?
+- [ ] "Other" is untaxed, because the rental agreement's recovery, collection and attorney
+  costs and its late fee go there (interest isn't part of a sales price). An owner could also
+  use it for something that should be taxed. Is untaxed the right default?
 
 *Code: `TAXABILITY` in `src/lib/tax.ts` (`taxable`, `confirmed`). Cancellation fee tax:
 `refundForCancellation` in `src/lib/cancellation-policy.ts`.*
@@ -157,7 +201,9 @@ than 28 days".
 **Questions:**
 - [ ] Is a rental **booked** for more than 28 days exempt from the 9.2% rental tax? Is it
   taxed as a lease, and does anything else apply?
-- [ ] Is it right that an **extension** past 28 days doesn't change the trip's tax?
+- [x] Is it right that an **extension** past 28 days doesn't change the trip's tax?
+  **Answer: yes.** The guide: the rental tax and fee apply to short-term rentals "such as daily
+  or weekly … even if the customer keeps the vehicle for more than 28 days".
 - [ ] We price by the day, with no monthly contract. Does the "daily or weekly" wording mean
   even a 30-day booking is a short-term rental?
 
@@ -180,27 +226,46 @@ which collected tax at its own checkout.
 
 ## 7. Filing, reporting and records
 
-**Current position.** The admin page **Business → Tax information** downloads a CSV for any
-year. It has one row per month, jurisdiction and tax: taxable amount, tax collected, tax
-refunded, net. tax.md section 9 describes it. These conventions are our assumption:
+**Current position.** The admin page **Business → Tax information** downloads two CSVs for
+any year: tax (one row per month, place and tax: taxable sales, taxable refunds, tax
+collected, tax refunded, net) and sales (one row per month: gross sales, refunds, net,
+taxable and untaxed). tax.md section 9 describes them. Since 2026-12-08:
 
 - a checkout counts in the **month the booking was made**, and a later charge in the
   **month it was paid**;
-- a refund reduces the **month of the original sale**, not the month of the refund.
+- a refund counts in the **month it was given** (dates from Stripe);
+- gross sales include untaxed sales (damage, tolls, kept deposits);
+- sales tax is rounded once, at the combined rate.
 
 **Questions:**
-- [ ] Are those two conventions (sales counted in the month paid, refunds in the month of the
+- [x] Are those two conventions (sales counted in the month paid, refunds in the month of the
   sale) right for Bluefin's returns? Should a refund be reported in the month it is issued
   instead? As it stands, a trip booked in one month and refunded in the next lowers the
   **first** month's figures, which may already have been filed.
-- [ ] The return asks for **gross sales** and **exempt sales**. The report covers taxed
+  **Answer: a refund belongs in the period it's given.** Before filing, subtract "cash or
+  credit refunds given to customers" for the current period; an amended return is for
+  mistakes, not ordinary refunds. **Built 2026-12-08**: the report counts each refund in the
+  month Stripe gave it.
+  ([Filing information](https://www.revenue.state.mn.us/guide/filing-information),
+  [Amending](https://www.revenue.state.mn.us/guide/amending-sales-tax-return))
+- [x] The return asks for **gross sales** and **exempt sales**. The report covers taxed
   sales only. What should be included as gross sales: damage, tolls, captured deposits? And
   should "taxable amount" be reduced by refunds?
+  **Answer:** gross receipts are "Total receipts … from all business operations … Include all
+  taxable and exempt sales, leases, and rentals. Do not include sales tax." So damage, tolls
+  and captured deposits are in gross sales, and refunds are subtracted before filing. **The
+  report has a gross-sales total** (built 2026-12-08), with taxable and untaxed sales.
 - [ ] **Chargebacks.** If a customer disputes a charge and the bank reverses it, the tax was
   already remitted. Can it be recovered, and how?
-- [ ] **Rounding.** We round each rate separately, per transaction. For example, Saint
+  **Partly answered:** bad debts are subtracted on the current return once written off for
+  federal income tax; never by amending. The Department's pages don't mention chargebacks.
+- [x] **Rounding.** We round each rate separately, per transaction. For example, Saint
   Paul's 9.875% is computed as four separately-rounded parts. Is that acceptable? The
   combined figure can differ from a single rounding by a cent.
+  **Answer: no.** "Combine the state general tax rate (6.875%) and all applicable local tax
+  rates … Apply the total rate to the taxable sales price." The return itself is filed on
+  taxable sales per line, unrounded. **Built 2026-12-08:** the combined sales
+  tax is rounded once (the 9.2% rental tax stays its own line). ([Taxes and rates](https://www.revenue.state.mn.us/guide/taxes-and-rates))
 - [ ] How long must the booking, payment and refund records be kept? They are kept
   indefinitely today.
 - [ ] Please review a sample CSV (from test bookings) and say what you'd like changed in
@@ -216,8 +281,12 @@ things in order to rent them.
 
 - [ ] **Vehicles.** Was Minnesota motor vehicle sales tax paid correctly when each car was
   bought? Does buying a vehicle to rent it out change that, or the registration?
-- [ ] **Equipment rented to customers** (child seats). If renting a child seat is taxable,
+- [x] **Equipment rented to customers** (child seats). If renting a child seat is taxable,
   can the seats be bought tax-exempt for re-rental? What certificate is needed?
+  **Answer: yes.** A retail sale is one "for any purpose other than resale, sublease, or
+  subrent", and we charge tax when we rent the seat out. Give the seller Form ST3,
+  Certificate of Exemption, with the Resale exemption.
+  ([Taxable sales](https://www.revenue.state.mn.us/guide/taxable-sales))
 - [ ] Anything else about Bluefin's setup an accountant would flag that isn't covered here.
 
 *Code: nothing to change.*

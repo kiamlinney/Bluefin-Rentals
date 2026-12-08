@@ -6,6 +6,7 @@ import { PASSWORD_HINT, RESET_LINK_INVALID, safeRedirectPath } from '@/lib/auth-
 import { FieldAlert } from '@/components/FieldAlert'
 import { fieldHelpClass, fieldInputClass, fieldLabelClass, stepButtonClass } from '@/components/checkout/field-styles'
 import { cn } from '@/lib/utils'
+import { Busy } from '@/components/Spinner'
 
 // Where the "Reset your Bluefin password" email lands (password-reset.server.ts).
 // The token is spent only when the new password is submitted, so opening the
@@ -84,7 +85,7 @@ function ResetPasswordPage() {
                             </FieldAlert>
                         )}
                         <button type="submit" disabled={status === 'saving'} className={cn(stepButtonClass, 'mt-1')}>
-                            {status === 'saving' ? 'Saving…' : 'Save new password'}
+                            <Busy on={status === 'saving'}>{status === 'saving' ? 'Saving…' : 'Save new password'}</Busy>
                         </button>
                     </form>
                 )}

@@ -38,7 +38,7 @@ import { actsAsBusiness } from './booking-status'
 import { storedQuote } from './receipt'
 import { businessDateKey } from './dates'
 import { taxContextFromQuote, type TaxLine } from './tax'
-import type { TaxedSale } from './tax-report'
+import type { TaxedSale, TaxRefund } from './tax-report'
 
 const MAX_DESCRIPTION = 500
 const MAX_REASON = 500
@@ -295,14 +295,57 @@ export const setDepositWaived = createServerFn({ method: 'POST' })
         return { waived: data.waived }
     })
 
+const BOOKING_SALE_SELECT = 'id, created_at, total_price, refunded_amount, price_quote, status, stripe_payment_intent_id'
+const CHARGE_SALE_SELECT = 'id, booking_id, created_at, settled_at, amount_captured, amount_refunded, tax_lines, status, stripe_payment_intent_id, bookings!inner(price_quote)'
+
+/** A paid checkout as a sale, or null when there's nothing to report. */
+function checkoutSale(b: any): TaxedSale | null {
+    const quote = storedQuote(b)
+    const total = Number(b.total_price) || 0
+    // Expired and failed checkouts were never paid; only these statuses were.
+    if (!quote || total <= 0 || !['confirmed', 'completed', 'canceled'].includes(b.status)) return null
+    return {
+        month: businessDateKey(b.created_at as string).slice(0, 7),
+        source: 'checkout',
+        reference: b.id as string,
+        bookingId: b.id as string,
+        date: b.created_at as string,
+        jurisdiction: quote.taxJurisdiction,
+        total,
+        refunded: Number(b.refunded_amount) || 0,
+        taxLines: quote.taxLines,
+    }
+}
+
+/** A settled later charge as a sale (a kept deposit, damage and tolls included: they're gross sales). */
+function chargeSale(c: any): TaxedSale | null {
+    const total = Number(c.amount_captured) || 0
+    if (c.status !== 'succeeded' || total <= 0) return null
+    const paidAt = (c.settled_at ?? c.created_at) as string
+    return {
+        month: businessDateKey(paidAt).slice(0, 7),
+        source: 'charge',
+        reference: c.id as string,
+        bookingId: c.booking_id as string,
+        date: paidAt,
+        jurisdiction: taxContextFromQuote(storedQuote(c.bookings)).jurisdiction,
+        total,
+        refunded: Number(c.amount_refunded) || 0,
+        taxLines: Array.isArray(c.tax_lines) ? (c.tax_lines as TaxLine[]) : [],
+    }
+}
+
 /**
- * Every taxed sale in a calendar year, for the owners' tax report
- * (/admin/business/tax-information). Checkouts from their frozen quotes,
- * later charges from the ledger — both carry the tax lines they were charged.
+ * Every sale and every refund in a calendar year, for the owners' tax report
+ * (/admin/business/tax-information). Checkouts from their frozen quotes, later
+ * charges from the ledger — both carry the tax lines they were charged — and
+ * refunds from Stripe, which is the only place each refund's date is kept
+ * (bookings and charges hold only the running total). A refund counts in the
+ * month it was given, so this year's refunds can belong to last year's sales.
  */
 export const getTaxSales = createServerFn({ method: 'GET' })
     .inputValidator((year: number) => year)
-    .handler(async ({ data: year }): Promise<TaxedSale[]> => {
+    .handler(async ({ data: year }): Promise<{ sales: TaxedSale[]; refunds: TaxRefund[] }> => {
         await requireAdmin()
         const supabaseAdmin = getServiceRoleClient()
         // A day's slack either side, then filtered on the business-timezone month.
@@ -310,59 +353,76 @@ export const getTaxSales = createServerFn({ method: 'GET' })
         const to = `${year + 1}-01-02T00:00:00Z`
         const inYear = (month: string) => month.startsWith(`${year}-`)
 
-        const [{ data: bookings }, { data: charges }] = await Promise.all([
+        const [bookings, charges] = await Promise.all([
             supabaseAdmin
                 .from('bookings')
-                .select('id, created_at, total_price, refunded_amount, price_quote, status')
+                .select(BOOKING_SALE_SELECT)
                 .in('status', ['confirmed', 'completed', 'canceled'])
                 .gte('created_at', from)
                 .lt('created_at', to),
             supabaseAdmin
                 .from('booking_charges')
-                .select('id, booking_id, created_at, settled_at, amount, tax_amount, amount_captured, amount_refunded, tax_lines, status, bookings!inner(price_quote)')
+                .select(CHARGE_SALE_SELECT)
                 .eq('status', 'succeeded')
-                .gt('tax_amount', 0)
                 .gte('created_at', from)
                 .lt('created_at', to),
         ])
+        if (bookings.error) throw new Error(bookings.error.message)
+        if (charges.error) throw new Error(charges.error.message)
 
-        const sales: TaxedSale[] = []
-        for (const b of bookings ?? []) {
-            const quote = storedQuote(b as any)
-            // A canceled booking that was never paid has nothing to report; one
-            // refunded in full nets to zero on its own.
-            if (!quote || quote.taxTotal <= 0) continue
-            const month = businessDateKey(b.created_at as string).slice(0, 7)
-            if (!inYear(month)) continue
-            sales.push({
-                month,
-                source: 'checkout',
-                reference: b.id as string,
-                bookingId: b.id as string,
-                date: b.created_at as string,
-                jurisdiction: quote.taxJurisdiction,
-                total: Number(b.total_price),
-                refunded: Number(b.refunded_amount) || 0,
-                taxLines: quote.taxLines,
-            })
+        const sales: TaxedSale[] = [
+            ...(bookings.data ?? []).map(checkoutSale),
+            ...(charges.data ?? []).map(chargeSale),
+        ].filter((sale): sale is TaxedSale => sale !== null && inYear(sale.month))
+
+        // Refunds given in the year, from Stripe.
+        const given: { id: string; created: number; amount: number; paymentIntent: string }[] = []
+        for await (const refund of getStripe().refunds.list({
+            created: { gte: Math.floor(Date.parse(from) / 1000), lt: Math.floor(Date.parse(to) / 1000) },
+            limit: 100,
+        })) {
+            // Pending refunds are given; failed and canceled ones never reached the customer.
+            if (refund.status !== 'succeeded' && refund.status !== 'pending') continue
+            const paymentIntent = typeof refund.payment_intent === 'string' ? refund.payment_intent : refund.payment_intent?.id
+            if (paymentIntent) given.push({ id: refund.id, created: refund.created, amount: refund.amount / 100, paymentIntent })
         }
-        for (const c of charges ?? []) {
-            const paidAt = (c.settled_at ?? c.created_at) as string
-            const month = businessDateKey(paidAt).slice(0, 7)
-            if (!inYear(month)) continue
-            sales.push({
-                month,
-                source: 'charge',
-                reference: c.id as string,
-                bookingId: c.booking_id as string,
-                date: paidAt,
-                jurisdiction: taxContextFromQuote(storedQuote((c as any).bookings)).jurisdiction,
-                total: Number(c.amount_captured),
-                refunded: Number(c.amount_refunded) || 0,
-                taxLines: Array.isArray(c.tax_lines) ? (c.tax_lines as TaxLine[]) : [],
-            })
+
+        // The sale each refund came from, whatever year it was made in.
+        const intents = [...new Set(given.map(r => r.paymentIntent))]
+        const saleByIntent = new Map<string, TaxedSale>()
+        if (intents.length > 0) {
+            const [refundedBookings, refundedCharges] = await Promise.all([
+                supabaseAdmin.from('bookings').select(BOOKING_SALE_SELECT).in('stripe_payment_intent_id', intents),
+                supabaseAdmin.from('booking_charges').select(CHARGE_SALE_SELECT).in('stripe_payment_intent_id', intents),
+            ])
+            if (refundedBookings.error) throw new Error(refundedBookings.error.message)
+            if (refundedCharges.error) throw new Error(refundedCharges.error.message)
+            for (const b of refundedBookings.data ?? []) {
+                const sale = checkoutSale(b)
+                if (sale) saleByIntent.set(b.stripe_payment_intent_id as string, sale)
+            }
+            for (const c of refundedCharges.data ?? []) {
+                const sale = chargeSale(c)
+                if (sale) saleByIntent.set(c.stripe_payment_intent_id as string, sale)
+            }
         }
-        return sales
+
+        const refunds: TaxRefund[] = []
+        for (const refund of given) {
+            const date = new Date(refund.created * 1000).toISOString()
+            const month = businessDateKey(date).slice(0, 7)
+            if (!inYear(month)) continue
+            const sale = saleByIntent.get(refund.paymentIntent)
+            if (!sale) {
+                // A payment that isn't a sale here (a hold that was never kept, or
+                // an intent no row points at any more). Logged, not guessed at.
+                console.warn(`[tax report] Refund ${refund.id} matches no sale (intent ${refund.paymentIntent})`)
+                continue
+            }
+            refunds.push({ month, date, reference: refund.id, amount: refund.amount, sale })
+        }
+
+        return { sales, refunds }
     })
 
 /** "Try the hold now" — skips the retry wait, still never places one early. */

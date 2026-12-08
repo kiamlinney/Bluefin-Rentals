@@ -10,6 +10,7 @@ import { chargeKindLabel, chargeTotal } from '@/lib/charges'
 import { formatBusinessDateTime } from '@/lib/dates'
 import { displayTaxLines } from '@/lib/tax'
 import { DialogError, Money, primaryButtonClass } from '@/components/trip/ModalShell'
+import { Busy } from '@/components/Spinner'
 
 // The pay link: /trips/{bookingId}/pay/{chargeId}.
 //
@@ -149,7 +150,7 @@ function PayForm({
             </p>
             <DialogError message={error} />
             <button type="button" onClick={pay} disabled={!stripe || working} className={`w-full ${primaryButtonClass}`}>
-                {working ? 'Processing…' : `Pay $${total.toFixed(2)}`}
+                <Busy on={working}>{working ? 'Processing…' : `Pay $${total.toFixed(2)}`}</Busy>
             </button>
         </div>
     )

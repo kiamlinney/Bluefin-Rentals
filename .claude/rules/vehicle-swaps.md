@@ -28,7 +28,8 @@ An admin moves a trip onto another car from the reservation page's **Swap vehicl
   when the real cause was another booking holding it.
 - **Only `bookings.car_id` moves.** Deposit, extras, drivers, media, extension holds and the
   calendar all hang off the booking. **The price is not changed** (no charge, no refund,
-  `price_quote` untouched).
+  `price_quote` untouched). A signed rental agreement gets a new `amendment` version naming
+  the replacement car (`recordAgreementChange`, since 2026-12-03).
 - **The per-mile rate stays the quoted car's.** `getBookingById` / `getTripForGuest` attach
   `vehicle_swaps` and `pricing_car` (the first swap's `from_car_id`) via `withVehicleSwaps`, and
   `buildReceipt` prices mileage off `pricing_car ?? car`. Any new mileage display must do the

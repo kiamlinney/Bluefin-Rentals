@@ -11,6 +11,13 @@ export function getRouter() {
         // with the raw message.
         defaultErrorComponent: RouteErrorPage,
         defaultNotFoundComponent: NotFoundPage,
+        // `await router.invalidate()` waits for the fresh data. The default
+        // ('background') resolves at once and reloads behind it, so a form that
+        // reset itself after awaiting showed the old state for a moment, then
+        // the new one (Liam saw it on Approve, 2026-12-04, even after the
+        // reset had been moved after the await). It also means a return to a
+        // cached page waits for its loader rather than flashing stale data.
+        defaultStaleReloadMode: 'blocking',
         context: {
             user: null,
         },

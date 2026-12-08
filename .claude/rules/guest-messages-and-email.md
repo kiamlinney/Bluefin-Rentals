@@ -71,14 +71,22 @@ webhook never arrived. **Since 2026-10-07 all four call `confirmPaidCheckout`**
 a payment that arrived after its hold lapsed (refunding it — `canceled_by: 'system'` — if
 they were taken), moves the row, and then calls `onBookingConfirmed`, which records the saved
 card, places the deposit hold if the trip starts within a day, then sends both emails — in
-that order, so a same-day trip's welcome email can carry the lockbox code. A fifth path must
+that order, so a same-day trip's welcome email can describe the hold. A fifth path must
 call `confirmPaidCheckout` too; never update the status or call the notify functions directly.
 
 **The lockbox code is withheld from a guest until the trip's deposit hold is in place** (or an
 owner waived it) — `guestLockboxCode` in `src/lib/lockbox.server.ts` is the only way a guest
 gets it: the trip page, `getTripLockboxCode` (callable directly, so it gates non-admins too)
-and the welcome email all go through it. Owners always see the code. A trip booked more than
-a day out gets a welcome email *without* the code; the "hold placed" email carries it.
+and the welcome email all go through it. Owners always see the code.
+
+**Since 2026-12-03 the gate also needs readiness `ready`**: insurance verified and the rental
+agreement signed (`.claude/rules/insurance-and-rental-agreement.md`). So the welcome email never
+carries the code now. **The code goes out once**, in whichever email opens the gate last: the
+"hold placed" email (subject "Your {car} is ready") when the trip is already ready, or "You're
+all set" (`requirements-email.ts#sendTripReadyEmail`) on approval when the hold is already in.
+Every email without the code says why. **A trip booked within a day gets one email**: the
+welcome email carries the hold paragraph and claims the hold's `receipt_sent_at`, and
+`sendDepositHeldEmail` skips a first hold while `guest_notified_at` is null.
 
 The **lockbox code lives in `car_secrets`, not on `cars`** — `cars` is readable by `anon` with
 `GRANT ALL`, so a column there would publish every car's door code with the anon key. A

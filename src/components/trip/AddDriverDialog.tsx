@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { addAdditionalDriver } from '@/lib/db'
+import { BirthdayPicker } from '@/components/BirthdayPicker.tsx'
+import { Busy } from '@/components/Spinner'
 import {
     MIN_DRIVER_AGE_YEARS,
     validateDriver,
@@ -42,7 +44,8 @@ export function AddDriverDialog({
     /** The age is measured on this day, as the server measures it. */
     tripStart: string
     onClose: () => void
-    onAdded: () => void
+    /** Awaited: the button keeps spinning until the page has refreshed. */
+    onAdded: () => void | Promise<unknown>
 }) {
     const [fullName, setFullName] = useState('')
     const [email, setEmail] = useState('')
@@ -86,7 +89,7 @@ export function AddDriverDialog({
         setError(null)
         try {
             await addAdditionalDriver({ data: { bookingId, ...validation.value } })
-            onAdded()
+            await onAdded()
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'Could not add that driver.')
             setWorking(false)
@@ -152,11 +155,10 @@ export function AddDriverDialog({
                     </Field>
 
                     <Field label="Date of birth">
-                        <input
-                            className={inputClass}
-                            type="date"
+                        <BirthdayPicker
                             value={dateOfBirth}
-                            onChange={(e) => setDateOfBirth(e.target.value)}
+                            onChange={setDateOfBirth}
+                            placeholder="Select their date of birth"
                         />
                     </Field>
 
@@ -188,7 +190,7 @@ export function AddDriverDialog({
                         disabled={working}
                         className="px-4 py-2.5 rounded-xl bg-brand text-on-brand text-sm font-bold hover:bg-pine-800 transition-colors cursor-pointer disabled:opacity-50"
                     >
-                        {working ? 'Adding…' : 'Add driver'}
+                        <Busy on={working}>{working ? 'Adding…' : 'Add driver'}</Busy>
                     </button>
                 </div>
             </div>

@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react'
 import { deleteTripMedia, updateTripMediaCaption } from '@/lib/db.ts'
 import { formatBytes, type TripMediaItem } from '@/lib/trip-media.ts'
 import { formatBusinessDateTime } from '@/lib/dates.ts'
+import { Busy } from '@/components/Spinner.tsx'
 
 const MAX_FRAME_WIDTH = '56rem'
 const MAX_FRAME_HEIGHT = '65vh'
@@ -299,7 +300,7 @@ export function TripMediaLightbox({
                                 disabled={deleting}
                                 className="px-4 py-2.5 rounded-xl bg-red-700 text-white text-sm font-bold hover:bg-red-800 transition-colors cursor-pointer disabled:opacity-50"
                             >
-                                {deleting ? 'Deleting…' : 'Delete'}
+                                <Busy on={deleting}>{deleting ? 'Deleting…' : 'Delete'}</Busy>
                             </button>
                         </div>
                     </div>

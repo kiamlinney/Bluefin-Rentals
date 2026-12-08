@@ -12,6 +12,7 @@ import {
     createCheckoutSession,
     getAdditionalDrivers,
     getDriverInvite,
+    removeAdditionalDriver,
     resendDriverInvite,
 } from '../src/lib/db'
 import { blockCustomer } from '../src/lib/crm'
@@ -23,6 +24,11 @@ import {
     type DriverStatusInput,
 } from '../src/lib/additional-drivers'
 import { acceptInvite, INVITE_NOT_FOUND_MESSAGE } from '../src/lib/driver-invites.server'
+import { getDriverAgreement, signDriverAgreement } from '../src/lib/trip-documents'
+import { readyTrip } from './fixtures'
+import { SIGNATURE } from './signature'
+import { imagesIn } from './pdf-images'
+import { RENTAL_AGREEMENTS_BUCKET, recordAgreementChange } from '../src/lib/rental-agreement.server'
 import { createAdjustmentCharge } from '../src/lib/payments.server'
 import { chargeCategoryDefaultAmount, PET_HAIR_FEE_MINIMUM, SMOKING_FEE_MINIMUM } from '../src/lib/charges'
 import { calculateTax, TAXABILITY, taxContextFromQuote } from '../src/lib/tax'
@@ -172,6 +178,92 @@ describe('adding a driver', () => {
         const drivers = await getAdditionalDrivers({ data: booking.id })
         expect(drivers.map(d => d.status)).toEqual(['invited'])
         expect(drivers[0]).not.toHaveProperty('user_id')
+    })
+
+    it('removing a driver twice is fine: the second press finds them gone and says so quietly', async () => {
+        const { booking, driver } = await tripWithInvite()
+        await expect(removeAdditionalDriver({ data: { driverId: driver.id } })).resolves.toEqual({ success: true })
+        await expect(removeAdditionalDriver({ data: { driverId: driver.id } })).resolves.toEqual({ success: true })
+        expect(await getAdditionalDrivers({ data: booking.id })).toEqual([])
+    })
+
+    it("still can't remove a driver from someone else's trip", async () => {
+        const { driver } = await tripWithInvite()
+        signIn(OTHER_GUEST)
+        await expect(removeAdditionalDriver({ data: { driverId: driver.id } })).rejects.toThrow()
+        expect(h.db.find('booking_additional_drivers', driver.id)).toBeTruthy()
+    })
+})
+
+// ── The driver's own rental agreement ────────────────────────────────────────
+
+describe("the driver's rental agreement", () => {
+    const signAsDana = (token: string) =>
+        signDriverAgreement({ data: { token, name: 'Dana Driver', signature: SIGNATURE, consent: true } })
+
+    async function acceptedDana() {
+        const trip = await tripWithInvite()
+        // Gina's private details, which Dana's copy must leave out.
+        Object.assign(profile(GUEST), { address: '12 Elm St', city: 'Saint Paul', state: 'MN', zip: '55105', phone: '651-555-0199' })
+        h.db.insert('customer_identities', { user_id: GUEST, first_name: 'GINA', last_name: 'GUEST', document_number: 'L123456789', dob: '1985-11-30', verified_at: BOOKED })
+        readyTrip(trip.booking)
+        signIn(OTHER_GUEST)
+        await acceptDriverInvite({ data: { token: trip.token } })
+        return trip
+    }
+
+    it('waits for the licence, then signs once, as the driver', async () => {
+        const { booking, driver, token } = await acceptedDana()
+        expect(await getDriverAgreement({ data: token })).toMatchObject({ canSign: false, signed: null })
+        await expect(signAsDana(token)).rejects.toThrow(/Verify your licence/)
+
+        profile(OTHER_GUEST).identity_verified = true
+        expect(await getDriverAgreement({ data: token })).toMatchObject({ canSign: true })
+        await Promise.all([signAsDana(token), signAsDana(token)])
+
+        const mine = h.db.rows('rental_agreements').filter(r => r.role === 'driver')
+        expect(mine).toHaveLength(1)
+        expect(mine[0]).toMatchObject({ booking_id: booking.id, driver_id: driver.id, signer_user_id: OTHER_GUEST, kind: 'signed', signed_name: 'Dana Driver' })
+        expect((await getDriverAgreement({ data: token })).signed).not.toBeNull()
+    })
+
+    it("signs the trip's one agreement: the renter's details and signature, and Dana's, on the same version", async () => {
+        const { booking, token } = await acceptedDana()
+        profile(OTHER_GUEST).identity_verified = true
+        const { summary } = await getDriverAgreement({ data: token })
+        expect(summary).toContainEqual({ label: 'You', value: 'Dana Driver' })
+        await signAsDana(token)
+
+        const version = h.db.rows('rental_agreements').at(-1)!
+        expect(version).toMatchObject({ role: 'driver', kind: 'signed' })
+        // The whole contract: the renter's details, and Dana in the driver block.
+        expect(version.fields.text['Home Address']).toBe('12 Elm St')
+        expect(version.fields.text['First Name_2']).toBe('Dana')
+        // Gina signed before drawings were kept (readyTrip), so hers is written
+        // out; Dana's is drawn in her box.
+        expect(version.fields.text['Customers Signature X']).toMatch(/Signed electronically by Gina Guest/)
+        expect(version.fields.text['2nd Drivers Signature X']).toBeUndefined()
+        const pdf = () => h.db.bucket(RENTAL_AGREEMENTS_BUCKET).get(h.db.rows('rental_agreements').at(-1)!.pdf_path)!
+        expect(await imagesIn(pdf(), 0)).toBe(1)
+
+        // A later change (the pickup check, a swap…) carries both on.
+        await recordAgreementChange(db(), booking.id, 'amendment')
+        const later = h.db.rows('rental_agreements').at(-1)!
+        expect(later).toMatchObject({ role: 'renter', kind: 'amendment' })
+        expect(later.fields.text['Customers Signature X']).toMatch(/Gina Guest/)
+        expect(await imagesIn(pdf(), 0)).toBe(1)
+
+        // Dana's page links the current version, not the one she signed.
+        expect((await getDriverAgreement({ data: token })).signed?.url).toContain(later.pdf_path)
+    })
+
+    it('refuses anyone but the account that accepted the invite', async () => {
+        const { token } = await acceptedDana()
+        profile(OTHER_GUEST).identity_verified = true
+        signIn(GUEST)
+        await expect(getDriverAgreement({ data: token })).rejects.toThrow(/account that accepted/)
+        await expect(signAsDana(token)).rejects.toThrow(/account that accepted/)
+        expect(h.db.rows('rental_agreements').filter(r => r.role === 'driver')).toHaveLength(0)
     })
 })
 
@@ -345,22 +437,21 @@ describe('smoking and pet-hair fees', () => {
         expect(discounted.charge.amount).toBe(100)
     })
 
-    it('are taxed as cleaning', async () => {
+    it('are taxed as cleaning (decisions-log 113)', async () => {
         world(NOW)
         const { booking, quote } = paidTrip({ start: UNDER_WAY, end: END, bookedAt: BOOKED })
         const smoking = await charge(booking.id, 'smoking', 250)
         const petHair = await charge(booking.id, 'pet-hair', 300)
         expect(smoking.charge.status).toBe('succeeded')
         const context = taxContextFromQuote(quote)
+        expect(smoking.charge.tax_amount).toBeGreaterThan(0)
         expect(smoking.charge.tax_amount).toBe(calculateTax([{ taxKey: 'cleaning', amount: 250 }], context).total)
         expect(petHair.charge.tax_amount).toBe(calculateTax([{ taxKey: 'cleaning', amount: 300 }], context).total)
-        expect(smoking.charge.tax_lines.every(l => l.placeholder)).toBe(true) // cleaning's taxability is unconfirmed
     })
 
     it('follow whatever is decided for cleaning, not the catch-all', async () => {
-        // "Other" is taxed at the same rates as cleaning, so the amounts above
-        // can't tell the two apart. If the accountant says cleaning isn't
-        // taxable, these fees must stop being taxed with it.
+        // If cleaning ever stops being taxed, these fees must stop with it,
+        // rather than fall through to "Other".
         world(NOW)
         const { booking } = paidTrip({ start: UNDER_WAY, end: END, bookedAt: BOOKED })
         const cleaning = TAXABILITY.cleaning!

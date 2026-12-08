@@ -5,6 +5,7 @@ import { FieldAlert } from "@/components/FieldAlert.tsx";
 import { fieldInputClass, fieldLabelClass, stepButtonClass } from "@/components/checkout/field-styles.ts";
 import { friendlyAuthError } from "@/lib/auth-messages.ts";
 import { cn } from "@/lib/utils.ts";
+import { Busy } from "@/components/Spinner.tsx";
 
 type LoginFormProps = {
     redirect?: string
@@ -101,7 +102,7 @@ export function LoginForm({redirect, email, onEmailChange, onForgotPassword}: Lo
             </div>
             {status === "error" && <FieldAlert>{errorMessage}</FieldAlert>}
             <button type="submit" disabled={status === "loading"} className={cn(stepButtonClass, "mt-1")}>
-                {status === "loading" ? "Logging in…" : "Log in"}
+                <Busy on={status === "loading"}>{status === "loading" ? "Logging in…" : "Log in"}</Busy>
             </button>
         </form>
     );

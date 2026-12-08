@@ -3,6 +3,8 @@ paths:
   - "src/components/SearchBar.tsx"
   - "src/components/TripCalendar.tsx"
   - "src/components/BirthdayPicker.tsx"
+  - "src/components/DatePicker.tsx"
+  - "tests/no-native-date-inputs.test.ts"
   - "src/lib/date-range.ts"
   - "src/lib/availability.ts"
   - "src/routes/index.tsx"
@@ -45,6 +47,10 @@ paths:
     `sheetTime`, kept apart from `open` (which stays `'dates'` while the sheet is up).
     Chrome can't reproduce the bug, so check on an iPhone.
   - Once today's last pickup is out of reach, the calendar starts tomorrow (`minDate`).
+  - **Search shows it's working** (Liam, 2026-12-07, iPhone): `handleSearch` awaits the
+    navigation, so the pressed button reads "Searching…" with a spinner, the phone sheet stays
+    open until the results are loaded, and the bar's own button is disabled with a spinner.
+    Before, the sheet closed at once onto the old page and he thought he had to search again.
   - **On the desktop homepage the bar lifts first, then the calendar appears under it**, and
     only on screens where it wouldn't fit (Liam, 2026-11-10; it used to always slide to the
     navbar with the calendar already open and riding up with it, which looked clunky).
@@ -66,6 +72,20 @@ paths:
   `-auto` on the buttons. It used to be its own `h-5` row above the caption: a blank strip that
   pushed every month down. Don't give the nav its own row back.
 - **`TripCalendar` is a bottom sheet on phones** (below Tailwind's `sm`, 639px, checked with `matchMedia` when it opens) and an anchored popover from `sm` up. The sheet is portalled to `<body>`, locks page scroll while open and closes on a backdrop tap. The larger day cells in `tripCalendarClassNames` switch at the same `sm` breakpoint, so they only ever appear inside the sheet, apart from the two-month variant, which keeps them on desktop. The sheet always shows one month, whatever `numberOfMonths` says. Every caller gets this for free, including the car page's start/end calendars.
+- **Every date field on the site is `DatePicker`** (`src/components/DatePicker.tsx`, on
+  `TripCalendar mode="date"`, since 2026-12-04; Liam: "there shouldn't be anywhere that doesn't
+  use it for any date picking"). `BirthdayPicker` wraps it. No native `type="date"` input
+  anywhere: `tests/no-native-date-inputs.test.ts` fails on one. Admin forms pass their own
+  `className`, and the tokens re-theme inside `.admin-shell`. Without `minDate` the calendar
+  starts today, so a past-date field passes one, plus `defaultMonth` (it otherwise opens on
+  `minDate`'s month). Times stay native or a list; the return check's time is native because a
+  car can come back outside the booking hours.
+- **A calendar opened from a dialog (`aria-modal`) is always the sheet**, portalled above it
+  at z-[300]/[310] (every modal is z-[200], the lightbox z-[210]), a centred card from `sm`
+  up. On phones it used to open under the Add-a-driver dialog, and the desktop popover sits
+  in a dialog's scroll box. Its Escape is caught on window in the capture phase and stopped,
+  so it doesn't also close the dialog and lose the form. Checked 2026-12-05 at 390×664 and
+  1280×800 against a z-[200] layer.
 - **The date of birth uses `TripCalendar` too** (`mode="date"`, through `BirthdayPicker`, since
   2026-10-26): the same popover, phone bottom sheet and day cells, with month and year dropdowns
   in the caption (`captionDropdowns`). Liam wanted every calendar to feel like the car page's.

@@ -6,6 +6,7 @@ import { carSlug } from '@/lib/slug.ts'
 import type { PublicReview } from '@/types.ts'
 import { Stars } from './Stars.tsx'
 import { ReviewDialog } from './ReviewDialog.tsx'
+import { Busy } from '@/components/Spinner.tsx'
 
 const LONG_DATE: Intl.DateTimeFormatOptions = { month: 'long', day: 'numeric', year: 'numeric' }
 const FIRST_PAGE = 5
@@ -72,7 +73,7 @@ export function ReviewItem({ review, showCar = false }: { review: PublicReview; 
                                 disabled={working}
                                 className="font-semibold text-red-700 hover:underline cursor-pointer disabled:opacity-50"
                             >
-                                {working ? 'Deleting…' : 'Delete'}
+                                <Busy on={working} size={14}>{working ? 'Deleting…' : 'Delete'}</Busy>
                             </button>
                             <button
                                 onClick={() => setConfirmingDelete(false)}

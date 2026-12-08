@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
 import { decideTripExtra, type TripExtraRow } from '@/lib/db'
 import { TripSection } from './TripSection'
+import { Busy } from '@/components/Spinner'
 
 // What a trip has, and what has been asked for — on both the guest page and the
 // host's, from one component so the two cannot disagree.
@@ -57,8 +58,9 @@ export function TripExtrasSection({
     const [working, setWorking] = useState<string | null>(null)
     const [error, setError] = useState<string | null>(null)
 
+    // `${extraId}:approve` or `:decline`, so only the pressed button spins.
     const decide = async (extraId: string, approve: boolean) => {
-        setWorking(extraId)
+        setWorking(`${extraId}:${approve ? 'approve' : 'decline'}`)
         setError(null)
         try {
             await decideTripExtra({ data: { extraId, approve } })
@@ -121,18 +123,18 @@ export function TripExtrasSection({
                                         <button
                                             type="button"
                                             onClick={() => decide(extra.id, true)}
-                                            disabled={working === extra.id}
+                                            disabled={working !== null}
                                             className="px-3 py-1.5 rounded-lg bg-brand text-on-brand text-sm font-bold hover:bg-pine-800 transition-colors cursor-pointer disabled:opacity-50"
                                         >
-                                            {working === extra.id ? '…' : 'Approve'}
+                                            <Busy on={working === `${extra.id}:approve`} size={14}>{working === `${extra.id}:approve` ? 'Approving…' : 'Approve'}</Busy>
                                         </button>
                                         <button
                                             type="button"
                                             onClick={() => decide(extra.id, false)}
-                                            disabled={working === extra.id}
+                                            disabled={working !== null}
                                             className="px-3 py-1.5 rounded-lg border border-line text-ink text-sm font-bold hover:bg-subtle transition-colors cursor-pointer disabled:opacity-50"
                                         >
-                                            Decline
+                                            <Busy on={working === `${extra.id}:decline`} size={14}>{working === `${extra.id}:decline` ? 'Declining…' : 'Decline'}</Busy>
                                         </button>
                                     </div>
                                 )}

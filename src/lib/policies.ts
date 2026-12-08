@@ -3,6 +3,16 @@
 // One list, read by both the sidebar (src/routes/policies.tsx) and the footer,
 // so adding a policy is a route file plus one line here.
 
+/**
+ * Which version of the terms of service and cancellation policy a renter agreed
+ * to. Recorded on every signed rental agreement (rental_agreements.terms_version)
+ * and printed in its section 10 and signature page. **Change it whenever either page's wording
+ * changes**, so each signed agreement points at the words it was signed under
+ * (git history holds every version). Still a draft until the owners and their
+ * lawyer finish the terms (ImportantFiles/policy-review.md).
+ */
+export const TERMS_VERSION = 'draft-2026-12-08'
+
 export type PolicyPage = {
     /** Route path — also the file name under src/routes/policies/. */
     path: string

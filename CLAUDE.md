@@ -30,11 +30,12 @@ limit):
 | `extras.md` | "Extras": catalogue, `price_quote` vs `booking_extras`, post-booking requests and holds, owners adding extras |
 | `additional-drivers.md` | Driver invites, licence checks, minimum age 25 |
 | `vehicle-swaps.md` | Moving a Bluefin trip to another car |
+| `insurance-and-rental-agreement.md` | Insurance after booking, readiness and the lockbox gate, the B-105 rental agreement (PDF versions, signing, driver copies), the pickup and return checks |
 | `guest-messages-and-email.md` | "Guest messages" (pickup/return/thank-you), lockbox codes, "Outbound email", the confirmation paths |
 | `charges-deposits-extensions.md` | "Charges after checkout" (ledger, deposit, extensions, owner charges, sweep), "Testing payments locally" |
 | `cancellation-and-refunds.md` | "Cancellation & refunds", the policy page, ledger settlement on cancel |
 | `pricing-and-vehicles.md` | "Pricing rules", "Vehicles admin" (listing, trip counts, calendar toolbar) |
-| `crm-and-blocking.md` | "Customer CRM and blocking" |
+| `crm-and-blocking.md` | "Customer CRM and blocking". **The CRM shows everything we hold about a customer**: a new table of customer data needs a place there (`tests/crm-coverage.test.ts`). |
 | `policy-pages.md` | "Terms of service and privacy policy": draft markers, section numbers, what the privacy page must track. **Read before adding a third-party service or a table of personal data.** |
 | `reviews-photos-testimonials.md` | "Ratings & reviews", "Testimonials", "Trip photos" |
 | `database-and-scheduled-jobs.md` | "Scheduled jobs" (pg_cron), SQL for Liam, changing a status by hand, the live-database audit, migration status, the sign-up outage |

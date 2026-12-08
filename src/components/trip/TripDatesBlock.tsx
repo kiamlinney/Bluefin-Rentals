@@ -40,7 +40,7 @@ export function TripDatesBlock({
     start: string
     end: string
     /**
-     * Strikes the dates through for a cancelled trip — the treatment Turo uses,
+     * Strikes the dates through for a canceled trip — the treatment Turo uses,
      * and the clearest way to say "this was going to happen and now isn't"
      * without removing the information.
      */

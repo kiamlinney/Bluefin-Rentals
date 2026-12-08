@@ -125,7 +125,7 @@ function CustomersPage() {
 
     const exportCsv = () => {
         const csv = toCsv(
-            ['Name', 'Email', 'Phone', 'City', 'State', 'ID verified', 'Trips', 'Cancelled', 'Lifetime paid', 'Owed',
+            ['Name', 'Email', 'Phone', 'City', 'State', 'ID verified', 'Trips', 'Canceled', 'Lifetime paid', 'Owed',
                 'Next trip', 'Last trip', 'Joined', 'Tags', 'Blocked', 'Block reason'],
             rows.map(c => [
                 c.name, c.email, c.phone, c.city, c.state, c.identityVerified ? 'Yes' : 'No', c.trips, c.canceled,
@@ -259,7 +259,7 @@ function CustomersPage() {
                                             </td>
                                             <td className="px-4 py-3 text-right tabular-nums">
                                                 {c.trips}
-                                                {c.canceled > 0 && <span className="text-muted"> (+{c.canceled} cancelled)</span>}
+                                                {c.canceled > 0 && <span className="text-muted"> (+{c.canceled} canceled)</span>}
                                             </td>
                                             <td className="px-4 py-3 text-right tabular-nums">
                                                 {money(c.lifetimePaid)}

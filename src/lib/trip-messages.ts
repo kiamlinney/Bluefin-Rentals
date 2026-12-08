@@ -142,6 +142,16 @@ function lockboxPickupBlocks(lockboxCode: string | null): MessageBlock[] {
     ]
 }
 
+/**
+ * Added 2026-12-03 with the owners' pickup check (inspection.ts): the trip page
+ * lists the damage we recorded at handover, and anything missing from it
+ * should reach us before the guest drives, not at return. Our wording, not
+ * the owners'; waiting on their review with the rest of this change.
+ */
+function conditionCheckBlock(): MessageBlock {
+    return text(`Before you drive, look the car over against the damage listed on your trip page. Spot anything not listed? Text us at ${CONTACT_PHONE} before you drive.`)
+}
+
 export function buildPickupMessage(ctx: TripMessageContext): TripMessage {
     const name = guestFirstName(ctx.guestFullName)
     const kind = pickupMessageKind(ctx.pickupLocation)
@@ -173,6 +183,7 @@ export function buildPickupMessage(ctx: TripMessageContext): TripMessage {
                     'Use the stairs or elevators inside the parking ramp to get to the level provided by us.',
                 ], true),
                 text('Details such as the vehicle\'s specific location, how to gain entry, and how to exit the parking ramp will be provided the day of your trip once the vehicle is parked.'),
+                conditionCheckBlock(),
                 text('Please feel free to reach out if you have any further questions in the meantime!'),
             ],
             signoff: SIGNOFF_JED_AND_NICK,
@@ -186,6 +197,7 @@ export function buildPickupMessage(ctx: TripMessageContext): TripMessage {
                 text(`Greetings${name ? ` ${name}` : ''}, thank you for booking with us. We look forward to hosting your upcoming trip. The ${ctx.carMake} will be ready to go for your trip.`),
                 text(`We will be delivering the ${ctx.carMake} to your provided location as shown below:`),
                 list([ctx.pickupLocation ?? '']),
+                conditionCheckBlock(),
                 text('Please feel free to ask any questions you may have about your booking in the meantime. We will reach out to coordinate drop off the day before your trip!'),
             ],
             signoff: 'Best, Jed and Nick.',
@@ -210,6 +222,7 @@ export function buildPickupMessage(ctx: TripMessageContext): TripMessage {
             text('We look forward to hosting your upcoming trip!'),
             ...where,
             ...lockboxPickupBlocks(ctx.lockboxCode),
+            conditionCheckBlock(),
             text("From here, you can complete the check in process and you're good to go!"),
             text('Feel free to reach out with any further questions.'),
         ],
@@ -431,7 +444,7 @@ const MESSAGE_FOR_STATUS: Record<BookingStatus, 'return' | 'post-trip' | null> =
  * end has passed gets the thank-you instead; return instructions after the
  * car is back would only confuse.
  * Post-trip: a completed trip that ended within POST_TRIP_MESSAGE_WINDOW_DAYS.
- * A cancelled trip gets neither.
+ * A canceled trip gets neither.
  */
 export function tripMessageDue(booking: TripMessageBooking, now: Date): 'return' | 'post-trip' | null {
     const owed = MESSAGE_FOR_STATUS[booking.status as BookingStatus] ?? null

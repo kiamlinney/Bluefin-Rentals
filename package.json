@@ -16,6 +16,7 @@
     "test:smoke:live": "E2E_BASE_URL=https://rentbluefin.com playwright test --project=smoke-desktop --project=smoke-phone",
     "test:e2e": "playwright test --project=checkout",
     "emails": "node scripts/email-previews.mjs",
+    "tax-areas": "node --experimental-strip-types scripts/update-tax-areas.ts",
     "gen:types": "supabase gen types typescript --linked --schema public > /tmp/db.types.ts && mv /tmp/db.types.ts src/lib/database.types.ts"
   },
   "dependencies": {
@@ -35,6 +36,7 @@
     "google-auth-library": "^10.9.1",
     "lucide-react": "^0.575.0",
     "open": "^11.0.0",
+    "pdf-lib": "^1.17.1",
     "react": "^19.0.0",
     "react-day-picker": "^9.14.0",
     "react-dom": "^19.0.0",

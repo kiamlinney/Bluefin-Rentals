@@ -26,7 +26,7 @@ export function AdditionalReceipts({ charges, checkoutNet }: { charges: ChargeRo
 
     return (
         <section className="mt-8 space-y-4 break-inside-avoid">
-            <h2 className="text-[11px] font-semibold uppercase tracking-widest text-muted">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">
                 Charged after booking
             </h2>
 

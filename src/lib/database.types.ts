@@ -24,6 +24,7 @@ export type Database = {
           new_value: string | null
           old_value: string | null
         }
+        ComputedFields: never
         Insert: {
           car_id?: number | null
           changed_by?: string | null
@@ -58,6 +59,7 @@ export type Database = {
           invite_token_hash: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           accepted_at?: string | null
           booking_id: string
@@ -118,7 +120,7 @@ export type Database = {
           initiated_by: string
           keep_holding: boolean
           kind: string
-          line_items: Json
+          line_items: NonNullable<Json>
           payment_method_id: string | null
           receipt_sent_at: string | null
           refund_id: string | null
@@ -127,8 +129,9 @@ export type Database = {
           status: string
           stripe_payment_intent_id: string | null
           tax_amount: number
-          tax_lines: Json
+          tax_lines: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           action_email_sent_at?: string | null
           amount: number
@@ -145,7 +148,7 @@ export type Database = {
           initiated_by: string
           keep_holding?: boolean
           kind: string
-          line_items?: Json
+          line_items?: NonNullable<Json>
           payment_method_id?: string | null
           receipt_sent_at?: string | null
           refund_id?: string | null
@@ -154,7 +157,7 @@ export type Database = {
           status?: string
           stripe_payment_intent_id?: string | null
           tax_amount?: number
-          tax_lines?: Json
+          tax_lines?: NonNullable<Json>
         }
         Update: {
           action_email_sent_at?: string | null
@@ -172,7 +175,7 @@ export type Database = {
           initiated_by?: string
           keep_holding?: boolean
           kind?: string
-          line_items?: Json
+          line_items?: NonNullable<Json>
           payment_method_id?: string | null
           receipt_sent_at?: string | null
           refund_id?: string | null
@@ -181,7 +184,7 @@ export type Database = {
           status?: string
           stripe_payment_intent_id?: string | null
           tax_amount?: number
-          tax_lines?: Json
+          tax_lines?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -219,10 +222,11 @@ export type Database = {
           from_end_time: string
           id: string
           mode: string
-          quote: Json
+          quote: NonNullable<Json>
           status: string
           to_end_time: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           booking_id: string
@@ -234,7 +238,7 @@ export type Database = {
           from_end_time: string
           id?: string
           mode: string
-          quote: Json
+          quote: NonNullable<Json>
           status?: string
           to_end_time: string
         }
@@ -249,7 +253,7 @@ export type Database = {
           from_end_time?: string
           id?: string
           mode?: string
-          quote?: Json
+          quote?: NonNullable<Json>
           status?: string
           to_end_time?: string
         }
@@ -301,6 +305,7 @@ export type Database = {
           status: string
           unit_price: number
         }
+        ComputedFields: never
         Insert: {
           amount: number
           billing: string
@@ -360,6 +365,7 @@ export type Database = {
           swapped_by: string
           to_car_id: number
         }
+        ComputedFields: never
         Insert: {
           booking_id: string
           created_at?: string
@@ -396,6 +402,7 @@ export type Database = {
           canceled_at: string | null
           canceled_by: string | null
           cancellation_reason: string | null
+          cancellation_terms: string | null
           car_id: number
           created_at: string
           deposit_waived_at: string | null
@@ -403,13 +410,19 @@ export type Database = {
           end_time: string
           guest_notified_at: string | null
           id: string
+          insurance_id: string | null
           miles_driven: number | null
           payment_method_id: string | null
           pickup_location: string
           post_trip_notified_at: string | null
           price_quote: Json | null
+          ready_notified_at: string | null
           refund_id: string | null
           refunded_amount: number | null
+          requirements_final_notice_at: string | null
+          requirements_overdue_alerted_at: string | null
+          requirements_pickup_alerted_at: string | null
+          requirements_reminded_at: string | null
           return_notified_at: string | null
           start_time: string
           status: Database["public"]["Enums"]["booking_status"]
@@ -418,6 +431,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           admin_notified_at?: string | null
           booking_rate?: Database["public"]["Enums"]["booking_rate"]
@@ -425,6 +439,7 @@ export type Database = {
           canceled_at?: string | null
           canceled_by?: string | null
           cancellation_reason?: string | null
+          cancellation_terms?: string | null
           car_id: number
           created_at?: string
           deposit_waived_at?: string | null
@@ -432,13 +447,19 @@ export type Database = {
           end_time: string
           guest_notified_at?: string | null
           id?: string
+          insurance_id?: string | null
           miles_driven?: number | null
           payment_method_id?: string | null
           pickup_location: string
           post_trip_notified_at?: string | null
           price_quote?: Json | null
+          ready_notified_at?: string | null
           refund_id?: string | null
           refunded_amount?: number | null
+          requirements_final_notice_at?: string | null
+          requirements_overdue_alerted_at?: string | null
+          requirements_pickup_alerted_at?: string | null
+          requirements_reminded_at?: string | null
           return_notified_at?: string | null
           start_time: string
           status?: Database["public"]["Enums"]["booking_status"]
@@ -454,6 +475,7 @@ export type Database = {
           canceled_at?: string | null
           canceled_by?: string | null
           cancellation_reason?: string | null
+          cancellation_terms?: string | null
           car_id?: number
           created_at?: string
           deposit_waived_at?: string | null
@@ -461,13 +483,19 @@ export type Database = {
           end_time?: string
           guest_notified_at?: string | null
           id?: string
+          insurance_id?: string | null
           miles_driven?: number | null
           payment_method_id?: string | null
           pickup_location?: string
           post_trip_notified_at?: string | null
           price_quote?: Json | null
+          ready_notified_at?: string | null
           refund_id?: string | null
           refunded_amount?: number | null
+          requirements_final_notice_at?: string | null
+          requirements_overdue_alerted_at?: string | null
+          requirements_pickup_alerted_at?: string | null
+          requirements_reminded_at?: string | null
           return_notified_at?: string | null
           start_time?: string
           status?: Database["public"]["Enums"]["booking_status"]
@@ -502,6 +530,7 @@ export type Database = {
           reason: string | null
           start_date: string
         }
+        ComputedFields: never
         Insert: {
           car_id: number
           created_at?: string | null
@@ -537,6 +566,7 @@ export type Database = {
           price: number
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           car_id: number
           created_at?: string | null
@@ -570,6 +600,7 @@ export type Database = {
           updated_at: string
           vin: string | null
         }
+        ComputedFields: never
         Insert: {
           car_id: number
           lockbox_code?: string | null
@@ -616,6 +647,7 @@ export type Database = {
           updated_at: string | null
           year: number
         }
+        ComputedFields: never
         Insert: {
           color?: string | null
           created_at?: string | null
@@ -678,6 +710,7 @@ export type Database = {
           source: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           blocked_by?: string | null
           created_at?: string
@@ -733,6 +766,7 @@ export type Database = {
           verification_session_id: string
           verified_at: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: Json | null
           dob?: string | null
@@ -779,6 +813,72 @@ export type Database = {
           },
         ]
       }
+      customer_insurance: {
+        Row: {
+          company: string
+          contact_name: string | null
+          contact_phone: string
+          created_at: string
+          document_paths: string[]
+          id: string
+          owner_document_path: string | null
+          policy_end_date: string | null
+          policy_number: string
+          proof_kind: string
+          rejection_reason: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          submitted_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          company: string
+          contact_name?: string | null
+          contact_phone: string
+          created_at?: string
+          document_paths?: string[]
+          id?: string
+          owner_document_path?: string | null
+          policy_end_date?: string | null
+          policy_number: string
+          proof_kind: string
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submitted_by?: string | null
+          user_id: string
+        }
+        Update: {
+          company?: string
+          contact_name?: string | null
+          contact_phone?: string
+          created_at?: string
+          document_paths?: string[]
+          id?: string
+          owner_document_path?: string | null
+          policy_end_date?: string | null
+          policy_number?: string
+          proof_kind?: string
+          rejection_reason?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submitted_by?: string | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "customer_insurance_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       customer_notes: {
         Row: {
           author_id: string | null
@@ -787,6 +887,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           author_id?: string | null
           body: string
@@ -817,6 +918,7 @@ export type Database = {
           tag: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           tag: string
@@ -843,6 +945,7 @@ export type Database = {
           user_id: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           user_id: string
@@ -865,6 +968,7 @@ export type Database = {
           label: string
           start_date: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -895,6 +999,7 @@ export type Database = {
           weekend_days: number[]
           weekend_multiplier: number
         }
+        ComputedFields: never
         Insert: {
           busy_multiplier?: number
           id?: boolean
@@ -934,6 +1039,7 @@ export type Database = {
           stripe_identity_session_id: string | null
           zip: string | null
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           city?: string | null
@@ -972,6 +1078,75 @@ export type Database = {
         }
         Relationships: []
       }
+      rental_agreements: {
+        Row: {
+          booking_id: string
+          created_at: string
+          created_by: string | null
+          driver_id: string | null
+          fields: NonNullable<Json>
+          id: string
+          insurance_id: string | null
+          kind: string
+          pdf_path: string
+          pdf_sha256: string
+          role: string
+          signed_at: string | null
+          signed_name: string | null
+          signer_ip: string | null
+          signer_user_agent: string | null
+          signer_user_id: string
+          terms_version: string
+        }
+        ComputedFields: never
+        Insert: {
+          booking_id: string
+          created_at?: string
+          created_by?: string | null
+          driver_id?: string | null
+          fields: NonNullable<Json>
+          id?: string
+          insurance_id?: string | null
+          kind: string
+          pdf_path: string
+          pdf_sha256: string
+          role: string
+          signed_at?: string | null
+          signed_name?: string | null
+          signer_ip?: string | null
+          signer_user_agent?: string | null
+          signer_user_id: string
+          terms_version: string
+        }
+        Update: {
+          booking_id?: string
+          created_at?: string
+          created_by?: string | null
+          driver_id?: string | null
+          fields?: NonNullable<Json>
+          id?: string
+          insurance_id?: string | null
+          kind?: string
+          pdf_path?: string
+          pdf_sha256?: string
+          role?: string
+          signed_at?: string | null
+          signed_name?: string | null
+          signer_ip?: string | null
+          signer_user_agent?: string | null
+          signer_user_id?: string
+          terms_version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "rental_agreements_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reviews: {
         Row: {
           body: string
@@ -986,6 +1161,7 @@ export type Database = {
           source: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           body: string
           booking_id?: string | null
@@ -1042,6 +1218,7 @@ export type Database = {
           notified_at: string
           pair_key: string
         }
+        ComputedFields: never
         Insert: {
           car_id: number
           notified_at?: string
@@ -1053,6 +1230,54 @@ export type Database = {
           pair_key?: string
         }
         Relationships: []
+      }
+      trip_inspections: {
+        Row: {
+          booking_id: string
+          car_id: number
+          damage_notes: string | null
+          fuel: string
+          id: string
+          kind: string
+          odometer: number
+          recorded_at: string
+          recorded_by: string
+          returned_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          booking_id: string
+          car_id: number
+          damage_notes?: string | null
+          fuel: string
+          id?: string
+          kind: string
+          odometer: number
+          recorded_at?: string
+          recorded_by: string
+          returned_at?: string | null
+        }
+        Update: {
+          booking_id?: string
+          car_id?: number
+          damage_notes?: string | null
+          fuel?: string
+          id?: string
+          kind?: string
+          odometer?: number
+          recorded_at?: string
+          recorded_by?: string
+          returned_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_inspections_booking_id_fkey"
+            columns: ["booking_id"]
+            isOneToOne: false
+            referencedRelation: "bookings"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       trip_media: {
         Row: {
@@ -1070,6 +1295,7 @@ export type Database = {
           uploaded_by: string | null
           width: number | null
         }
+        ComputedFields: never
         Insert: {
           booking_id: string
           caption?: string | null
@@ -1132,6 +1358,7 @@ export type Database = {
           synced_at: string | null
           turo_trip_id: string | null
         }
+        ComputedFields: never
         Insert: {
           car_id: number
           email_sent_at?: string | null
@@ -1175,12 +1402,18 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      auto_complete_bookings: { Args: never; Returns: undefined }
+      auto_complete_bookings: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       can_access_trip_media: {
         Args: { target_booking_id: string }
         Returns: boolean
       }
-      expire_stale_pending_bookings: { Args: never; Returns: undefined }
+      expire_stale_pending_bookings: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       get_car_unavailability: {
         Args: { car_id_param: number }
         Returns: {
@@ -1188,7 +1421,7 @@ export type Database = {
           start_time: string
         }[]
       }
-      is_admin: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {
       booking_rate: "non-refundable" | "refundable"

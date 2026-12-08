@@ -11,8 +11,8 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // ▶▶ DEPOSIT AMOUNT — EXPECTED TO CHANGE ◀◀
 //
-// Set by the owners on 2026-09-25 as a starting figure ($1,500), "most likely
-// going to change"; lowered to $250 on 2026-12-03. This is the one place it lives. Changing it changes the checkout
+// Set by the owners; its history is decisions-log rows 3 and 92. This is the
+// one place it lives, and no page, email or test types the figure. Changing it changes the checkout
 // consent line, the terms, the FAQ and every hold placed from then on — holds
 // already placed keep the amount they were placed for.
 //

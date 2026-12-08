@@ -11,6 +11,7 @@ import {
     type SwapCar,
 } from '@/lib/vehicle-swap'
 import { cn } from '@/lib/utils'
+import { Busy } from '@/components/Spinner'
 import {
     DialogError,
     ModalShell,
@@ -39,7 +40,8 @@ export function SwapVehicleModal({
     currentCar: SwapCar
     guestName: string
     onClose: () => void
-    onSwapped: () => void
+    /** Awaited: the button keeps spinning until the page has refreshed. */
+    onSwapped: () => void | Promise<unknown>
 }) {
     const [step, setStep] = useState<Step>('choose')
     const [candidates, setCandidates] = useState<SwapCandidate[] | null>(null)
@@ -52,20 +54,20 @@ export function SwapVehicleModal({
     const [emailSent, setEmailSent] = useState(false)
 
     useEffect(() => {
-        let cancelled = false
+        let canceled = false
         getSwapCandidates({ data: bookingId })
             .then(result => {
-                if (cancelled) return
+                if (canceled) return
                 setCandidates(result.candidates)
                 setOriginal(result.original)
                 setBlockedReason(result.blockedReason)
             })
             .catch((e: unknown) => {
-                if (cancelled) return
+                if (canceled) return
                 setCandidates([])
                 setError(e instanceof Error ? e.message : 'Could not load the cars.')
             })
-        return () => { cancelled = true }
+        return () => { canceled = true }
     }, [bookingId])
 
     const selected =
@@ -84,9 +86,10 @@ export function SwapVehicleModal({
         setError(null)
         try {
             const result = await swapBookingVehicle({ data: { bookingId, toCarId: selected.id, reason } })
+            // The page behind refreshes first, so "done" never sits over the old car.
+            await onSwapped()
             setEmailSent(result.emailSent)
             setStep('done')
-            onSwapped()
         } catch (e: unknown) {
             setError(e instanceof Error ? e.message : 'Could not swap the vehicle.')
         } finally {
@@ -136,7 +139,7 @@ export function SwapVehicleModal({
                             disabled={working || !reason.trim()}
                             onClick={swap}
                         >
-                            {working ? 'Swapping…' : 'Swap vehicle'}
+                            <Busy on={working}>{working ? 'Swapping…' : 'Swap vehicle'}</Busy>
                         </button>
                     </>
                 }

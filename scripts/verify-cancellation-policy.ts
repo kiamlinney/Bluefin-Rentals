@@ -111,9 +111,9 @@ run('non-refundable, 25h after booking -> none', { rate: 'non-refundable', now: 
 
 console.log('\n=== LATE BOOKING (inside the 24h window) ===')
 const late = new Date(START.getTime() - 12 * H)
-run('booked 12h ahead, cancelled 30min later -> full', { bookedAt: late, now: new Date(late.getTime() + 30 * 60000) },
+run('booked 12h ahead, canceled 30min later -> full', { bookedAt: late, now: new Date(late.getTime() + 30 * 60000) },
     { kind: 'full', reason: 'late-booking-grace' })
-run('booked 12h ahead, cancelled 90min later -> partial', { bookedAt: late, now: new Date(late.getTime() + 90 * 60000) },
+run('booked 12h ahead, canceled 90min later -> partial', { bookedAt: late, now: new Date(late.getTime() + 90 * 60000) },
     { kind: 'partial', refundAmount: 210, cancellationFee: 45 })
 
 console.log('\n=== FEE TIERS ===')
@@ -221,7 +221,7 @@ for (const leadH of [3, 4, 6, 8, 12, 16, 20, 23, 24, 25, 26, 30, 36, 42, 47, 48,
         if (r.refundAmount / 132 < nr.refundAmount / 120 - 1e-9) {
             inversions++
             if (worst.length < 3) {
-                worst.push(`booked ${leadH}h ahead, cancelled ${cancelH}h later: ` +
+                worst.push(`booked ${leadH}h ahead, canceled ${cancelH}h later: ` +
                     `non-refundable $${nr.refundAmount.toFixed(2)} (${(nr.refundAmount / 120 * 100).toFixed(0)}%) vs ` +
                     `refundable $${r.refundAmount.toFixed(2)} (${(r.refundAmount / 132 * 100).toFixed(0)}%)`)
             }
@@ -282,13 +282,13 @@ console.log('\nLater charges')
     pass(laterChargesRefundTotal({ kind: 'full' }, [extension, extra]) === 135, 'totals add up')
 }
 
-// ── Which bookings can be cancelled (cancelDecisionFor) ─────────────────────
-// Every status a booking can hold. A cancelled trip being cancellable again is
+// ── Which bookings can be canceled (cancelDecisionFor) ─────────────────────
+// Every status a booking can hold. A canceled trip being cancellable again is
 // what let a second click revive a refunded trip to `confirmed` (2026-10-06).
 console.log('\nCancellable statuses')
 {
     // Keyed by the generated enum, so a new booking status fails here until
-    // someone decides whether it can be cancelled.
+    // someone decides whether it can be canceled.
     const expected: Record<(typeof Constants.public.Enums.booking_status)[number], CancelDecision> = {
         confirmed: 'cancel-trip',
         pending: 'discard-hold',
@@ -335,7 +335,7 @@ console.log('\nLedger rows on cancellation')
     }
     pass(wrong === 0, `all ${kinds.length * statuses.length} kind x status combinations`)
     pass(ledgerActionOnCancel({ kind: 'deposit', status: 'requires_payment' }) === 'abandon',
-        'deposit waiting on 3D Secure is cancelled, not left payable')
+        'deposit waiting on 3D Secure is canceled, not left payable')
     pass(ledgerActionOnCancel({ kind: 'adjustment', status: 'requires_payment' }) === 'leave',
         "owners' unpaid charge is left alone (refunded or waived by hand)")
 }

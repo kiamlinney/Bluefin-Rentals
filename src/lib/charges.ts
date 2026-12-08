@@ -32,7 +32,7 @@ export function ownerChargeBlockedReason(
 ): string | null {
     if (!ownerChargeAllowed(booking.status, booking.start_time, booking.canceled_at)) {
         return booking.status === 'canceled'
-            ? 'This trip was cancelled before it started, so it can’t be charged.'
+            ? 'This trip was canceled before it started, so it can’t be charged.'
             : 'Only a confirmed or completed trip can be charged.'
     }
     if (new Date(booking.start_time) > now) {
@@ -72,6 +72,19 @@ export type ChargeInitiator = 'guest' | 'admin' | 'system'
  */
 export const SMOKING_FEE_MINIMUM = 250
 export const PET_HAIR_FEE_MINIMUM = 250
+
+/**
+ * The rental agreement's section 7(g) and (i), as GMI's form B-105 states them
+ * and the owners chose to keep (Liam, 2026-12-04): recovering a car that isn't
+ * returned costs a flat fee plus a per-mile fee for the distance to where it's
+ * found, plus our actual costs; an amount left unpaid carries a monthly late
+ * fee, or the legal maximum if lower. Stated on the agreement and in the terms
+ * ("Costs after your trip"). Nothing charges them automatically: an owner
+ * charges by hand through "Charge guest" (Other), like damage.
+ */
+export const RECOVERY_FEE_BASE = 50
+export const RECOVERY_FEE_PER_MILE = 5
+export const LATE_PAYMENT_FEE_PERCENT_PER_MONTH = 2
 
 type ChargeCategoryDefinition = { id: string; label: string; taxKey: string; defaultAmount?: number }
 

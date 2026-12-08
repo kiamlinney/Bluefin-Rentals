@@ -6,6 +6,7 @@ import { CONTACT_PHONE } from '@/lib/business'
 import { cn } from '@/lib/utils.ts'
 import { FieldAlert } from '@/components/FieldAlert.tsx'
 import { stepButtonClass } from './field-styles'
+import { Busy } from '@/components/Spinner'
 
 // Used by checkout and by the driver invite page (/drivers/$token), which is
 // why it takes the path to come back to rather than building a checkout URL.
@@ -51,7 +52,7 @@ export function IdentityStep({
         const params = new URLSearchParams(window.location.search)
         if (params.get('verificationReturn') !== 'true') return
 
-        let cancelled = false
+        let canceled = false
         // intervalId is declared in the outer scope so the cleanup below can
         // reach the actual timer handle. Storing it inside the async function
         // would put it out of the cleanup's reach entirely.
@@ -66,7 +67,7 @@ export function IdentityStep({
 
                 // Fast path: webhook already confirmed verification
                 if (profile?.identity_verified) {
-                    if (!cancelled) {
+                    if (!canceled) {
                         setPolling(false)
                         onComplete()
                     }
@@ -80,7 +81,7 @@ export function IdentityStep({
                 const maxAttempts = 20 // 40 seconds at 2s intervals
 
                 intervalId = setInterval(async () => {
-                    if (cancelled) {
+                    if (canceled) {
                         if (intervalId) clearInterval(intervalId)
                         return
                     }
@@ -90,13 +91,13 @@ export function IdentityStep({
                         const res = await finalizeIdentitySession({ data: { sessionId } })
                         if ((res as { verified?: boolean })?.verified) {
                             if (intervalId) clearInterval(intervalId)
-                            if (!cancelled) {
+                            if (!canceled) {
                                 setPolling(false)
                                 onComplete()
                             }
                         } else if (attempts >= maxAttempts) {
                             if (intervalId) clearInterval(intervalId)
-                            if (!cancelled) {
+                            if (!canceled) {
                                 setPolling(false)
                                 setError(`Verification is taking longer than expected. Refresh this page in a minute, or text us at ${CONTACT_PHONE}.`)
                             }
@@ -105,7 +106,7 @@ export function IdentityStep({
                         // Never swallow these — an empty catch here is what made
                         // a failed finalize look like an indefinite wait.
                         if (intervalId) clearInterval(intervalId)
-                        if (!cancelled) {
+                        if (!canceled) {
                             setPolling(false)
                             setError(e instanceof Error ? e.message : 'Verification check failed. Please try again.')
                         }
@@ -113,7 +114,7 @@ export function IdentityStep({
                 }, 2000)
 
             } catch (e: unknown) {
-                if (!cancelled) {
+                if (!canceled) {
                     setPolling(false)
                     setError(e instanceof Error ? e.message : 'An error occurred during verification')
                 }
@@ -125,7 +126,7 @@ export function IdentityStep({
         return () => {
             // Both matter: the flag stops in-flight callbacks from calling
             // setState after unmount, the clearInterval stops the timer itself.
-            cancelled = true
+            canceled = true
             if (intervalId) clearInterval(intervalId)
         }
     }, [])
@@ -186,7 +187,7 @@ export function IdentityStep({
             {error && <FieldAlert className="mt-5">{error}</FieldAlert>}
 
             <button onClick={handleStartVerification} disabled={loading} className={cn(stepButtonClass, 'mt-6')}>
-                {loading ? 'Opening Stripe…' : 'Verify my license'}
+                <Busy on={loading}>{loading ? 'Opening Stripe…' : 'Verify my license'}</Busy>
             </button>
         </div>
     )

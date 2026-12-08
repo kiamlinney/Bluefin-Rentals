@@ -48,7 +48,7 @@ describe('confirming a paid checkout', () => {
         expect(emailsTo(GUEST_EMAIL)).toHaveLength(1)
     })
 
-    it('refuses to confirm a trip that was cancelled and refunded (the confirmBooking exploit)', async () => {
+    it('refuses to confirm a trip that was canceled and refunded (the confirmBooking exploit)', async () => {
         world(NOW)
         const { booking, intent } = paidTrip({ start: START, end: END, bookedAt: '2026-10-10T16:00:00Z', rate: 'refundable' })
         signIn(GUEST)
@@ -64,7 +64,7 @@ describe('confirming a paid checkout', () => {
         expect(h.db.rows('booking_charges')).toHaveLength(0) // no deposit hold placed
     })
 
-    it('refuses to revive a trip cancelled with no refund (nothing refunded to block it but the rule)', async () => {
+    it('refuses to revive a trip canceled with no refund (nothing refunded to block it but the rule)', async () => {
         world(NOW)
         const { booking, intent } = paidTrip({ start: START, end: END, bookedAt: '2026-10-01T15:00:00Z', rate: 'non-refundable' })
         signIn(GUEST)
@@ -198,7 +198,7 @@ describe('the check just before paying', () => {
         expect(h.stripe.refundsMade).toHaveLength(0)
     })
 
-    it('refuses a cancelled checkout and other people’s', async () => {
+    it('refuses a canceled checkout and other people’s', async () => {
         world(NOW)
         const { booking } = paidTrip({ start: START, end: END, bookedAt: NOW, status: 'canceled' })
         signIn(GUEST)
@@ -215,7 +215,7 @@ describe('the webhook', () => {
         expect((await webhook('payment_intent.succeeded', intent)).status).toBe(500)
     })
 
-    it('marks an abandoned checkout expired, not canceled, when its payment is cancelled', async () => {
+    it('marks an abandoned checkout expired, not canceled, when its payment is canceled', async () => {
         world(NOW)
         const { booking, intent } = unpaidCheckout({ start: START, end: END, createdAt: LIVE_HOLD })
         h.stripe.intents.get(intent.id)!.status = 'canceled'

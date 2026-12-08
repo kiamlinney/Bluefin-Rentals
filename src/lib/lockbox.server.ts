@@ -3,7 +3,9 @@
 // Decided by the owners on 2026-09-25: the code is withheld until the trip's
 // security deposit hold has gone through (or an owner waived it). The code opens
 // a real car, and the hold is what stands behind it. See
-// ImportantFiles/deposit.md.
+// ImportantFiles/deposit.md. Since 2026-12-03 it's also withheld until the
+// renter's insurance is verified and the rental agreement signed
+// (trip-requirements.ts).
 //
 // Server-only: car_secrets is readable by no client role, and every caller here
 // has already authorized the viewer. Owners always see the code — this rule is
@@ -11,6 +13,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { depositIsDue, depositPlaceAt, type DepositState } from './deposit.ts'
+import { readinessOf } from './trip-requirements.server.ts'
 
 type AdminClient = SupabaseClient<any, any, any>
 
@@ -68,8 +71,8 @@ export async function depositStateFor(
 
     if (data && data.length > 0) return 'held'
 
-    // A cancelled or finished trip isn't owed a hold, whatever the clock says.
-    // Without this, a trip cancelled inside the hold window — its hold released
+    // A canceled or finished trip isn't owed a hold, whatever the clock says.
+    // Without this, a trip canceled inside the hold window — its hold released
     // by the cancellation — read as `missing`, and the guest was told "we
     // couldn't place your security hold" on a trip that no longer exists. After
     // the `held` check on purpose: a trip that has ended is marked `completed`
@@ -85,7 +88,10 @@ export async function depositStateFor(
 /**
  * The code a *guest* may see for this booking right now, or null.
  *
- * Null unless the trip is confirmed, hasn't ended, and has a hold or a waiver.
+ * Null unless the trip is confirmed, hasn't ended, has a hold or a waiver, and
+ * is ready: the renter's insurance verified by the owners and the rental
+ * agreement signed (trip-requirements.ts, decided 2026-12-03: "under no
+ * circumstances" does anyone drive before their policy is verified).
  */
 export async function guestLockboxCode(
     supabaseAdmin: AdminClient,
@@ -98,5 +104,22 @@ export async function guestLockboxCode(
     const state = await depositStateFor(supabaseAdmin, booking, now)
     if (state !== 'held' && state !== 'waived') return null
 
+    if (await readinessOf(supabaseAdmin, booking.id) !== 'ready') return null
+
     return lockboxCodeForCar(supabaseAdmin, booking.car_id)
+}
+
+/**
+ * Why a guest doesn't have the code yet, for the emails and the trip page.
+ * 'insurance' wins over 'deposit': it's the one the guest can act on sooner.
+ */
+export async function lockboxWithheldReason(
+    supabaseAdmin: AdminClient,
+    booking: DepositGateBooking & { status: string },
+    now: Date = new Date(),
+): Promise<'insurance' | 'deposit' | null> {
+    if (booking.status !== 'confirmed') return null
+    if (await readinessOf(supabaseAdmin, booking.id) !== 'ready') return 'insurance'
+    const state = await depositStateFor(supabaseAdmin, booking, now)
+    return state === 'held' || state === 'waived' ? null : 'deposit'
 }

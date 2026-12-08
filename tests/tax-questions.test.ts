@@ -35,10 +35,10 @@ describe('accountant questions from tax-todo.md', () => {
     it("turns item 4's table into questions, one per charge", () => {
         const item4 = topics.find(t => t.number === 4)!
         const rows = item4.questions.filter(q => q.text.includes(': is it taxable?'))
-        expect(rows).toHaveLength(15)
-        expect(rows.find(q => q.text.includes('Prepaid refuel'))!.text)
-            .toBe('Prepaid refuel ($70/trip): is it taxable? We charge tax: Yes. Doubt: Motor fuel is generally exempt from sales tax')
-        expect(rows.find(q => q.text.includes('Child seat'))!.text).toBe('Child seat ($25/trip): is it taxable? We charge tax: Yes.')
+        expect(rows).toHaveLength(15) // three rental-agreement charges and the pickup fee row added 2026-12-07
+        expect(rows.find(q => q.text.includes('Refundable-rate premium'))!.text)
+            .toBe('Refundable-rate premium (10% for free cancellation): is it taxable? We charge tax: Yes, part of the rental. Doubt: Is it rental price, or a separate optional service?')
+        expect(rows.find(q => q.text.includes('Tolls'))!.text).toBe('Tolls passed on to the customer: is it taxable? We charge tax: No.')
     })
 
     it('joins wrapped lines and leaves no markdown in the text', () => {
@@ -48,7 +48,8 @@ describe('accountant questions from tax-todo.md', () => {
             expect(text).not.toMatch(/\s{2}/)
         }
         const refundMonth = topics.find(t => t.number === 7)!.questions[0]!.text
-        expect(refundMonth).toMatch(/^Are those two conventions \(sales counted .* which may already have been filed\.$/)
+        // A wrapped question joins into one line, its answer (2026-12-07) after it.
+        expect(refundMonth).toMatch(/^Are those two conventions \(sales counted .* which may already have been filed\. Answer: a refund belongs in the period it's given\./)
     })
 
     it('counts a topic as open while any of its boxes is unticked', () => {

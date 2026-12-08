@@ -22,6 +22,7 @@ import { assertCarIsAvailable, PENDING_HOLD_MS } from './availability.server'
 import { TURNAROUND_HOURS } from './availability'
 import { summarizeRatings } from './reviews'
 import { sendVehicleSwapEmail } from './swap-email'
+import { recordAgreementChange } from './rental-agreement.server'
 import {
     swapReasonError,
     type OriginalSwapCar,
@@ -330,6 +331,10 @@ export async function performVehicleSwap(
         .select(SWAP_CAR_COLUMNS)
         .eq('id', fromCarId)
         .maybeSingle()
+
+    // A new version of the signed rental agreement, with the replacement car
+    // filled in. Never throws, and does nothing before the renter has signed.
+    await recordAgreementChange(supabaseAdmin, booking.id, 'amendment', { createdBy: input.adminId })
 
     try {
         const sent = await sendVehicleSwapEmail(supabaseAdmin, booking.id, (fromCar as SwapCar | null) ?? null, reason)
