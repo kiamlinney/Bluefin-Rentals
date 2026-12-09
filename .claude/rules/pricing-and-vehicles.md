@@ -96,6 +96,35 @@ Each server function calls `requireAdmin()` and logs to `admin_changes` (no FK t
   - The sorts and "booked days in the next 30" come from `fleet-view.ts`. Booked days use the
     billing rule (24h rounded up from pickup), Bluefin and Turo together, overlaps counted once.
   - `CalendarGrid` drops selected cells of cars a filter hides.
+  - **On a phone (below `md`, 2026-12-08, Turo-style)** the toolbar is one row of small chips:
+    a search icon that opens the field on its own row underneath, Sort, "Status" (still
+    "Listing Status" from `md` up), Vehicle, and Sync as an icon. `FilterPopover`'s chip
+    size applies to `/admin/vehicles` too. The car column is 80px wide, showing the photo
+    over the plate, with the name in `alt`/`title`. `MonthPicker` stacks the month over
+    Today.
+  - **The selection panel is a bottom sheet on a phone that pulls up** (`SelectionPanel`,
+    `useSheetDrag`, 2026-12-08). Drag the handle or the header row up and it fills the
+    screen but a 48px strip, over a backdrop that blocks the grid. Drag down, tap the strip
+    or tap the handle to go back to half. On release it settles on the nearer height. Header
+    buttons are skipped by the drag, so they still tap. The viewport is checked when a drag
+    starts, never in render, and desktop never drags. Only the X closes it.
+    **Nothing behind it moves while it's up**: `onExpandedChange` (`lockGridScroll`) sets the
+    grid's scroller to `overflow: hidden`, the page root gets `overscroll-behavior: none` (iOS
+    rubber band), and the tab content is `overscroll-contain`. The tab bar, header and backdrop
+    are `touch-none`. All of it is undone when the sheet comes down or closes.
+    **Both are written straight onto the elements, not through React state** (2026-12-09).
+    A drag renders nothing until the finger lifts. Each move sets `--sheet-h` and the
+    backdrop's opacity directly, at most once a frame, with `transition: none` set inline at
+    the start and cleared on release. The backdrop is always mounted on a phone, see-through
+    and click-through until the sheet is up. A first try left switching off the 200ms height
+    easing to a React render: every early move eased while that render was pending, and on a
+    phone the sheet trailed the finger. **Never let the easing be on while the finger is down.**
+    The state version before that re-rendered the panel and its tabs on every move. The lock is a style on the scroller, so pulling the sheet up doesn't
+    re-render every visible calendar cell. **`justDragged` clears itself on a timeout**: iOS
+    sends no click after a finger drag, so waiting for one swallowed the next real tap.
+  - **Sync Turo's result on a phone is a card floating under the button** (`SyncTuroButton`),
+    so the chip row doesn't grow. A clean sync fades after `RESULT_SHOWN_MS`, and errors stay
+    until dismissed. From `md` up it's the line under the button, as before.
 - Route files mustn't export anything but `Route` (code-splitting), which is why
   `ListingBadge`/`vehicleStatusText` live in `components/admin/VehicleStatus.tsx`.
 - Tests: `tests/vehicles.test.ts`, `tests/pricing-rules.test.ts`, `tests/fleet-view.test.ts`,

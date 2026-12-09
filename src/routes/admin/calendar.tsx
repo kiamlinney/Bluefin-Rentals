@@ -143,7 +143,7 @@ function Calendar() {
     return (
         // Full-height column so the grid can take whatever the toolbar leaves and
         // scroll both ways inside itself, keeping its sticky header/car column in view
-        <div className="p-3 md:p-6 h-full flex flex-col">
+        <div className="p-2 md:p-6 h-full flex flex-col">
             <CalendarToolbar
                 filters={filters}
                 onChange={setFilters}

@@ -29,19 +29,20 @@ export { PENDING_HOLD_MS }
  * - `pending`   — being paid for right now, while still inside PENDING_HOLD_MS.
  *
  * Returned in the same start/end shape as a booking, because that's what it is
- * to everyone else: the car is spoken for over that range.
+ * to everyone else: the car is spoken for over that range. One car or several
+ * in one query (the homepage and fleet search ask about the whole fleet).
  */
 export async function extensionHoldRows(
     supabaseAdmin: SupabaseClient<any, any, any>,
-    carId: number,
+    carIds: number | readonly number[],
     options: { windowStart?: string; windowEnd?: string; excludeBookingId?: string } = {},
-): Promise<{ start_time: string; end_time: string }[]> {
+): Promise<{ car_id: number; start_time: string; end_time: string }[]> {
     const holdCutoff = new Date(Date.now() - PENDING_HOLD_MS).toISOString()
 
     let query = supabaseAdmin
         .from('booking_extensions')
         .select('from_end_time, to_end_time, booking_id, bookings!inner(car_id)')
-        .eq('bookings.car_id', carId)
+        .in('bookings.car_id', typeof carIds === 'number' ? [carIds] : [...carIds])
         .or(`status.eq.requested,and(status.eq.pending,created_at.gte.${holdCutoff})`)
     if (options.windowEnd) query = query.lt('from_end_time', options.windowEnd)
     if (options.windowStart) query = query.gt('to_end_time', options.windowStart)
@@ -51,6 +52,7 @@ export async function extensionHoldRows(
     if (error) throw new Error(error.message)
 
     return (data ?? []).map((row: any) => ({
+        car_id: Number(row.bookings.car_id),
         start_time: row.from_end_time as string,
         end_time: row.to_end_time as string,
     }))

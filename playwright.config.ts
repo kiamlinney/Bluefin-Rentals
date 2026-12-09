@@ -46,6 +46,13 @@ export default defineConfig({
             use: { ...devices['iPhone 13'], viewport: { width: 390, height: 664 } },
         },
         {
+            // Rounds of requests per owners' page (e2e/speed.spec.ts). Runs with
+            // npm run test:smoke, never against the live site: it makes accounts.
+            name: 'speed',
+            testMatch: /speed\.spec\.ts/,
+            use: { ...devices['Desktop Chrome'] },
+        },
+        {
             name: 'checkout',
             testMatch: /checkout\.spec\.ts/,
             use: { ...devices['Desktop Chrome'] },

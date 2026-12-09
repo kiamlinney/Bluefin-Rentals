@@ -980,6 +980,15 @@ changes nothing for the site until phase 4 puts the keys in Railway.
   verify their licence, and checkout can't continue past that step.
 - [ ] **Link off.** Live Settings → Payments → Payment methods → Link → off. The code already
   hides it, but switch it off at the source too.
+- [ ] **Apple Pay's domain.** Live Settings → Payments → Payment method domains: `rentbluefin.com`
+  is listed with Apple Pay enabled (add it if not). Registration is per mode, so the sandbox's
+  doesn't count. Without it Apple Pay just doesn't appear at checkout; cards still work.
+  (Added 2026-12-08.)
+- [ ] **Ignore the setup guide's other items.** Invoices, a live customer, Treasury and Stripe
+  Tax aren't used: customers are created by checkout, owner charges are the pay link, and tax
+  is our own module (`tax.md` section 3 says why not Stripe Tax). Setting up Stripe Tax
+  wouldn't change a charge (our PaymentIntents never ask it to calculate), but its reports
+  would show figures that aren't ours, so leave it off.
 - [ ] **Live webhook.** Developers → Event destinations → add an endpoint:
   `https://rentbluefin.com/api/stripe-webhook` (no `www`), subscribed to **all 14 events**
   listed in [payments-overview.md §5](payments-overview.md#5-the-stripe-webhook). A missing

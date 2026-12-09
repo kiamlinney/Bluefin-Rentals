@@ -81,7 +81,8 @@ export function MonthPicker({
     todayMidnight.setHours(0, 0, 0, 0)
 
     return (
-        <div ref={containerRef} className="relative flex w-full items-center justify-between gap-1 md:gap-2">
+        // Stacked on a phone, where the car column is only a photo wide.
+        <div ref={containerRef} className="relative flex w-full flex-col items-center gap-1.5 md:flex-row md:justify-between md:gap-2">
             {/* Month label trigger */}
             <button
                 type="button"

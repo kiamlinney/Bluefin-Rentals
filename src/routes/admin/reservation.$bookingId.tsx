@@ -13,8 +13,8 @@ import {
 } from "@/lib/dates.ts";
 import {bookingRateLabel} from "@/lib/booking-rate.ts";
 import {effectiveFreeCancellationDeadline} from "@/lib/cancellation-policy.ts";
-import { Plane, CarFront, Check, X} from 'lucide-react';
-import {useState} from "react";
+import { Plane, CarFront, Check, X, ArrowRight, ChevronDown, Phone, MessageSquare, Mail} from 'lucide-react';
+import {useState, type ReactNode} from "react";
 import {displayName, firstName, formatPhone} from "@/lib/profile.ts";
 import {carMainImageUrl} from "@/lib/car-images.ts";
 import {carSlug} from "@/lib/slug.ts";
@@ -43,29 +43,40 @@ import {getTripRequirements} from "@/lib/trip-documents";
 import {InsuranceReviewSection} from "@/components/admin/InsuranceReviewSection";
 import {TripInspectionSection} from "@/components/admin/TripInspectionSection";
 import {getTripInspections} from "@/lib/inspections";
+import {inspectionDue} from "@/lib/inspection";
 import {hasPrepaidFuel} from "@/lib/trip-messages";
 import {isAirportPickup} from "@/components/trip/TripLocation";
 import {SHORT_TRIP_DAYS} from "@/lib/cancellation-policy.ts";
 
 export const Route = createFileRoute('/admin/reservation/$bookingId')({
     loader: async ({ params }) => {
-        const booking = await getBookingById({ data: params.bookingId })
-        // Sequential rather than a Promise.all: the car id only exists once the
-        // booking has come back. Needed because the mileage rate is derived from
-        // the trip's average daily price, which is override-dependent.
-        // The car the trip was priced on, which after a swap isn't the current one.
-        const priceOverrides = await getCarPriceOverrides({ data: String((booking.pricing_car ?? booking.cars).id) })
-        const drivers = await getAdditionalDrivers({ data: params.bookingId })
-        const lockboxCode = await getTripLockboxCode({ data: params.bookingId })
-        const extras = await getTripExtras({ data: params.bookingId })
-        const payments = await getTripPayments({ data: params.bookingId })
-        const flags = (await getCustomerFlags({ data: [booking.user_id] }))[booking.user_id] ?? { tags: [], blocked: false }
-        const requirements = await getTripRequirements({ data: params.bookingId })
-        const inspections = await getTripInspections({ data: params.bookingId })
+        // All at once. Only the price overrides (the car the trip was priced
+        // on, which after a swap isn't the current one) and the customer's
+        // flags need the booking first, so they chain off it; everything else
+        // goes by the booking id. One after another, these ten calls took
+        // about 5 seconds on the dev server (2026-12-09); together, about 1.
+        const id = params.bookingId
+        const bookingP = getBookingById({ data: id })
+        const [booking, priceOverrides, flags, drivers, lockboxCode, extras, payments, requirements, inspections] = await Promise.all([
+            bookingP,
+            bookingP.then(b => getCarPriceOverrides({ data: String((b.pricing_car ?? b.cars).id) })),
+            bookingP.then(async b => (await getCustomerFlags({ data: [b.user_id] }))[b.user_id] ?? { tags: [], blocked: false }),
+            getAdditionalDrivers({ data: id }),
+            getTripLockboxCode({ data: id }),
+            getTripExtras({ data: id }),
+            getTripPayments({ data: id }),
+            getTripRequirements({ data: id }),
+            getTripInspections({ data: id }),
+        ])
         return { booking, priceOverrides, drivers, lockboxCode, extras, payments, flags, requirements, inspections }
     },
     component: ReservationDetailsPage,
 })
+
+// Below lg the page is split into tabs, Turo-style; from lg up every section
+// shows in the two columns as before. Pure CSS: a section outside the active
+// tab is `hidden lg:block`, so it stays mounted and keeps its state.
+type Tab = 'details' | 'checks' | 'guest' | 'messages'
 
 function ReservationDetailsPage() {
     const { booking, priceOverrides, drivers, lockboxCode, extras, payments, flags, requirements, inspections } = Route.useLoaderData()
@@ -226,9 +237,10 @@ function ReservationDetailsPage() {
             >
                 Add extras
             </button>
-            {notice && <p className="text-sm text-gray-700">{notice}</p>}
         </>
     )
+    // Outside "Change trip", so it still shows once the buttons fold away.
+    const noticeLine = notice && <p className="text-sm text-gray-700">{notice}</p>
 
     const insuranceReview = (
         <InsuranceReviewSection
@@ -244,19 +256,132 @@ function ReservationDetailsPage() {
     // links before and weren't.
     const phoneHref = profile.phone ? profile.phone.replace(/[^\d+]/g, '') : null
 
+    const pageTitle = isCanceled ? 'Canceled trip'
+        : phase === 'ended' ? 'Past trip'
+        : phase === 'awaiting-payment' ? 'Unpaid hold'
+        : isUnpaid ? 'Abandoned checkout'
+        : 'Booked trip'
+
+    // ── Phone tabs ───────────────────────────────────────────────────────────
+    // Checks only for a trip that has them, Messages only once some were sent.
+    // Guest carries a dot while the insurance waits on us, since on a phone it
+    // no longer leads the page; Checks carries one while a check is due
+    // (inspectionDue: the pickup once open, the return once the trip has ended).
+    const hasChecks = !isCanceled && !isUnpaid
+    const hasMessages = booking.status === 'confirmed' || booking.status === 'completed'
+    const tabs: { id: Tab; label: string; dot?: boolean }[] = [
+        { id: 'details', label: 'Details' },
+        ...(hasChecks ? [{ id: 'checks' as const, label: 'Checks', dot: inspectionDue(inspections, booking.end_time, now) }] : []),
+        { id: 'guest', label: 'Guest', dot: insuranceFirst },
+        ...(hasMessages ? [{ id: 'messages' as const, label: 'Messages' }] : []),
+    ]
+    const [chosenTab, setTab] = useState<Tab>('details')
+    // A tab that went away (the trip was canceled while it was open) falls back to Details.
+    const tab = tabs.some(t => t.id === chosenTab) ? chosenTab : 'details'
+    const onTab = (t: Tab) => (tab === t ? '' : 'hidden lg:block')
+
+    // "Change trip" folds the status card's buttons away on a phone; from lg
+    // up they always show and the toggle doesn't render.
+    const [changeOpen, setChangeOpen] = useState(false)
+    const changeTrip = (buttons: ReactNode) => (
+        <>
+            <button
+                type="button"
+                onClick={() => setChangeOpen(o => !o)}
+                aria-expanded={changeOpen}
+                className="lg:hidden w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+            >
+                Change trip
+                <ChevronDown size={16} className={changeOpen ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden="true" />
+            </button>
+            <div className={changeOpen ? 'flex flex-col gap-y-2' : 'hidden lg:flex lg:flex-col lg:gap-y-2'}>
+                {buttons}
+            </div>
+        </>
+    )
+
+    const shortDate = (date: Date): string =>
+        formatBusinessDate(date, { weekday: 'short', month: 'short', day: 'numeric' })
+
     return (
-        <div className="py-8 md:py-16 px-4 md:px-8">
+        <div className="pt-3 pb-8 md:pb-16 lg:pt-16 px-4 md:px-8">
             <div className="max-w-5xl mx-auto">
 
-                {/* Car Title & Thumbnail Grid Header - stacked on phones, car info above the title */}
-                <header className="flex flex-col-reverse gap-4 sm:flex-row sm:justify-between sm:items-start border-b border-gray-300 pb-4 mb-8">
+                {/* Phones: a centred title, then the tabs, which stay at the
+                    top while the page scrolls (a direct child of this tall
+                    container, so the sticky never runs out). */}
+                <div className="lg:hidden text-center">
+                    <h1 className="text-lg font-bold text-black">{pageTitle}</h1>
+                    <p className="text-sm text-gray-500">{renterName}</p>
+                </div>
+                <nav
+                    aria-label="Reservation sections"
+                    className="lg:hidden sticky top-0 z-20 -mx-4 md:-mx-8 mt-2 mb-6 flex bg-white border-b border-gray-200"
+                >
+                    {tabs.map(t => (
+                        <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setTab(t.id)}
+                            aria-current={tab === t.id ? 'page' : undefined}
+                            className={[
+                                'flex-1 -mb-px py-3 border-b-2 text-xs font-bold uppercase tracking-wider cursor-pointer',
+                                tab === t.id ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-400',
+                            ].join(' ')}
+                        >
+                            {t.label}
+                            {t.dot && (
+                                <span className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-amber-500 align-middle" aria-label="needs attention" />
+                            )}
+                        </button>
+                    ))}
+                </nav>
+
+                {/* Phones, Details tab: the car, then the dates, short. */}
+                {tab === 'details' && (
+                    <div className="lg:hidden mb-8 space-y-5">
+                        <div className="flex items-center gap-4 pb-5 border-b border-gray-200">
+                            <img
+                                src={carMainImageUrl(car.id)}
+                                alt={`${car.make} ${car.model} ${car.year}`}
+                                className="w-28 h-18 object-cover rounded-lg shrink-0"
+                                decoding="async"
+                            />
+                            <div className="min-w-0">
+                                <p className="font-semibold text-gray-900">{car.make} {car.model} {car.year}</p>
+                                <Link
+                                    to="/fleet/$carSlug"
+                                    params={{ carSlug: carSlug(car) }}
+                                    className="text-sm font-semibold text-emerald-700 hover:underline cursor-pointer"
+                                >
+                                    View car details
+                                </Link>
+                            </div>
+                        </div>
+                        <section className="pb-5 border-b border-gray-200">
+                            <h3 className="text-xs font-bold uppercase tracking-wider text-black">
+                                {renterName?.split(' ')[0]}'s Trip
+                            </h3>
+                            <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                                <div>
+                                    <div className="text-lg font-bold">{shortDate(startDate)}</div>
+                                    <div className="text-sm text-gray-500">{formatTime(startDate)}</div>
+                                </div>
+                                <ArrowRight size={18} className="text-gray-400" aria-hidden="true" />
+                                <div className="text-right">
+                                    <div className="text-lg font-bold">{shortDate(endDate)}</div>
+                                    <div className="text-sm text-gray-500">{formatTime(endDate)}</div>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                )}
+
+                {/* Car Title & Thumbnail Grid Header - from lg up only; phones get the block above */}
+                <header className="hidden lg:flex flex-col-reverse gap-4 sm:flex-row sm:justify-between sm:items-start border-b border-gray-300 pb-4 mb-8">
                     <div>
                         <h1 className="sm:mb-6 text-3xl sm:text-4xl text-black tracking-tight font-bold">
-                            {isCanceled ? 'Canceled trip'
-                                : phase === 'ended' ? 'Past trip'
-                                : phase === 'awaiting-payment' ? 'Unpaid hold'
-                                : isUnpaid ? 'Abandoned checkout'
-                                : 'Booked trip'}
+                            {pageTitle}
                         </h1>
                     </div>
                     <div className="flex flex-row-reverse sm:flex-row items-center justify-end gap-3 sm:text-right">
@@ -282,7 +407,7 @@ function ReservationDetailsPage() {
 
                 {/* The Two Columns */}
                 {/* In large screens, right column takes up 360px, left column takes up the rest, (1 fractional unit) */}
-                <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-12 items-start">
+                <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-2 lg:gap-12 items-start">
 
                     {/* LEFT COLUMN, 1fr width. Second on a phone: the status
                         card, its actions and the renter's contact details come
@@ -292,10 +417,14 @@ function ReservationDetailsPage() {
                         {/* The owners' own task, first while it's waiting on
                             them: verifying holds up the guest's code, and an
                             overdue trip needs a decision. */}
-                        {insuranceFirst && insuranceReview}
+                        {insuranceFirst && <div className={onTab('guest')}>{insuranceReview}</div>}
 
-                        {/* Date/Time Banner */}
-                        <section className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-6 border-b border-gray-200 pb-6">
+                        {/* Each run of sections sits in a wrapper for its phone
+                            tab. empty:hidden keeps a wrapper whose sections all
+                            rendered nothing from adding a gap on desktop. */}
+                        <div className={`space-y-8 empty:hidden ${onTab('details')}`}>
+                        {/* Date/Time Banner - from lg up; phones show the short dates at the top */}
+                        <section className="hidden lg:flex flex-wrap items-center gap-x-4 gap-y-2 sm:gap-6 border-b border-gray-200 pb-6">
                             <div>
                                 <span className="text-xs font-bold uppercase tracking-wider text-black">
                                     {renterName?.split(' ')[0]}'s Trip
@@ -393,8 +522,10 @@ function ReservationDetailsPage() {
                                 </p>
                             )}
                         </section>
+                        </div>
 
-                        {!isCanceled && !isUnpaid && (
+                        {hasChecks && (
+                            <div className={onTab('checks')}>
                             <TripInspectionSection
                                 bookingId={booking.id}
                                 view={inspections}
@@ -405,8 +536,20 @@ function ReservationDetailsPage() {
                                 depositHeld={payments.deposit.charge?.status === 'authorized'}
                                 mediaCount={mediaCount}
                             />
+                            </div>
                         )}
 
+                        {/* A last-hour request is time-sensitive, so it's put in
+                            front of the owner the first time they open this
+                            page after it arrives (once per request, per browser).
+                            Outside every tab wrapper, so no phone tab hides it. */}
+                        <ExtensionRequestModal
+                            extension={payments.extensions.find(e => e.status === 'requested') ?? null}
+                            guestName={renterName}
+                            onDecided={() => router.invalidate()}
+                        />
+
+                        <div className={`space-y-8 empty:hidden ${onTab('details')}`}>
                         {/* Money after checkout: the same components the guest
                             sees, with the owner's controls. */}
                         <TripDepositSection
@@ -419,15 +562,6 @@ function ReservationDetailsPage() {
                             tripEnd={booking.end_time}
                             active={booking.status === 'confirmed'}
                             onChanged={() => router.invalidate()}
-                        />
-
-                        {/* A last-hour request is time-sensitive, so it's put in
-                            front of the owner the first time they open this
-                            page after it arrives (once per request, per browser). */}
-                        <ExtensionRequestModal
-                            extension={payments.extensions.find(e => e.status === 'requested') ?? null}
-                            guestName={renterName}
-                            onDecided={() => router.invalidate()}
                         />
 
                         <TripExtensionsSection
@@ -475,9 +609,11 @@ function ReservationDetailsPage() {
                                     : ' After that, no refund is issued.'}
                             </p>
                         </section>
+                        </div>
 
-                        {!insuranceFirst && insuranceReview}
+                        {!insuranceFirst && <div className={onTab('guest')}>{insuranceReview}</div>}
 
+                        <div className={`space-y-8 empty:hidden ${onTab('details')}`}>
                         {/* On a live trip the photos link sits in the pickup and
                             return checks (TripInspectionSection), where they're
                             taken. A canceled or unpaid trip has no checks, so
@@ -509,7 +645,9 @@ function ReservationDetailsPage() {
                             voice="host"
                             canRequestMore={false}
                         />
+                        </div>
 
+                        <div className={`empty:hidden ${onTab('guest')}`}>
                         <AdditionalDriversSection
                             bookingId={booking.id}
                             drivers={drivers}
@@ -517,24 +655,30 @@ function ReservationDetailsPage() {
                             canManage={false}
                             tripStart={booking.start_time}
                         />
+                        </div>
 
                         {/* The exact messages the guest was sent, lockbox code
                             included — so when they call about one, the answer
                             is on screen rather than in an inbox. */}
-                        {(booking.status === 'confirmed' || booking.status === 'completed') && (
-                            <TripMessages booking={booking} lockboxCode={lockboxCode} />
+                        {hasMessages && (
+                            <div className={onTab('messages')}>
+                                <TripMessages booking={booking} lockboxCode={lockboxCode} />
+                            </div>
                         )}
                     </div>
 
                     {/* RIGHT COLUMN, 360px width*/}
-                    <div className="lg:sticky lg:top-6 space-y-6 order-1 lg:order-2">
+                    {/* Holds only Details and Guest sections, so on the other
+                        phone tabs it's hidden whole rather than left as an
+                        empty grid cell with a gap under it. */}
+                    <div className={`lg:sticky lg:top-6 space-y-6 order-1 lg:order-2 ${tab === 'details' || tab === 'guest' ? '' : 'hidden lg:block'}`}>
 
                         {/* Countdown Banner */}
                         {/* Status comes before the clock. This card used to
                             branch on the time alone, so a trip canceled before
                             its start date still counted down to pickup and
                             still offered Cancel Trip. */}
-                        <div className="border border-gray-200 rounded-xl p-5 bg-white shadow-sm space-y-4">
+                        <div className={`border border-gray-200 rounded-xl p-4 lg:p-5 bg-white shadow-sm space-y-4 ${onTab('details')}`}>
                             {isCanceled ? (
                                 <div className="space-y-3">
                                     <TripPhaseBadge phase="canceled" />
@@ -594,35 +738,52 @@ function ReservationDetailsPage() {
                                     <p className="text-sm text-gray-700 leading-relaxed">
                                         This trip ends in <span className="font-semibold">{endsIn}.</span>
                                     </p>
-                                    {tripActions}
-                                    {/* Charges open at pickup, so a cost that
-                                        comes up mid-trip can be billed now. */}
-                                    {!chargeBlockedReason && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setCharging(true)}
-                                            className="w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
-                                        >
-                                            Charge guest
-                                        </button>
-                                    )}
+                                    {(canActForGuest || !chargeBlockedReason) && changeTrip(<>
+                                        {tripActions}
+                                        {/* Charges open at pickup, so a cost that
+                                            comes up mid-trip can be billed now. */}
+                                        {!chargeBlockedReason && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setCharging(true)}
+                                                className="w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+                                            >
+                                                Charge guest
+                                            </button>
+                                        )}
+                                    </>)}
+                                    {noticeLine}
                                 </div>
                             ) : (
                                 <div className="flex flex-col gap-y-2">
                                     <p className="text-sm text-gray-700 leading-relaxed">
                                         This trip starts in <span className="font-semibold">{startsIn}.</span>
                                     </p>
-                                    {tripActions}
-                                    {/* Confirmed only: a pending hold isn't a trip
-                                        yet, and the server refuses it too. */}
-                                    {booking.status === 'confirmed' && (
-                                        <button
-                                            onClick={() => setSwapping(true)}
-                                            className="w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
-                                        >
-                                            Swap vehicle
-                                        </button>
-                                    )}
+                                    {(canActForGuest || booking.status === 'confirmed' || booking.status === 'pending') && changeTrip(<>
+                                        {tripActions}
+                                        {/* Confirmed only: a pending hold isn't a trip
+                                            yet, and the server refuses it too. */}
+                                        {booking.status === 'confirmed' && (
+                                            <button
+                                                onClick={() => setSwapping(true)}
+                                                className="w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50 transition-colors cursor-pointer"
+                                            >
+                                                Swap vehicle
+                                            </button>
+                                        )}
+                                        {/* Confirmed trips and pending holds only —
+                                            the server refuses anything else. The
+                                            dialog explains which of the two it is. */}
+                                        {(booking.status === 'confirmed' || booking.status === 'pending') && (
+                                            <button
+                                                onClick={() => setCanceling(true)}
+                                                className="w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+                                            >
+                                                {booking.status === 'pending' ? 'Discard hold' : 'Cancel trip'}
+                                            </button>
+                                        )}
+                                    </>)}
+                                    {noticeLine}
                                     {swapping && (
                                         <SwapVehicleModal
                                             bookingId={booking.id}
@@ -631,17 +792,6 @@ function ReservationDetailsPage() {
                                             onClose={() => setSwapping(false)}
                                             onSwapped={() => router.invalidate()}
                                         />
-                                    )}
-                                    {/* Confirmed trips and pending holds only —
-                                        the server refuses anything else. The
-                                        dialog explains which of the two it is. */}
-                                    {(booking.status === 'confirmed' || booking.status === 'pending') && (
-                                        <button
-                                            onClick={() => setCanceling(true)}
-                                            className="w-full py-2.5 border border-gray-300 rounded-lg text-sm font-semibold text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
-                                        >
-                                            {booking.status === 'pending' ? 'Discard hold' : 'Cancel trip'}
-                                        </button>
                                     )}
                                     {canceling && (
                                         <CancelTripModal
@@ -690,7 +840,7 @@ function ReservationDetailsPage() {
                         </div>
 
                         {/* Renter Profile */}
-                        <div className="border border-gray-200 rounded-xl p-5 bg-white shadow-sm space-y-4">
+                        <div className={`border border-gray-200 rounded-xl p-5 bg-white shadow-sm space-y-4 ${onTab('guest')}`}>
                             <div className="flex items-center gap-3">
                                 {/* Avatar and name link separately rather than
                                     wrapping the whole block, so the trips and
@@ -698,7 +848,7 @@ function ReservationDetailsPage() {
                                 <Link
                                     to="/admin/customers/$userId"
                                     params={{ userId: profile.id }}
-                                    className="w-12 h-12 shrink-0 rounded-full bg-gray-100 hover:bg-gray-200 transition-colors flex items-center justify-center text-gray-500 font-bold text-lg"
+                                    className="w-16 h-16 text-2xl lg:w-12 lg:h-12 lg:text-lg shrink-0 rounded-full bg-gray-100 hover:bg-gray-200 transition-colors flex items-center justify-center text-gray-500 font-bold"
                                 >
                                     {renterName[0]?.toUpperCase() ?? 'G'}
                                 </Link>
@@ -706,7 +856,7 @@ function ReservationDetailsPage() {
                                     <Link
                                         to="/admin/customers/$userId"
                                         params={{ userId: profile.id }}
-                                        className="font-bold text-gray-900 hover:underline"
+                                        className="text-lg lg:text-base font-bold text-gray-900 hover:underline"
                                     >
                                         {renterName}
                                     </Link>
@@ -718,6 +868,34 @@ function ReservationDetailsPage() {
                                         <p className="text-sm text-gray-500">Joined {formatDateYear(createdAt)}</p>
                                     )}
                                 </div>
+                            </div>
+
+                            {/* Phones: big tap targets to reach the guest from
+                                the car. The rows below still show the number and
+                                address themselves. */}
+                            <div className="lg:hidden grid grid-cols-3 gap-2">
+                                {[
+                                    { label: 'Call', href: phoneHref && `tel:${phoneHref}`, Icon: Phone },
+                                    { label: 'Text', href: phoneHref && `sms:${phoneHref}`, Icon: MessageSquare },
+                                    { label: 'Email', href: profile.email && `mailto:${profile.email}`, Icon: Mail },
+                                ].map(({ label, href, Icon }) => href ? (
+                                    <a
+                                        key={label}
+                                        href={href}
+                                        className="flex flex-col items-center gap-1 py-3 border border-gray-300 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                                    >
+                                        <Icon size={18} aria-hidden="true" />
+                                        {label}
+                                    </a>
+                                ) : (
+                                    <span
+                                        key={label}
+                                        className="flex flex-col items-center gap-1 py-3 border border-gray-200 rounded-lg text-sm font-semibold text-gray-300"
+                                    >
+                                        <Icon size={18} aria-hidden="true" />
+                                        {label}
+                                    </span>
+                                ))}
                             </div>
 
                             <hr className="border-gray-100" />
@@ -756,9 +934,6 @@ function ReservationDetailsPage() {
                                             <a href={`tel:${phoneHref}`} className="text-emerald-700 hover:underline">
                                                 {numberFormatted ?? profile.phone}
                                             </a>
-                                            <a href={`sms:${phoneHref}`} className="font-semibold text-emerald-700 hover:underline">
-                                                Text
-                                            </a>
                                         </span>
                                     ) : (
                                         <span className="text-gray-500">Not provided</span>
@@ -776,12 +951,24 @@ function ReservationDetailsPage() {
                                 </div>
 
                             </div>
+
+                            {/* Phones: everything else we hold about them is on the CRM page. */}
+                            <Link
+                                to="/admin/customers/$userId"
+                                params={{ userId: profile.id }}
+                                className="lg:hidden block w-full py-2.5 border border-gray-300 rounded-lg text-center text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                            >
+                                Full customer profile
+                            </Link>
                         </div>
 
-                        <p className="text-center text-xs text-black font-semibold uppercase">reservation #{booking.id}</p>
+                        <p className="hidden lg:block text-center text-xs text-black font-semibold uppercase">reservation #{booking.id}</p>
                     </div>
 
                 </div>
+
+                {/* Phones: at the very bottom of every tab. */}
+                <p className="lg:hidden mt-10 text-center text-xs text-black font-semibold uppercase">reservation #{booking.id}</p>
 
 
             </div>

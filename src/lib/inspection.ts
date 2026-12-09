@@ -53,6 +53,9 @@ export function inspectionProblem(
     },
 ): string | null {
     if (!Number.isInteger(input.odometer) || input.odometer < 0) return 'Enter the odometer as a whole number of miles.'
+    // No rental car reads 0: it's an empty box (Number('') is 0), and saving
+    // it would bill the whole odometer as miles driven on the return.
+    if (input.odometer === 0) return 'Enter the odometer reading.'
     if (input.odometer > MAX_ODOMETER) return 'That odometer reading looks too high. Check the number of digits.'
     if (!isFuelLevel(input.fuel)) return 'Choose the fuel level.'
     if (input.damageNotes.length > MAX_DAMAGE_NOTES) return `Keep the damage notes under ${MAX_DAMAGE_NOTES} characters.`
@@ -96,6 +99,22 @@ export function inspectionClosedReason(
     if (!hasPickupCheck) return 'Record the pickup check first.'
     if (now.getTime() < start) return 'The return check opens once the trip has started.'
     return null
+}
+
+/**
+ * Whether a check is waiting on the owners, for the dot on the reservation
+ * page's Checks tab. The pickup check is due from the moment it opens (48
+ * hours before the start) until it's saved. The return check opens at the
+ * start, but it's only due once the trip has ended: before then the car is
+ * still out, and a dot for the whole trip would mean nothing.
+ */
+export function inspectionDue(
+    view: { pickup: unknown; return: unknown; closed: Record<InspectionKind, string | null> },
+    tripEnd: string,
+    now: Date = new Date(),
+): boolean {
+    if (!view.pickup && view.closed.pickup === null) return true
+    return !view.return && view.closed.return === null && now.getTime() >= new Date(tripEnd).getTime()
 }
 
 /** Miles driven on a trip, once both readings are in. */

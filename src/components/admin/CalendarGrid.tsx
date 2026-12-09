@@ -12,10 +12,11 @@ import { isTuroSwapPending } from "@/lib/turo-swap";
 
 const column_width = 64 // pixels - width of one day column
 const row_height = 80 // pixels - height of one car's price row
-// Width of the sticky left car info column: 120px on phones, 220px from md up.
-// A CSS variable rather than a number so the breakpoint is decided by CSS - no
-// window-width state, nothing for SSR and hydration to disagree about.
-const car_column_class = '[--car-col:120px] md:[--car-col:220px]'
+// Width of the sticky left car info column: 80px on phones (the photo and the
+// plate, Turo-style), 220px from md up. A CSS variable rather than a number so
+// the breakpoint is decided by CSS - no window-width state, nothing for SSR and
+// hydration to disagree about.
+const car_column_class = '[--car-col:80px] md:[--car-col:220px]'
 const car_column_width = 'var(--car-col)'
 const days_to_show = 365 // full year
 
@@ -323,6 +324,13 @@ export function CalendarGrid({
 
     // whether the right side panel is visible
     const [panelOpen, setPanelOpen] = useState(false)
+    // The phone selection sheet is pulled up: the grid behind must not scroll.
+    // Set on the element directly rather than through state, so pulling the
+    // sheet up doesn't re-render every visible cell.
+    const lockGridScroll = useCallback((locked: boolean) => {
+        const el = scrollContainerRef.current
+        if (el) el.style.overflow = locked ? 'hidden' : ''
+    }, [])
 
     // which of the three panel tabs is showing
     const [activeTab, setActiveTab] = useState<'prices' | 'unavailability' | 'trips'>('prices')
@@ -551,6 +559,8 @@ export function CalendarGrid({
             */}
             <div
                 ref={scrollContainerRef}
+                // Frozen while the phone selection sheet is pulled up over it
+                // (lockGridScroll; overflow hidden keeps the scroll position).
                 className="relative flex-1 min-h-0 overflow-auto overscroll-contain"
             >
                 {/*
@@ -674,18 +684,22 @@ export function CalendarGrid({
                                     ].join(' ')}
                                     style={{width: car_column_width, flexShrink: 0}}
                                 >
-                                    <div className="flex flex-row gap-4 items-center min-w-0">
-                                        {/* No room for the photo in the phone-width column */}
+                                    {/* Phones: the photo over the plate, the name only
+                                        in alt and title. From md up: photo beside name and plate. */}
+                                    <div
+                                        className="flex flex-col md:flex-row gap-1 md:gap-4 items-center min-w-0 w-full md:w-auto"
+                                        title={`${car.make} ${car.model} ${car.year}`}
+                                    >
                                         <img
                                             src={carMainImageUrl(car.id)}
                                             alt={`${car.make} ${car.model} ${car.year}`}
-                                            className="hidden md:block w-12 h-8 object-cover rounded-sm flex-shrink-0"
+                                            className="w-16 h-10 md:w-12 md:h-8 object-cover rounded-sm flex-shrink-0"
                                             loading="lazy"
                                             decoding="async"
                                         />
-                                        <div className="flex flex-col text-left min-w-0">
-                                            <p className="text-xs text-black mt-1">{car.make} {car.model} {car.year}</p>
-                                            <p className="text-xs text-gray-600">{car.license_plate}</p>
+                                        <div className="flex flex-col items-center md:items-start text-center md:text-left min-w-0 max-w-full">
+                                            <p className="hidden md:block text-xs text-black mt-1">{car.make} {car.model} {car.year}</p>
+                                            <p className="text-xs text-gray-600 truncate max-w-full">{car.license_plate}</p>
                                             {car.is_available === false && (
                                                 <span className="mt-0.5 w-fit rounded bg-red-100 px-1.5 text-[10px] font-semibold text-red-700">
                                                     Unlisted
@@ -909,6 +923,7 @@ export function CalendarGrid({
                     onBlockDeleted={handleBlockDeleted}
                     overlapNotes={overlapNotes}
                     onTuroSwapClick={onTuroSwapClick}
+                    onExpandedChange={lockGridScroll}
                 />
             )}
         </div>

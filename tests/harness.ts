@@ -19,6 +19,9 @@ export const h = {
 
 export const ADMIN_EMAIL = 'owners@test.bluefin'
 
+/** Marks a server function made by tests/setup.ts's createServerFn stand-in. */
+export const SERVER_FN = Symbol.for('bluefin.test.serverFn')
+
 /** A fresh world, at a fixed time. */
 export function reset(now: string, seed: Record<string, Row[]> = {}) {
     vi.useFakeTimers({ toFake: ['Date'] })

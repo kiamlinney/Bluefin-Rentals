@@ -260,9 +260,14 @@ export class FakeStripe {
     }
 
     webhooks = {
-        // The tests hand the handler a JSON body; signature checking is the
-        // Stripe SDK's job and isn't what's under test.
-        constructEvent: (body: string) => JSON.parse(body),
+        // The tests hand the handler a JSON body signed 'test'. The real check
+        // is the Stripe SDK's; this stands in for its answer, so a test can
+        // show a request with any other signature is refused
+        // (tests/server-fn-access.test.ts).
+        constructEvent: (body: string, signature: string) => {
+            if (signature !== 'test') throw new Error('No signatures found matching the expected signature for payload')
+            return JSON.parse(body)
+        },
     }
 
     // ── Stripe Identity ──────────────────────────────────────────────────────

@@ -494,10 +494,6 @@ function LockboxCard({ vehicle: v, onChange }: { vehicle: VehicleDetail; onChang
             ) : (
                 <p className={cn('text-lg font-mono tracking-wide', !v.lockboxCode && 'text-gray-400')}>{v.lockboxCode ?? 'Not set'}</p>
             )}
-            <p className="mt-1 text-xs text-gray-600">
-                Guests get it once their deposit hold is in place. The trip page always shows the current code; one
-                already emailed doesn’t change.
-            </p>
             {error && <div className="mt-2"><DialogError message={error} /></div>}
         </Card>
     )

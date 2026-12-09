@@ -18,6 +18,14 @@ export function getRouter() {
         // reset had been moved after the await). It also means a return to a
         // cached page waits for its loader rather than flashing stale data.
         defaultStaleReloadMode: 'blocking',
+        // A page loaded in the last 5 seconds counts as fresh. This is what
+        // lets a click use the data its hover just preloaded. With the default
+        // (0) a click counted the preload as stale, and with 'blocking' above
+        // it loaded the whole page again and waited: every hovered link
+        // loaded twice, and the preload saved nothing (found by the speed
+        // check, 2026-12-09). Changes still show at once: every action calls
+        // router.invalidate(), which reloads whatever its age.
+        defaultStaleTime: 5_000,
         context: {
             user: null,
         },

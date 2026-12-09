@@ -77,6 +77,27 @@ which is where the `--static` unstyled site, the checkout `key` remount and the 
     page. The spec also presses 3D Secure's Complete until the challenge closes, because an
     immediate press was ignored. Both reproduced in a standalone script, and both went through
     once given room.
+- **`speed.spec.ts` (project `speed`, run by `test:smoke`, so in CI)** signs in as a new owner,
+  makes one upcoming trip, clicks through Calendar, Booked, the trip and Customers, and counts
+  rounds of server function requests: the longest chain in which each request started after
+  the one before came back. Rounds, not milliseconds, so it doesn't fail on a slow machine.
+  Limits: 1, 2, 2, 1. It was checked by putting the reservation loader's one-at-a-time
+  `await`s back: "A trip: 9 requests took 9 rounds (limit 2)".
+  - **It clicks like a person** (`clickLikeAPerson`: hover, 150ms, click). Playwright's own
+    click hovers and clicks at once, so the router's 50ms hover preload fired *after* the
+    click and loaded the page a second time, failing about one run in two (2026-12-09).
+  - **A page that makes no requests fails it**: that page came from the router's 5-second
+    cache and nothing was measured. Booked waits 5.5s first, because sign-in loaded it.
+  - To name the hashed requests of a production build, map each id to its `name:` in
+    `dist/server/assets/*.js` (`createServerRpc({ id, name, filename })`).
+  - It shares `dist/` and :4173 with every other browser run, so two sessions running the
+    browser tests at once can fail each other.
+  **Never in `test:smoke:live`**,
+  because it creates accounts. In the production build the function names are hashes, so
+  find which request waits on which on the dev server.
+- **The schema check expects `NonNullable<Json>` for a NOT NULL json column** (`e2e/env.ts`):
+  the 2026-12-03 regeneration writes it that way. Until 2026-12-09 every browser run stopped at
+  the check, which would have failed CI on the next push and held the deploy.
 - A bare `/checkout/$carId` with no trip params answers 500: `checkoutSearchSchema` requires
   them. Tests use `e2e/trip.ts#checkoutUrl`, which is what the car page's Continue produces.
 - **Looking at checkout by hand** (an `/impeccable critique`, screenshots): checkout picks its

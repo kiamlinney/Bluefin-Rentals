@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Search, X } from 'lucide-react'
 import { FilterPopover, PopoverFooter, PopoverOption, PopoverOptions } from '@/components/admin/FilterPopover'
 import { carMainImageUrl } from '@/lib/car-images'
+import { cn } from '@/lib/utils'
 import {
     CAR_SORTS,
     DEFAULT_CAR_SORT,
@@ -62,7 +63,8 @@ export function FleetSearchField({
     }
 
     return (
-        <div className={`flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 ${className ?? ''}`}>
+        // cn, so a caller's `hidden` wins over the default `flex`.
+        <div className={cn('flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2', className)}>
             <input
                 type="search"
                 value={text}
@@ -122,7 +124,7 @@ export function CheckboxFilter<K extends string>({
     defaultValue,
     onChange,
 }: {
-    label: string
+    label: ReactNode
     options: Record<K, string>
     value: readonly K[]
     defaultValue: readonly K[]
@@ -189,7 +191,9 @@ export function ListingStatusFilter({
     onChange: (value: ListingStatus[]) => void
 }) {
     return (
-        <CheckboxFilter label="Listing Status" options={LISTING_STATUSES} value={value} defaultValue={defaultValue} onChange={onChange} />
+        <CheckboxFilter
+            label={<><span className="md:hidden">Status</span><span className="hidden md:inline">Listing Status</span></>}
+            options={LISTING_STATUSES} value={value} defaultValue={defaultValue} onChange={onChange} />
     )
 }
 

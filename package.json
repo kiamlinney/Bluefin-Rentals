@@ -12,7 +12,7 @@
     "start": "node server/start.mjs",
     "test": "tsc --noEmit -p tests/tsconfig.json && vitest run",
     "test:watch": "vitest",
-    "test:smoke": "playwright test --project=smoke-desktop --project=smoke-phone",
+    "test:smoke": "playwright test --project=smoke-desktop --project=smoke-phone --project=speed",
     "test:smoke:live": "E2E_BASE_URL=https://rentbluefin.com playwright test --project=smoke-desktop --project=smoke-phone",
     "test:e2e": "playwright test --project=checkout",
     "emails": "node scripts/email-previews.mjs",

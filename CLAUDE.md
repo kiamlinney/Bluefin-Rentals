@@ -109,6 +109,15 @@ bug on 2026-10-19: `notifyAdminBookingConfirmed` never passed `isTest: false`, s
 Browser tests (`npm run test:smoke`, `npm run test:e2e`, `npm run test:smoke:live`) and CI are
 in `.claude/rules/browser-tests-and-ci.md`.
 
+**Speed is checked two ways** (2026-12-09). `e2e/speed.spec.ts` (in `test:smoke`, so CI) counts
+the *rounds* of requests each main owners' page takes: Calendar 1, Booked 2, a trip 2,
+Customers 1. A loader that waits on one request before starting the next fails it. And
+`src/start.ts` times every server function in production: one over `SLOW_REQUEST_MS` logs
+`[slow request] name (file) took Nms` (search Railway's logs for it). The browser check can't
+see waiting *inside* one server function; that's how the homepage's featured cars hid at 1.5s
+(one car at a time). **A server function that asks about every car reads them all at once**,
+and `tests/homepage.test.ts` checks the query count doesn't grow with the fleet.
+
 `eslint.config.js` exists but `eslint` is not installed (missing from `package.json`/`node_modules`), so linting is currently non-functional — don't rely on `npm run lint`.
 
 **Impeccable** (design skill, `/impeccable`) is installed on Liam's machine only and
@@ -140,6 +149,11 @@ re-run `/impeccable document`.
   - **Child loaders still run for signed-out visitors** even though the child component isn't rendered. The checkout loader skips `getProfile()` when `context.isLoggedIn` is false, because it throws without a session. **Every other `_authed` loader starts with `if (!context.isLoggedIn) return SIGNED_OUT`** (`src/lib/signed-out.ts`, typed `never` so `useLoaderData()` isn't widened). Before 2026-10-08 seven of them threw, and each signed-out visit (every guest opening an emailed trip or pay link) answered HTTP 500 behind a correct-looking sign-in form. A new `_authed` page needs the guard; `tests/signed-out.test.ts` lists the pages and must gain it.
 - Forgotten passwords and owner username logins: `.claude/rules/login-and-passwords.md`.
 - `admin.tsx` is a real layout route: its `beforeLoad` calls `getUserWithProfile()`, redirects to `/login` if unauthenticated and `/403` if `!user.is_admin`.
+- **Every server function and API route is listed in `tests/server-fn-access.test.ts`** with who
+  may call it (anyone, signed-in, renter, own, driver, owner), and `npm test` calls each one
+  as each kind of caller (2026-12-09). A new one fails the suite until it's listed: decide who
+  may call it, and give a reason if it's open to anyone. Mutation-checked: removing an owner
+  check, the "is this your trip?" check or the cron secret fails it.
 - There is **no centralized admin middleware for data access** — every admin-only function in `src/lib/db.ts` independently re-fetches the caller's profile and checks `profile.is_admin` before doing privileged work. When adding a new admin server function, copy this per-function check rather than assuming route-level auth covers it (server functions can be called directly, not just through a loader). **That includes debugging helpers nobody calls**: `inspectTuroEmail` sat unguarded until 2026-10-07, letting anyone read the business inbox by message id, because its only caller was commented out.
 
 ### Data layer (`src/lib/db.ts`, `src/lib/auth.ts`)

@@ -4,7 +4,7 @@ import { uploadTripMedia, validateFiles, type UploadTask } from '@/lib/trip-medi
 import { Spinner } from '@/components/Spinner'
 import { DatePicker } from '@/components/DatePicker'
 import { saveTripInspection, type InspectionView, type TripInspectionsView } from '@/lib/inspections'
-import { FUEL_LEVELS, inspectionProblem, returnFindings, type InspectionKind } from '@/lib/inspection'
+import { FUEL_LEVELS, inspectionProblem, returnFindings, type FuelLevel, type InspectionKind } from '@/lib/inspection'
 import { businessDateKey, businessWallClockTime, formatBusinessDateTime } from '@/lib/dates'
 import { wallClockToUtcIso } from '@/lib/pricing'
 
@@ -203,7 +203,12 @@ function CheckCard({
     const title = kind === 'pickup' ? 'Pickup check' : 'Return check'
     const returnedAt = kind === 'return' && returnedDate && returnedTime ? wallClockToUtcIso(returnedDate, returnedTime) : null
 
+    // Save stays off until every required field has something in it. Before,
+    // an empty odometer box read as Number('') = 0 and passed.
+    const incomplete = !odometer.trim() || !fuel || (kind === 'return' && !returnedAt)
+
     const save = async (deposit: 'release' | 'keep' | null) => {
+        if (incomplete) return
         const reading = Number(odometer.replace(/[,\s]/g, ''))
         const problem = inspectionProblem(
             { kind, odometer: reading, fuel, damageNotes: damage.trim(), returnedAt },
@@ -277,7 +282,9 @@ function CheckCard({
             )}
             <fieldset>
                 <legend className="text-gray-700 mb-1">Fuel</legend>
-                <div className="flex flex-wrap gap-1.5">
+                {/* Phones: one line, a slider that snaps to eighths. From lg up, the buttons. */}
+                <FuelSlider value={fuel} onChange={level => { setFuel(level); setError(null) }} />
+                <div className="hidden lg:flex flex-wrap gap-1.5">
                     {FUEL_LEVELS.map(level => (
                         <button
                             key={level}
@@ -322,7 +329,7 @@ function CheckCard({
                     placeholder="e.g. Scratch, rear bumper, left side"
                 />
             </label>
-            <p className="text-gray-500">Add photos of the car, the dashboard included, with "Add photos" above.</p>
+            {/*<p className="text-gray-500">Add photos of the car, the dashboard included, with "Add photos" above.</p>*/}
             {error && <p className="text-red-700">{error}</p>}
             {kind === 'return' && depositHeld && !record && (
                 <p className="text-gray-500">Either way the guest is emailed: that the hold is released, or that we're keeping it while we look into something.</p>
@@ -330,21 +337,106 @@ function CheckCard({
             <div className="flex flex-wrap gap-2">
                 {kind === 'return' && depositHeld && !record ? (
                     <>
-                        <button type="button" disabled={!!busy} onClick={() => save('release')} className={primary}>
+                        <button type="button" disabled={!!busy || incomplete} onClick={() => save('release')} className={primary}>
                             {busy === 'release' && <Spinner />}{busy === 'release' ? 'Saving…' : 'All good: release the hold'}
                         </button>
-                        <button type="button" disabled={!!busy} onClick={() => save('keep')} className={secondary}>
+                        <button type="button" disabled={!!busy || incomplete} onClick={() => save('keep')} className={secondary}>
                             {busy === 'keep' && <Spinner />}{busy === 'keep' ? 'Saving…' : "Keep the hold, there's a problem"}
                         </button>
                     </>
                 ) : (
-                    <button type="button" disabled={!!busy} onClick={() => save(null)} className={primary}>
-                        {busy && <Spinner />}{busy ? 'Saving…' : record ? 'Save edi' : `Save ${title.toLowerCase()}`}
+                    <button type="button" disabled={!!busy || incomplete} onClick={() => save(null)} className={primary}>
+                        {busy && <Spinner />}{busy ? 'Saving…' : record ? 'Save edit' : `Save ${title.toLowerCase()}`}
                     </button>
                 )}
                 {record && (
                     <button type="button" onClick={() => { setEditing(false); setError(null) }} className={secondary}>Back</button>
                 )}
+            </div>
+        </div>
+    )
+}
+
+/**
+ * The fuel level on a phone: one line from E to F that only lands on the
+ * eighths. Starts empty (no handle) on a new check, so nobody saves a level
+ * they didn't read. Hand-built rather than an <input type="range">: iOS Safari
+ * moves a native range only by dragging its handle, so tapping the track, the
+ * only way to set it from empty, would do nothing on the owners' iPhones.
+ *
+ * A tap picks on release and a sideways drag picks as it goes; a vertical
+ * swipe starting on it scrolls the page (touch-pan-y) and picks nothing.
+ */
+function FuelSlider({ value, onChange }: { value: string; onChange: (level: FuelLevel) => void }) {
+    const trackRef = useRef<HTMLDivElement>(null)
+    const startX = useRef<number | null>(null)
+    const index = FUEL_LEVELS.indexOf(value as FuelLevel)
+    const last = FUEL_LEVELS.length - 1
+    const pct = index < 0 ? 0 : (index / last) * 100
+    const levelAt = (i: number): FuelLevel => FUEL_LEVELS[Math.min(last, Math.max(0, i))] ?? 'E'
+
+    const pickAt = (clientX: number) => {
+        const r = trackRef.current?.getBoundingClientRect()
+        if (!r || r.width === 0) return
+        const level = levelAt(Math.round(Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * last))
+        if (level !== value) onChange(level)
+    }
+    const step = (to: number) => onChange(levelAt(to))
+
+    return (
+        <div className="lg:hidden">
+            <p className={index < 0 ? 'text-sm text-gray-500' : 'text-sm font-semibold text-gray-900'}>
+                {index < 0 ? 'Tap or drag to set' : value}
+            </p>
+            <div
+                role="slider"
+                tabIndex={0}
+                aria-label="Fuel level"
+                aria-valuemin={0}
+                aria-valuemax={last}
+                aria-valuenow={index < 0 ? undefined : index}
+                aria-valuetext={index < 0 ? 'Not set' : value}
+                className="relative h-11 px-3 flex items-center cursor-pointer touch-pan-y select-none"
+                onPointerDown={e => {
+                    startX.current = e.clientX
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                }}
+                onPointerMove={e => {
+                    // Only once it's clearly sideways, so a scroll's first
+                    // few pixels don't set a level.
+                    if (startX.current !== null && Math.abs(e.clientX - startX.current) > 4) pickAt(e.clientX)
+                }}
+                onPointerUp={e => {
+                    if (startX.current !== null) pickAt(e.clientX)
+                    startX.current = null
+                }}
+                onPointerCancel={() => { startX.current = null }}
+                onKeyDown={e => {
+                    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') step(index + 1)
+                    else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') step(index < 0 ? 0 : index - 1)
+                    else if (e.key === 'Home') step(0)
+                    else if (e.key === 'End') step(last)
+                    else return
+                    e.preventDefault()
+                }}
+            >
+                <div ref={trackRef} className="relative w-full h-2 rounded-full bg-gray-200">
+                    {index >= 0 && (
+                        <>
+                            <div className="absolute inset-y-0 left-0 rounded-full bg-gray-900" style={{ width: `${pct}%` }} />
+                            <div
+                                className="absolute top-1/2 w-6 h-6 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 border-gray-900 shadow-sm"
+                                style={{ left: `${pct}%` }}
+                            />
+                        </>
+                    )}
+                </div>
+            </div>
+            {/* Labels centred on each stop: the same side padding as the track. */}
+            <div className="flex justify-between px-3" aria-hidden="true">
+                {FUEL_LEVELS.map(level => (
+                    <span key={level} className="w-0 flex justify-center text-xs text-gray-500 whitespace-nowrap">{level}</span>
+                ))}
             </div>
         </div>
     )

@@ -3,6 +3,7 @@ import {Link, useLocation, useRouter} from '@tanstack/react-router'
 import { adminNav } from './nav'
 import { ChevronDown, ChevronUp, ChevronFirst, ChevronLast, Menu, X } from 'lucide-react'
 import { logoutUser } from "@/lib/auth.ts";
+import { forgetAdmin } from "@/lib/admin-session.ts";
 import { Busy } from "@/components/Spinner";
 
 /**
@@ -78,6 +79,12 @@ function SidebarContent({
                 'flex flex-col'
             ].join(' ')}
             aria-label="Admin Navigation"
+            // Any link tapped in the phone drawer closes it, the page you're
+            // already on included. Section toggles are buttons, so they don't.
+            // Harmless on desktop, where the drawer is never open.
+            onClick={(e) => {
+                if ((e.target as HTMLElement).closest('a')) setMobileOpen(false)
+            }}
         >
             {/* Header with collapse toggle */}
             <div className="flex items-center justify-between p-3 border-b">
@@ -290,6 +297,7 @@ export function AdminSidebar({ user }: { user: any }) {
     const handleLogout = async () => {
         try {
             await logoutUser();
+            forgetAdmin();
             await router.invalidate();
             await router.navigate({ to: '/' });
         } catch (err) {

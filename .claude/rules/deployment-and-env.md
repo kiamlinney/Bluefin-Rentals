@@ -69,6 +69,24 @@ member (Pro is per-seat), replicas, or log retention (7 days Hobby vs 30 Pro) â€
 traffic. Railway logs are the only place the webhook's `console.log` lines survive, and
 only for 7 days.
 
+### Monitoring: what tells Liam something's wrong
+
+Three things, each watching something the others can't see:
+- **UptimeRobot** (Liam's account, free plan, set up 2026-12-09): loads
+  `https://rentbluefin.com/` every 5 minutes and emails him if it doesn't answer. The
+  homepage reads the database (`getFeaturedCars`), so a Supabase outage shows up too. It
+  catches Railway being down, a deploy that crashes on start, the domain or DNS breaking, and
+  billing stopping the service. It can't see a page that answers but is broken (a failed
+  Stripe or Gmail call). Free plan: 5-minute checks, email alerts, business use allowed again
+  since mid-2026 (it was personal-only from late 2024). No personal data, so it's in the
+  privacy page's source comment, not on the page.
+- **healthchecks.io**: the Turo sync and payments sweep stopped running or failed (below,
+  under "Environment variables").
+- **`[slow request]` lines in Railway's logs**: a server function over `SLOW_REQUEST_MS`
+  (CLAUDE.md, "Speed is checked two ways"). Nothing alerts on these; search the logs.
+
+Plus CI on every push (`npm test`, smoke and speed), which GitHub emails about when it fails.
+
 ### DNS
 
 Registrar and DNS are **Namecheap** (BasicDNS, `dns1/dns2.registrar-servers.com`), domain

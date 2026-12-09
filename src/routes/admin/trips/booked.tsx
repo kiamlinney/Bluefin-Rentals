@@ -26,14 +26,15 @@ export const Route = createFileRoute('/admin/trips/booked')({
         // ours, and a Turo swap waiting for us to pick the car. Same window as
         // the calendar's.
         const today = todayInBusinessTz()
-        const [bookings, turoBookings, cars] = await Promise.all([
-            getConfirmedBookings(),
+        // The flags and readiness need only the bookings, so they start the
+        // moment those arrive instead of waiting on the Turo trips and cars too.
+        const bookingsP = getConfirmedBookings()
+        const [bookings, turoBookings, cars, customerFlags, readiness] = await Promise.all([
+            bookingsP,
             getTuroBookings({ data: { startDate: today, endDate: addDays(today, 365) } }),
             getCars(),
-        ])
-        const [customerFlags, readiness] = await Promise.all([
-            getCustomerFlags({ data: bookings.map(b => b.user_id) }),
-            getTripsReadiness({ data: bookings.map(b => b.id) }),
+            bookingsP.then(bs => getCustomerFlags({ data: bs.map(b => b.user_id) })),
+            bookingsP.then(bs => getTripsReadiness({ data: bs.map(b => b.id) })),
         ])
         return { bookings, turoBookings, cars, customerFlags, readiness }
     },

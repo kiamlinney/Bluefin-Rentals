@@ -15,7 +15,8 @@ export function FilterPopover({
     count = 0,
     children,
 }: {
-    label: string
+    /** A node, so a filter can carry a shorter phone label. */
+    label: ReactNode
     /** Shown as "Label (n)", and the button turns dark, while above zero. */
     count?: number
     children: (close: () => void) => ReactNode
@@ -59,7 +60,8 @@ export function FilterPopover({
                 onClick={() => setOpen(o => !o)}
                 aria-expanded={open}
                 className={cn(
-                    'flex items-center gap-2 rounded-lg border px-4 py-2 text-sm cursor-pointer whitespace-nowrap',
+                    // Small chips on a phone, so the whole toolbar fits one row.
+                    'flex items-center gap-1 md:gap-2 rounded-lg border px-2.5 py-1.5 text-xs md:px-4 md:py-2 md:text-sm cursor-pointer whitespace-nowrap',
                     active
                         ? 'border-gray-900 bg-gray-900 text-white hover:bg-gray-800'
                         : 'border-gray-200 text-gray-700 hover:bg-gray-50',

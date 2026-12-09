@@ -2,6 +2,7 @@ import { Link, useLocation, useMatches, useRouter } from "@tanstack/react-router
 import { useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { logoutUser } from "@/lib/auth.ts";
+import { forgetAdmin } from "@/lib/admin-session.ts";
 import { cn } from "@/lib/utils.ts";
 import { NAV_HEIGHT } from "@/lib/layout.ts";
 import { Busy } from "@/components/Spinner.tsx";
@@ -144,6 +145,7 @@ const Navbar = ({ user }: { user: any | null }) => {
         setLoggingOut(true);
         try {
             await logoutUser();
+            forgetAdmin();
             await router.invalidate();
             await router.navigate({ to: "/" });
             closeMenus();

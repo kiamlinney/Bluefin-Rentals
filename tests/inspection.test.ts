@@ -9,6 +9,7 @@ import { world, paidTrip, depositHold, readyTrip, bookingRow, chargeRow, GUEST, 
 import {
     fuelShort,
     inspectionClosedReason,
+    inspectionDue,
     inspectionProblem,
     returnFindings,
     PICKUP_CHECK_OPENS_HOURS,
@@ -35,6 +36,10 @@ describe('inspectionProblem', () => {
         expect(inspectionProblem(pickup(39_999), ok)).toMatch(/lower than this car's last reading/)
         expect(inspectionProblem(pickup(39_999), { ...ok, allowLower: true })).toBeNull()
         expect(inspectionProblem(pickup(40_000), ok)).toBeNull()
+    })
+    it('refuses an empty odometer, which arrives as 0', () => {
+        expect(inspectionProblem(pickup(0), { ...ok, carLastOdometer: null })).toMatch(/Enter the odometer/)
+        expect(inspectionProblem(pickup(Number('')), { ...ok, carLastOdometer: null })).toMatch(/Enter the odometer/)
     })
     it('refuses a typo, a fraction and a missing fuel level', () => {
         expect(inspectionProblem(pickup(41_000_000), ok)).toMatch(/too high/)
@@ -69,6 +74,21 @@ describe('inspectionClosedReason', () => {
             expect(inspectionClosedReason('pickup', { status, start_time: START }, false, new Date(START))).not.toBeNull()
         }
         expect(inspectionClosedReason('return', { status: 'completed', start_time: START }, true, new Date(END))).toBeNull()
+    })
+})
+
+describe('inspectionDue', () => {
+    const rec = { odometer: 40_000 }
+    const open = { pickup: null, return: null }
+    const midTrip = new Date(Date.parse(START) + 3_600_000)
+    it('is due while the pickup check is open and unsaved', () => {
+        expect(inspectionDue({ pickup: null, return: null, closed: open }, END, midTrip)).toBe(true)
+        expect(inspectionDue({ pickup: null, return: null, closed: { pickup: 'opens later', return: 'x' } }, END, midTrip)).toBe(false)
+    })
+    it('is not due mid-trip once the pickup is saved, and due again from the end until the return is saved', () => {
+        expect(inspectionDue({ pickup: rec, return: null, closed: open }, END, midTrip)).toBe(false)
+        expect(inspectionDue({ pickup: rec, return: null, closed: open }, END, new Date(END))).toBe(true)
+        expect(inspectionDue({ pickup: rec, return: rec, closed: open }, END, new Date(END))).toBe(false)
     })
 })
 

@@ -120,6 +120,16 @@ from `carHistory`, which excludes this booking (`.neq`). Order on return: save â
 **One close-out per return**: the release writes it (its own refresh), and the final refresh
 finds nothing new. Writing one before the deposit too, until 2026-12-04, gave two a second
 apart. The owners' list shows the current version, with "Earlier versions" folded.
+**Save stays disabled until the odometer, the fuel and (on return) the time back are all filled
+in** (`incomplete`, 2026-12-08). `inspectionProblem` also refuses a reading of 0: an empty
+box is `Number('') === 0`, and until then a car with no earlier reading saved a pickup at 0
+miles (it happened in testing), which would bill the whole odometer as miles driven.
+**Fuel on a phone is a slider** (`FuelSlider`, below `lg`, 2026-12-08; buttons from `lg` up).
+It snaps to the nine `FUEL_LEVELS` and starts empty on a new check, so nobody saves a level
+they didn't read. It's hand-built, not `<input type="range">`: iOS Safari moves a native range
+only by dragging its handle, so a tap on the track (the only way to set it from empty) would
+do nothing. A tap picks on release, a sideways drag picks as it moves, and a vertical swipe
+scrolls (`touch-pan-y`). The Checks tab's dot is `inspectionDue` (`.claude/rules/ui-conventions.md`).
 **Photos: one "Add photos" for the whole trip**, in the checks' header (`CheckPhotos`), which
 uploads in place (`uploadTripMedia`) so a half-typed check survives. Going to the photos page
 and back cleared it. "Photos (N)" beside it links to the full page and is the sign an upload

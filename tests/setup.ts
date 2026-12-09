@@ -13,7 +13,7 @@
 // queries and templates — is the real code.
 
 import { vi } from 'vitest'
-import { h, ADMIN_EMAIL } from './harness'
+import { h, ADMIN_EMAIL, SERVER_FN } from './harness'
 import { recordEmailPreview } from './email-previews'
 
 process.env.STRIPE_SECRET_KEY = 'sk_test_fake'
@@ -88,7 +88,9 @@ vi.mock('@tanstack/react-start', () => ({
             },
             handler(fn: (ctx: { data: any }) => any) {
                 // async, so a refused input rejects the way a real server function call does.
-                return async (arg?: { data?: any }) => fn({ data: validate ? validate(arg?.data) : arg?.data })
+                const call = async (arg?: { data?: any }) => fn({ data: validate ? validate(arg?.data) : arg?.data })
+                // Marked so tests/server-fn-access.test.ts can find every server function.
+                return Object.assign(call, { [SERVER_FN]: true })
             },
         }
         return builder

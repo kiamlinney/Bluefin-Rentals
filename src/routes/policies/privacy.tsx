@@ -29,6 +29,9 @@ import { DraftBanner, LegalReview, OwnerDecision, PlainSection as Section } from
 //   - job monitoring             src/lib/healthcheck.server.ts (healthchecks.io). Gets a ping per
 //                                scheduled run with no personal data, so it isn't listed below.
 //                                If a ping ever carries guest data, it must be.
+//   - uptime monitoring          UptimeRobot (since 2026-12-09) loads the homepage every few
+//                                minutes from outside, signed out. It sees no visitor's data
+//                                and runs no code on the site, so it isn't listed below either.
 
 export const Route = createFileRoute('/policies/privacy')({
     head: () => ({

@@ -38,6 +38,15 @@ your dates" band.
     `getFeaturedCars` must change with it.
   - If the rules or overrides can't be read, nothing is featured.
   - `tests/homepage.test.ts` pins all of this, mutation-checked.
+- **The homepage and `/fleet`'s search read the whole fleet's availability at once**
+  (`loadUnavailabilityByCar`, 2026-12-09): five queries sent together, however many cars, and
+  the cars, the viewer and the pricing inputs (`loadQuoteInputs`) together before that. Two
+  rounds in all. Until then each car was read on its own, five queries per car in two rounds
+  each, and the pricing waited behind them: about 55 requests and 1.3–1.9s per homepage
+  visit on the dev server (the `[slow request]` log found it). After: the whole homepage in
+  about 0.4s. **Never read per car in a loop.** "takes as many queries for twelve cars as for
+  two" (`tests/homepage.test.ts`) fails if the count grows with the fleet: per-car reads put
+  back gave 64 queries instead of 14.
 - **Every number in the copy comes from a constant**: discount tiers (`discountSummary`), lead
   time, same-day surcharge, deposit amount and timing, fees and minimum age. Never type one.
 - **The hosts section is not the about page.** It shows the 11KB thumbnail, the text link, the

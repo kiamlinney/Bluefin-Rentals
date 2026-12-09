@@ -150,8 +150,13 @@ function localDatabaseSchema(): Set<string> {
         join pg_type r on r.oid = p.prorettype
         where n.nspname = 'public' and r.typname <> 'trigger'`)
     return new Set([
-        ...columns.map(([table, column, udt, isEnum, nullable]) =>
-            `column ${table}.${column}: ${tsTypeFor(udt!, isEnum === 't')}${nullable === 't' ? ' | null' : ''}`),
+        ...columns.map(([table, column, udt, isEnum, nullable]) => {
+            const type = tsTypeFor(udt!, isEnum === 't')
+            // `Json` includes null, so the generator (since the 2026-12-03
+            // regeneration) writes a NOT NULL json column as NonNullable<Json>.
+            if (nullable !== 't' && type === 'Json') return `column ${table}.${column}: NonNullable<Json>`
+            return `column ${table}.${column}: ${type}${nullable === 't' ? ' | null' : ''}`
+        }),
         ...enums.map(([type, value]) => `enum ${type}.${value}`),
         ...functions.map(([name, args, returns, returnsEnum]) => {
             const argList = args!.split(',').filter(Boolean).map(arg => {

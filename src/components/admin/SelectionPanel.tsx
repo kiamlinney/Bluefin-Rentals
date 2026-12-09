@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { X, CarFront, AlertTriangle } from 'lucide-react'
 import { Link } from "@tanstack/react-router";
 import { BookingWithRelations, Car, CarBlockedDate, TuroBooking } from 'src/types.ts'
@@ -33,6 +33,8 @@ export type SelectionPanelProps = {
     onBlockDeleted: (blockId: string) => void
     overlapNotes: Map<string, string>
     onTuroSwapClick: (trip: TuroBooking) => void
+    /** Told when the phone sheet is pulled up or let down, so the grid can stop scrolling. */
+    onExpandedChange?: (expanded: boolean) => void
 }
 
 const TABS: { id: PanelTab; label: string }[] = [
@@ -59,6 +61,8 @@ const formatLocalDate = formatBusinessDate
 // A fixed position panel that overlays the right edge of the screen whenever one or more
 // calendar cells are selected. It does not push or compress the grid, it floats on top.
 // On phones it's a bottom sheet instead, leaving the top of the grid tappable.
+// The sheet can be pulled up to nearly full height (useSheetDrag); while it's
+// up, a backdrop covers the grid so the calendar can't be touched.
 export function SelectionPanel({
     selectionInfo,
     activeTab,
@@ -79,12 +83,57 @@ export function SelectionPanel({
     onBlockDeleted,
     overlapNotes,
     onTuroSwapClick,
+    onExpandedChange,
 }: SelectionPanelProps) {
-    return (
-        <div className="fixed inset-x-0 bottom-0 h-[50dvh] rounded-t-2xl md:inset-x-auto md:bottom-auto md:right-0 md:top-19.5 md:h-160 md:w-90 md:rounded-xl z-50 bg-white border-1 border-gray-200 shadow-2xl flex flex-col">
+    const sheet = useSheetDrag()
 
-            {/* Header */}
-            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
+    // While the sheet is up nothing behind it may move. The backdrop takes the
+    // taps, but a swipe on the sheet that has nothing left to scroll chains to
+    // whatever scrolls behind it: the grid (which the parent locks through
+    // onExpandedChange) or, on iOS, the whole page's rubber band (stopped here).
+    // Cleared on unmount too, so closing the sheet while it's up unlocks.
+    useEffect(() => {
+        onExpandedChange?.(sheet.expanded)
+        if (!sheet.expanded) return
+        const root = document.documentElement
+        const before = root.style.overscrollBehavior
+        root.style.overscrollBehavior = 'none'
+        return () => {
+            root.style.overscrollBehavior = before
+            onExpandedChange?.(false)
+        }
+    }, [sheet.expanded])
+    return (
+        <>
+        {/* Always there on a phone, so a drag never waits on mounting it:
+            see-through and click-through until the sheet is up. */}
+        <div
+            ref={sheet.backdropRef}
+            className={`md:hidden fixed inset-0 z-40 bg-black/35 touch-none transition-opacity duration-200 ${sheet.expanded ? '' : 'pointer-events-none'}`}
+            style={{ opacity: sheet.expanded ? 1 : 0 }}
+            onClick={sheet.collapse}
+            aria-hidden="true"
+        />
+        <div
+            ref={sheet.panelRef}
+            style={{ '--sheet-h': sheet.height } as CSSProperties}
+            className="fixed inset-x-0 bottom-0 h-(--sheet-h) rounded-t-2xl md:inset-x-auto md:bottom-auto md:right-0 md:top-19.5 md:h-160 md:w-90 md:rounded-xl z-50 bg-white border-1 border-gray-200 shadow-2xl flex flex-col transition-[height] duration-200 ease-out"
+        >
+
+            {/* Grab handle, phones only: drag up to see everything, tap to toggle. */}
+            <div
+                {...sheet.dragProps}
+                onClick={sheet.toggle}
+                role="button"
+                aria-label={sheet.expanded ? 'Shrink panel' : 'Expand panel'}
+                aria-expanded={sheet.expanded}
+                className="md:hidden flex justify-center pt-2.5 pb-1 touch-none cursor-grab"
+            >
+                <span className="w-10 h-1.5 rounded-full bg-gray-300" />
+            </div>
+
+            {/* Header - also a drag area on phones (its buttons still tap) */}
+            <div {...sheet.dragProps} className="flex items-center justify-between px-5 pt-2 pb-4 md:pt-4 border-b border-gray-100 touch-none md:touch-auto">
                 {/* Selection summary that updates live as cells are added and removed */}
                 <div>
                     <p className="text-sm font-semibold text-black">
@@ -131,7 +180,9 @@ export function SelectionPanel({
             </div>
 
             {/*--- Tab Bar ----------------------*/}
-            <div className="flex border-b borger-gray-100">
+            {/* touch-none on phones: a swipe on the tab bar has nothing to scroll
+                and would otherwise move the calendar behind. Taps still work. */}
+            <div className="flex border-b border-gray-100 touch-none md:touch-auto">
                 {TABS.map(tab => {
                     // const Icon = tab.icon
                     const isActive = activeTab === tab.id
@@ -156,8 +207,9 @@ export function SelectionPanel({
                 })}
             </div>
 
-            {/* Tab content*/}
-            <div className="flex-1 overflow-y-auto">
+            {/* Tab content. overscroll-contain: reaching the end of it doesn't
+                hand the swipe on to the calendar behind. */}
+            <div className="flex-1 overflow-y-auto overscroll-contain">
 
                 {activeTab === 'prices' && (
                     <PricesTab
@@ -194,7 +246,102 @@ export function SelectionPanel({
                 )}
             </div>
         </div>
+        </>
     )
+}
+
+const SHEET_HALF = '50dvh'
+const SHEET_FULL = 'calc(100dvh - 3rem)'
+
+/**
+ * The phone sheet's two heights, half and nearly full, and the drag between
+ * them. While dragging the sheet follows the finger; on release it settles on
+ * whichever height is closer. A tap without a drag toggles (the handle's
+ * click). Only below md: the drag checks the viewport when it starts, never
+ * during render, so the server and the browser render the same thing.
+ */
+function useSheetDrag() {
+    const panelRef = useRef<HTMLDivElement>(null)
+    const backdropRef = useRef<HTMLDivElement>(null)
+    // The only React state. A drag renders nothing until the finger lifts: each
+    // move writes the height and the backdrop's opacity straight onto the two
+    // elements, at most once a frame, with their easing switched off inline so
+    // the sheet sits exactly under the finger. (Leaving the switch-off to a
+    // React render, 2026-12-09, eased every early move over 200ms while that
+    // render was pending, and the sheet trailed the finger.)
+    const [expanded, setExpanded] = useState(false)
+    const drag = useRef<{ startY: number; startH: number; moved: boolean; px: number; frame: number } | null>(null)
+    // The handle's click follows a drag's pointerup; a drag mustn't also toggle.
+    const justDragged = useRef(false)
+
+    const bounds = () => ({ half: window.innerHeight * 0.5, full: window.innerHeight - 48 })
+    const opacityAt = (px: number) => {
+        const { half, full } = bounds()
+        return String(Math.max(0, Math.min(1, (px - half) / (full - half))))
+    }
+
+    const onPointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+        if (!window.matchMedia('(max-width: 767px)').matches) return
+        // Buttons in the header (Select range, close) keep working as taps.
+        if ((e.target as HTMLElement).closest('button')) return
+        const startH = panelRef.current?.getBoundingClientRect().height ?? 0
+        drag.current = { startY: e.clientY, startH, moved: false, px: startH, frame: 0 }
+        e.currentTarget.setPointerCapture(e.pointerId)
+    }
+    const paint = () => {
+        const d = drag.current
+        if (!d) return
+        d.frame = 0
+        panelRef.current?.style.setProperty('--sheet-h', `${d.px}px`)
+        if (backdropRef.current) backdropRef.current.style.opacity = opacityAt(d.px)
+    }
+    const onPointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+        const d = drag.current
+        if (!d) return
+        const dy = e.clientY - d.startY
+        if (!d.moved && Math.abs(dy) < 5) return
+        if (!d.moved) {
+            d.moved = true
+            for (const el of [panelRef.current, backdropRef.current]) if (el) el.style.transition = 'none'
+        }
+        const { half, full } = bounds()
+        d.px = Math.min(full, Math.max(half * 0.6, d.startH - dy))
+        if (!d.frame) d.frame = requestAnimationFrame(paint)
+    }
+    const onPointerEnd = () => {
+        const d = drag.current
+        drag.current = null
+        if (!d?.moved) return
+        if (d.frame) cancelAnimationFrame(d.frame)
+        // A click that follows this pointerup arrives in the same task, before
+        // the timeout. iOS sends none after a drag, so it can't wait for one,
+        // or the next real tap on the handle would be swallowed.
+        justDragged.current = true
+        setTimeout(() => { justDragged.current = false }, 0)
+        const { half, full } = bounds()
+        const up = d.px > (half + full) / 2
+        // Settle with the easing back on. Written here as well as rendered:
+        // when the sheet lands where it started, React has nothing new to
+        // write, and the finger's height would otherwise stay.
+        const panel = panelRef.current
+        const backdrop = backdropRef.current
+        if (panel) { panel.style.transition = ''; panel.style.setProperty('--sheet-h', up ? SHEET_FULL : SHEET_HALF) }
+        if (backdrop) { backdrop.style.transition = ''; backdrop.style.opacity = up ? '1' : '0' }
+        setExpanded(up)
+    }
+
+    return {
+        panelRef,
+        backdropRef,
+        expanded,
+        height: expanded ? SHEET_FULL : SHEET_HALF,
+        collapse: () => setExpanded(false),
+        toggle: () => {
+            if (justDragged.current) return
+            setExpanded(x => !x)
+        },
+        dragProps: { onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd },
+    }
 }
 
 function PricesTab({

@@ -151,39 +151,38 @@ export const getBookedDates = createServerFn({ method: 'GET' })
         // This endpoint is public (no auth check), so car_blocked_dates and
         // turo_bookings — both admin-only tables under RLS — are read with the
         // service-role client. Only start/end are selected, never renter_name.
-        return loadUnavailabilityRows(supabase, getServiceRoleClient(), parseInt(carId, 10), viewerId)
+        return loadUnavailabilityRows(getServiceRoleClient(), parseInt(carId, 10), viewerId)
     });
 
-// Everything that makes one car unavailable, tagged by source. It's the question
-// both the booking calendar (getBookedDates) and the homepage's featured cars
-// (getFeaturedCars) ask, and it lives in one place so the two can't disagree
-// about which dates are open. The clients are passed in so getFeaturedCars can
-// reuse one pair across every car rather than opening a pair per car.
-async function loadUnavailabilityRows(
-    supabase: ReturnType<typeof getSupabaseServerClient>,
+// Everything that makes a car unavailable, tagged by source. It's the question
+// the booking calendar (getBookedDates), the homepage's featured cars
+// (getFeaturedCars) and fleet search (searchFleet) all ask, and it lives in one
+// place so they can't disagree about which dates are open.
+//
+// Asked for the whole fleet at once: five queries, all sent together, however
+// many cars. Until 2026-12-09 it went one car at a time, five queries per car in
+// two rounds each, about 55 requests per homepage visit and 1.5s on the dev
+// server (the slow-request log found it).
+async function loadUnavailabilityByCar(
     supabaseAdmin: ReturnType<typeof getServiceRoleClient>,
-    carIdNum: number,
+    carIds: readonly number[],
     viewerId: string | undefined,
-): Promise<UnavailabilityRow[]> {
-        const { data, error } = await supabase
-            .rpc('get_car_unavailability', { car_id_param: carIdNum });
+): Promise<Map<number, UnavailabilityRow[]>> {
+        const byCar = new Map<number, UnavailabilityRow[]>(carIds.map(id => [id, []]))
+        if (carIds.length === 0) return byCar
+        const ids = [...carIds]
 
-        if (error) {
-            console.error("Error fetching booked dates:", error);
-            return [];
-        }
-
-        // get_car_unavailability returns `confirmed` bookings only, but
-        // assertCarIsAvailable also refuses a range held by a live `pending`
-        // row — so a hold that the calendar can't see is a date shown as open
-        // that fails at the payment step, and it "fixes itself" an hour later
-        // when the hold lapses. The two have to be asked the same question.
+        // Confirmed trips: what the public get_car_unavailability function
+        // returns, read here with the service role instead (it takes one car
+        // at a time). Only start/end leave this function.
         //
-        // Held rows are read here rather than added to the RPC because the RPC
-        // is SECURITY DEFINER and public: teaching it about holds would leak
-        // in-progress checkouts to anonymous callers with no way to scope them
-        // to a viewer. The service-role client is already open for the
-        // admin-only tables, and only start/end leave this function.
+        // Live holds too: assertCarIsAvailable refuses a range held by a live
+        // `pending` row, so a hold the calendar can't see is a date shown as
+        // open that fails at the payment step, and it "fixes itself" an hour
+        // later when the hold lapses. The two have to be asked the same
+        // question. (They were never added to get_car_unavailability: it's
+        // SECURITY DEFINER and public, and would leak in-progress checkouts to
+        // anonymous callers with no way to scope them to a viewer.)
         //
         // The viewer's own holds are deliberately excluded. They're already
         // invisible to them at checkout (see assertCarIsAvailable's viewerId),
@@ -193,32 +192,47 @@ async function loadUnavailabilityRows(
 
         let heldQuery = supabaseAdmin
             .from('bookings')
-            .select('start_time, end_time')
-            .eq('car_id', carIdNum)
+            .select('car_id, start_time, end_time')
+            .in('car_id', ids)
             .eq('status', 'pending')
             .gte('created_at', holdCutoff)
         if (viewerId) heldQuery = heldQuery.neq('user_id', viewerId)
 
-        const [{ data: blocked }, { data: turo }, { data: held }, extensionHolds] = await Promise.all([
+        const [confirmed, { data: blocked }, { data: turo }, { data: held }, extensionHolds] = await Promise.all([
+            supabaseAdmin
+                .from('bookings')
+                .select('car_id, start_time, end_time')
+                .in('car_id', ids)
+                .eq('status', 'confirmed'),
             supabaseAdmin
                 .from('car_blocked_dates')
-                .select('start_date, end_date')
-                .eq('car_id', carIdNum),
+                .select('car_id, start_date, end_date')
+                .in('car_id', ids),
             supabaseAdmin
                 .from('turo_bookings')
-                .select('start_time, end_time')
-                .eq('car_id', carIdNum),
+                .select('car_id, start_time, end_time')
+                .in('car_id', ids),
             heldQuery,
             // An extension being paid for or awaiting an owner holds its added
             // time, and assertCarIsAvailable refuses it. The calendar has to say
             // so too, or it offers dates checkout then turns down. Swallowed on
             // failure like the queries above: a calendar that's slightly too
             // open is recoverable at checkout, one that won't load isn't.
-            extensionHoldRows(supabaseAdmin, carIdNum).catch(err => {
+            extensionHoldRows(supabaseAdmin, ids).catch(err => {
                 console.error('Error fetching extension holds:', err?.message || err)
                 return []
             }),
         ])
+
+        // As before: if the trips can't be read, it's logged and every car
+        // comes back with no rows, so the calendar shows it open. Checkout's
+        // assertCarIsAvailable still refuses a taken range.
+        if (confirmed.error) {
+            console.error('Error fetching booked dates:', confirmed.error)
+            return byCar
+        }
+
+        const add = (carId: number, row: UnavailabilityRow) => byCar.get(Number(carId))?.push(row)
 
         // Tagged by source rather than flattened into one shape. The booking
         // widget applies a turnaround buffer to real trips but not to admin
@@ -230,37 +244,25 @@ async function loadUnavailabilityRows(
         // shifted a block a day earlier for anyone east of Central. There's no
         // instant in a blocked date to begin with; handing over the keys lets
         // src/lib/availability.ts treat it as the calendar range it actually is.
-        return [
-            ...(data ?? []).map(b => ({
-                kind: 'booking' as const,
-                start_time: b.start_time,
-                end_time: b.end_time,
-            })),
-            // Tagged 'booking' like a confirmed trip: a hold occupies the car
-            // the same way, turnaround buffer included, for as long as it lasts.
-            ...(held ?? []).map(b => ({
-                kind: 'booking' as const,
-                start_time: b.start_time,
-                end_time: b.end_time,
-            })),
-            // The added time of another trip's in-progress extension. Tagged
-            // 'booking' for the same reason: it's a trip, buffer and all.
-            ...extensionHolds.map(b => ({
-                kind: 'booking' as const,
-                start_time: b.start_time,
-                end_time: b.end_time,
-            })),
-            ...(turo ?? []).map(t => ({
-                kind: 'turo' as const,
-                start_time: t.start_time,
-                end_time: t.end_time,
-            })),
-            ...(blocked ?? []).map(b => ({
-                kind: 'block' as const,
-                start_date: b.start_date,
-                end_date: b.end_date,
-            })),
-        ] satisfies UnavailabilityRow[];
+        for (const b of confirmed.data ?? []) add(b.car_id, { kind: 'booking', start_time: b.start_time, end_time: b.end_time })
+        // Tagged 'booking' like a confirmed trip: a hold occupies the car
+        // the same way, turnaround buffer included, for as long as it lasts.
+        for (const b of held ?? []) add(b.car_id, { kind: 'booking', start_time: b.start_time, end_time: b.end_time })
+        // The added time of another trip's in-progress extension. Tagged
+        // 'booking' for the same reason: it's a trip, buffer and all.
+        for (const b of extensionHolds) add(b.car_id, { kind: 'booking', start_time: b.start_time, end_time: b.end_time })
+        for (const t of turo ?? []) add(t.car_id, { kind: 'turo', start_time: t.start_time, end_time: t.end_time })
+        for (const b of blocked ?? []) add(b.car_id, { kind: 'block', start_date: b.start_date, end_date: b.end_date })
+        return byCar
+}
+
+/** One car's rows (the car page's calendar). */
+async function loadUnavailabilityRows(
+    supabaseAdmin: ReturnType<typeof getServiceRoleClient>,
+    carIdNum: number,
+    viewerId: string | undefined,
+): Promise<UnavailabilityRow[]> {
+    return (await loadUnavailabilityByCar(supabaseAdmin, [carIdNum], viewerId)).get(carIdNum) ?? []
 }
 
 const FEATURED_CAR_COUNT = 3
@@ -282,34 +284,36 @@ const FEATURED_CAR_COUNT = 3
 export const getFeaturedCars = createServerFn({ method: 'GET' })
     .handler(async () => {
         const supabase = getSupabaseServerClient()
-        const { data: cars, error } = await supabase
-            .from('cars')
-            .select('*')
-            .eq('is_available', true)
+        const supabaseAdmin = getServiceRoleClient()
+        const now = new Date()
+        const todayKey = todayInBusinessTz(now)
+
+        // Two rounds. First everything that doesn't need the car list (who's
+        // looking, the pricing rules, the price overrides) alongside it; then
+        // the whole fleet's availability at once.
+        const [{ data: cars, error }, viewerId, quoteInputs] = await Promise.all([
+            supabase.from('cars').select('*').eq('is_available', true),
+            supabase.auth.getUser().then(r => r.data.user?.id),
+            loadQuoteInputs(supabaseAdmin, todayKey),
+        ])
 
         if (error) throw new Error(error.message)
         if (!cars || cars.length === 0) return []
 
-        const supabaseAdmin = getServiceRoleClient()
-        const viewerId = (await supabase.auth.getUser()).data.user?.id
-        const now = new Date()
-        const todayKey = todayInBusinessTz(now)
         const price = (car: (typeof cars)[number]) => Number(car.price_per_day)
         // id breaks price ties.
         const cheaper = (a: (typeof cars)[number], b: (typeof cars)[number]) =>
             price(a) - price(b) || a.id - b.id
 
-        const ranked = await Promise.all(
-            cars.map(async car => {
-                const rows = await loadUnavailabilityRows(supabase, supabaseAdmin, car.id, viewerId)
-                const map = buildAvailabilityMap(toOccupiedSpans(rows))
-                return {
-                    car,
-                    trip: exampleTripFor(map, now),
-                    openDays: startableDayCount(map, todayKey, FEATURED_WINDOW_DAYS, now),
-                }
-            }),
-        )
+        const unavailability = await loadUnavailabilityByCar(supabaseAdmin, cars.map(c => c.id), viewerId)
+        const ranked = cars.map(car => {
+            const map = buildAvailabilityMap(toOccupiedSpans(unavailability.get(car.id) ?? []))
+            return {
+                car,
+                trip: exampleTripFor(map, now),
+                openDays: startableDayCount(map, todayKey, FEATURED_WINDOW_DAYS, now),
+            }
+        })
 
         const featured = ranked
             .flatMap(r => (r.trip ? [{ ...r, trip: r.trip }] : []))
@@ -317,7 +321,7 @@ export const getFeaturedCars = createServerFn({ method: 'GET' })
             .slice(0, FEATURED_CAR_COUNT)
         if (featured.length === 0) return []
 
-        const quotes = await quoteCarPageTrips(supabaseAdmin, featured, todayKey)
+        const quotes = quoteCarPageTrips(quoteInputs, featured, todayKey)
         if (!quotes) return []
         return featured
             .flatMap(({ car, trip }) => {
@@ -338,27 +342,39 @@ export type TripTotal = { billableDays: number; total: number }
 // page show one figure. Change what the car page opens on and this changes with
 // it. Null if the rules or overrides can't be read: callers then show no total
 // rather than a price we can't stand behind.
-async function quoteCarPageTrips(
-    supabaseAdmin: ReturnType<typeof getServiceRoleClient>,
+//
+// The rules and overrides come from loadQuoteInputs, started by the caller
+// alongside its first query, so they cost no extra round of waiting.
+type QuoteInputs = {
+    pricingRules: Awaited<ReturnType<typeof loadPricingRules>>
+    overrideRows: { car_id: number; date: string; price: number }[]
+} | null
+
+// Every car's overrides from today on: a small table, and reading it whole
+// means it doesn't wait for the car list.
+async function loadQuoteInputs(supabaseAdmin: ReturnType<typeof getServiceRoleClient>, todayKey: string): Promise<QuoteInputs> {
+    const [pricingRules, overrides] = await Promise.all([
+        loadPricingRules(supabaseAdmin).catch(err => {
+            console.error('quoteCarPageTrips: pricing rules unavailable:', err)
+            return null
+        }),
+        supabaseAdmin.from('car_price_overrides').select('car_id, date, price').gte('date', todayKey),
+    ])
+    if (!pricingRules) return null
+    if (overrides.error) {
+        console.error('quoteCarPageTrips: price overrides unavailable:', overrides.error)
+        return null
+    }
+    return { pricingRules, overrideRows: overrides.data ?? [] }
+}
+
+function quoteCarPageTrips(
+    inputs: QuoteInputs,
     items: { car: { id: number; price_per_day: number | string }; trip: TripTimes }[],
     todayKey: string,
-): Promise<Map<number, TripTotal> | null> {
-    let pricingRules
-    try {
-        pricingRules = await loadPricingRules(supabaseAdmin)
-    } catch (err) {
-        console.error('quoteCarPageTrips: pricing rules unavailable:', err)
-        return null
-    }
-    const { data: overrideRows, error: overrideErr } = await supabaseAdmin
-        .from('car_price_overrides')
-        .select('car_id, date, price')
-        .in('car_id', items.map(i => i.car.id))
-        .gte('date', todayKey)
-    if (overrideErr) {
-        console.error('quoteCarPageTrips: price overrides unavailable:', overrideErr)
-        return null
-    }
+): Map<number, TripTotal> | null {
+    if (!inputs) return null
+    const { pricingRules, overrideRows } = inputs
 
     const home = resolvePickup(DEFAULT_PICKUP)
     const result = new Map<number, TripTotal>()
@@ -369,7 +385,7 @@ async function quoteCarPageTrips(
             endDate: trip.end,
             endTime: trip.endTime,
             basePricePerDay: Number(car.price_per_day),
-            overrides: buildOverrideMap((overrideRows ?? []).filter(o => o.car_id === car.id)),
+            overrides: buildOverrideMap(overrideRows.filter(o => o.car_id === car.id)),
             pricingRules,
             today: todayKey,
             pickupFee: home.fee,
@@ -2328,8 +2344,7 @@ async function listedCarsByPrice(supabase: ReturnType<typeof getSupabaseServerCl
 // `start`/`end` are business-timezone date keys (YYYY-MM-DD), both inclusive.
 async function searchFleetCars(data: FleetSearchInput): Promise<FleetSearchResult> {
     const supabase = getSupabaseServerClient()
-    const cars = await listedCarsByPrice(supabase)
-    if (!data.start || !data.end) return { free: cars, booked: [], problem: null }
+    if (!data.start || !data.end) return { free: await listedCarsByPrice(supabase), booked: [], problem: null }
 
     const dateKey = /^\d{4}-\d{2}-\d{2}$/
     if (!dateKey.test(data.start) || !dateKey.test(data.end)) throw new Error('Choose valid dates')
@@ -2344,20 +2359,26 @@ async function searchFleetCars(data: FleetSearchInput): Promise<FleetSearchResul
     const now = new Date()
     const { start, end, startTime, endTime } = data
     const problem = searchProblem(start, startTime, end, endTime, now)
-    if (problem) return { free: cars, booked: [], problem }
+    if (problem) return { free: await listedCarsByPrice(supabase), booked: [], problem }
 
-    // Through loadUnavailabilityRows and the calendar's map, the same
+    // Through loadUnavailabilityByCar and the calendar's map, the same
     // way getFeaturedCars does. This used to call the get_available_cars
     // SQL function as the visitor, whose RLS hides other people's
     // bookings, admin blocks and Turo trips — so for every customer it
     // excluded nothing and listed every car as free.
+    //
+    // Two rounds, like getFeaturedCars: the cars, the viewer and (with both
+    // times, when cards show a total) the pricing inputs together, then the
+    // whole fleet's availability at once.
     const supabaseAdmin = getServiceRoleClient()
-    const viewerId = (await supabase.auth.getUser()).data.user?.id
-    const maps = await Promise.all(
-        cars.map(async car => buildAvailabilityMap(toOccupiedSpans(
-            await loadUnavailabilityRows(supabase, supabaseAdmin, car.id, viewerId),
-        ))),
-    )
+    const priced = Boolean(startTime && endTime)
+    const [cars, viewerId, quoteInputs] = await Promise.all([
+        listedCarsByPrice(supabase),
+        supabase.auth.getUser().then(r => r.data.user?.id),
+        priced ? loadQuoteInputs(supabaseAdmin, todayInBusinessTz(now)) : Promise.resolve(null),
+    ])
+    const unavailability = await loadUnavailabilityByCar(supabaseAdmin, cars.map(c => c.id), viewerId)
+    const maps = cars.map(car => buildAvailabilityMap(toOccupiedSpans(unavailability.get(car.id) ?? [])))
     const isFree = maps.map(map => searchRangeIsBookable(start, startTime, end, endTime, map, now))
     const available = cars.filter((_, i) => isFree[i])
     const booked: BookedFleetCar[] = cars.flatMap((car, i) => {
@@ -2371,8 +2392,8 @@ async function searchFleetCars(data: FleetSearchInput): Promise<FleetSearchResul
     // Dates alone can't be priced: the times decide the billable days.
     if (!startTime || !endTime || available.length === 0) return { free: available, booked, problem: null }
     const trip = { start, end, startTime, endTime }
-    const quotes = await quoteCarPageTrips(
-        supabaseAdmin,
+    const quotes = quoteCarPageTrips(
+        quoteInputs,
         available.map(car => ({ car, trip })),
         todayInBusinessTz(now),
     )

@@ -159,6 +159,53 @@ describe('/fleet’s trip totals', () => {
     })
 })
 
+// The homepage and /fleet ask about every car's calendar. Until 2026-12-09 they
+// asked one car at a time, five queries per car, and the homepage took 1.5s
+// (the slow-request log found it). The fleet growing must not add queries.
+describe('the whole fleet’s availability, read at once', () => {
+    const SEARCH = { start: '2026-10-15', end: '2026-10-18', startTime: '12:00', endTime: '12:00' }
+
+    async function queriesFor(run: () => Promise<unknown>) {
+        const before = h.db.log.length
+        await run()
+        return h.db.log.length - before
+    }
+
+    function addCars(count: number) {
+        for (let i = 0; i < count; i++) {
+            const id = 100 + i
+            h.db.insert('cars', { id, make: 'Honda', model: 'Civic', year: 2015, trim: null, image_url: null, price_per_day: 50 + i, is_available: true })
+            // Each with a trip, a hold, a Turo trip and a block, so every
+            // source of unavailability has rows on every car.
+            paidTrip({ carId: id, start: '2026-10-20T15:00:00Z', end: '2026-10-22T15:00:00Z', bookedAt: '2026-10-01T15:00:00Z' })
+            h.db.insert('bookings', { car_id: id, user_id: OTHER_GUEST, start_time: '2026-10-23T15:00:00Z', end_time: '2026-10-24T15:00:00Z', created_at: NOW, status: 'pending' })
+            h.db.insert('turo_bookings', { car_id: id, start_time: '2026-10-25T15:00:00Z', end_time: '2026-10-26T15:00:00Z' })
+            h.db.insert('car_blocked_dates', { car_id: id, start_date: '2026-10-28', end_date: '2026-10-29' })
+        }
+    }
+
+    it('takes as many queries for twelve cars as for two', async () => {
+        world(NOW)
+        signIn(null)
+        const homepage = await queriesFor(() => getFeaturedCars())
+        const search = await queriesFor(() => getAvailableCars({ data: SEARCH }))
+
+        addCars(10)
+        expect(await queriesFor(() => getFeaturedCars())).toBe(homepage)
+        expect(await queriesFor(() => getAvailableCars({ data: SEARCH }))).toBe(search)
+    })
+
+    it('still puts each car’s trips on that car alone', async () => {
+        world(NOW)
+        signIn(null)
+        addCars(2)
+        // A trip on car 100 over the search; car 101's are elsewhere.
+        paidTrip({ carId: 100, start: '2026-10-15T17:00:00Z', end: '2026-10-18T17:00:00Z', bookedAt: '2026-10-01T15:00:00Z' })
+        const free = ((await getAvailableCars({ data: SEARCH })) as { id: number }[]).map(c => c.id).sort((a, b) => a - b)
+        expect(free).toEqual([7, CAR, 101].sort((a, b) => a - b))
+    })
+})
+
 describe('the homepage’s price copy', () => {
     it('states every discount tier from the constants', () => {
         const text = discountSummary()

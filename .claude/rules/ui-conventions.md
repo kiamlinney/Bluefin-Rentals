@@ -106,6 +106,61 @@ paths:
   lockbox code all trip long, beside "In progress · Ready for pickup". The full critique (scores,
   the open P2s such as grouping the sections) is in `.impeccable/critique/`, git-ignored, on
   Liam's machine only.
+- **The owners' reservation page has phone tabs below `lg`** (Liam, 2026-12-08, modelled on
+  Turo's host app): **Details · Checks · Guest · Messages**. They're CSS only: one `useState`,
+  and `onTab(t)` gives every section outside the active tab `hidden lg:block`, so from `lg` up
+  the page is the two columns as before and nothing unmounts when you switch. Each run of
+  sections has a wrapper with `empty:hidden`, so a wrapper whose sections rendered nothing
+  adds no gap on desktop (`:empty` has the higher specificity, so it beats `lg:block`).
+  - **Details**: the car, short dates (`Tue, Dec 8 → Thu, Dec 10`), the status card, then the
+    money and policy sections. **Checks**: `TripInspectionSection`, and the tab only exists
+    when the trip has checks. **Guest**: the renter card, with Call/Text/Email tap targets
+    and "Full customer profile", then insurance and drivers. **Messages**: `TripMessages`,
+    confirmed and completed trips only.
+  - **Guest shows an amber dot while the insurance is waiting on us** (`insuranceFirst`),
+    because on a phone it no longer leads the page. **Checks shows one while a check is due**
+    (`inspection.ts#inspectionDue`): the pickup check from when it opens until it's saved,
+    and the return check from the trip's end until it's saved. The return check opens at the
+    start, but a dot for the whole trip would mean nothing.
+  - **"Change trip"** folds the status card's buttons (Extend, Add extras, Swap, Cancel,
+    Charge guest) on a phone. From `lg` up they always show. The notice line and the dialogs
+    sit outside the fold.
+  - `ExtensionRequestModal` sits outside every tab wrapper. Dialogs portal (`ModalShell`), but
+    a new non-portal one placed inside a `hidden` wrapper would never show.
+  - The reservation number is at the very bottom of every tab on a phone.
+- **The owners' pages scroll inside `<main id="admin-main">`, not the window**, so the router's
+  scroll reset never reached them: a trip opened from halfway down Booked opened halfway down
+  (2026-12-08). `useAdminScrollReset` (`admin.tsx`) scrolls it to the top on a PUSH to another
+  path. `data-scroll-restoration-id="admin-main"` lets the router restore it on Back and
+  Forward. Don't swap in the router's `scrollToTopSelectors`: router-core 1.171 then resets it
+  on Back too, whenever the window didn't scroll, which here is always. A REPLACE (calendar
+  filters) keeps its place.
+- **Page changes inside `/admin` don't wait on the owner check** (`src/lib/admin-session.ts`,
+  2026-12-09). `admin.tsx`'s `beforeLoad` ran `getUserWithProfile` before every admin page's
+  data could start, about 150ms each time and after every `invalidate()`. It now reuses the
+  last answer, in the browser only, on a page change inside `/admin` (`stay`), on a hover
+  preload, and whenever the admin layout is on screen (`adminLayoutShown`). That last one
+  matters because **a preload from inside `/admin` hands the layout the cause of its last real
+  load**, which right after arriving is still `enter`: the first hover after sign-in checked
+  again. Entering `/admin` from outside and the server always check. Sign-out (`AdminSidebar`,
+  `Navbar`) calls `forgetAdmin()` before `invalidate()`. Safe because every admin server
+  function checks `is_admin` itself (`requireAdmin`). `tests/admin-session.test.ts`.
+- **The router keeps a page fresh for 5 seconds** (`defaultStaleTime: 5_000` in
+  `src/router.tsx`, 2026-12-09). With the default 0, a click counted its hover's preload as
+  stale, and with `defaultStaleReloadMode: 'blocking'` loaded the whole page again and
+  waited: every hovered link loaded twice and the preload saved nothing. Found by the speed
+  check (the request log showed each page's functions sent twice, 100ms apart). Changes still
+  show at once, because every action calls `router.invalidate()`, which reloads whatever the
+  age. **A new action must invalidate (or navigate somewhere not visited in the last 5
+  seconds)**, or a quick return shows the page from before it.
+- **A loader starts every request it can at once** (2026-12-09). The reservation page awaited
+  ten server functions one after another, about 5s on the dev server; in one `Promise.all`,
+  with the two that need the booking chained off its promise (`bookingP.then(...)`), it's
+  about 1.5s. Booked starts the flags and readiness as soon as the bookings arrive. Only
+  chain what truly needs an earlier result.
+- **The admin phone menu closes on any link tap** (`AdminSidebar`, an `onClick` on the
+  `<aside>` that checks for an `<a>`), the current page included. Section toggles are buttons,
+  so they keep it open.
 - **`src/components/trip/*` is shared by the guest trip page and the admin reservation page.**
   `.admin-shell` in `src/index.css` redefines `--color-surface/-subtle/-line/-ink/-muted`, so a
   component written with the semantic tokens re-themes to the admin greys for free — sharing
