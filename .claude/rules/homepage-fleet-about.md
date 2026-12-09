@@ -50,6 +50,39 @@ your dates" band.
   bring the overlap back. The hero is **`h-lvh`, not `h-svh`**: `svh` is the height with
   Safari's toolbars showing, and iOS 26's tab bar floats see-through over the page, so a
   sheet starting at `svh` could still show through it. On desktop the two are equal.
+- **The phone hero video is cropped so the road runs down the middle** (Liam, 2026-12-09).
+  `background-v3-mobile.mp4` is v2 (720×1280, road centred at x≈337) cropped to 674×1280 from
+  the left, re-encoded with x264 CRF 26 (2.0MB, v2 was 2.2MB). **Don't use `object-position`
+  for this**: it moves the poster too, and `/background-poster.webp` is landscape, so on a
+  phone its road lands at the screen's edge. The poster stays up for good on an iPhone in Low
+  Power Mode. A new crop gets a new name (`-v4`), never an overwrite. The desktop video is
+  unchanged.
+- **The hero video is re-picked in JS whenever the width crosses `PHONE_HERO`** (the effect
+  in `Home`, 2026-12-09). A browser chooses among `<source media>` once, at load, and never
+  again, while `<picture>` re-checks on resize. So a page loaded wide and then narrowed
+  (Chrome's phone view without a reload) played the desktop video, off centre, over the
+  phone still; Liam saw exactly that and thought the crop hadn't worked. The `<source>`s
+  stay for the first pick before hydration. A fresh phone load still fetches one video.
+  **To check a phone layout in Chrome, reload after switching to phone view**, or the video
+  you see is whatever the page picked before.
+- **The hero's still is a `<picture>` behind the video, not the video's `poster`** (2026-12-09).
+  `poster` can't change with the screen, so phones kept the landscape still, road 17px left,
+  until the video loaded, and for good with autoplay off. Phones now get
+  `public/background-poster-mobile.webp`, v3's first frame (WebP q70 via Pillow, 84KB; this
+  machine's ffmpeg has no WebP encoder), so the switch to the video can't be seen. Its
+  `media` must match the phone video's `<source>`. A video with no poster draws nothing
+  until its first frame, so the still shows through. Re-crop the video and you re-make this
+  frame. **On an iPhone check it in Low Power Mode too**: the video never plays there.
+- **The subtitle's city is its own line on phones** (`block sm:inline`). Left to wrap, it fit
+  on one line in the phone's system font, then jumped to two when Mona Sans (wider, then
+  loaded from Google Fonts with `display=swap`) arrived. Hero copy on phones breaks where we
+  say, never where the font happens to. The font is now ours, preloaded, with a size-matched
+  stand-in (`ui-conventions.md`, "Font"), but the explicit break stays.
+- **The hero's two labels balance their arrows on phones**: "Book Now" has
+  `max-sm:pl-[22px]` (gap-2 + 14px icon) and "Learn more" `max-sm:pl-[30px]` (gap-3 + 18px
+  arrow), so the words, not the word-plus-arrow boxes, sit on the centre line. Change an
+  icon size or gap and change the padding with it. Measured at 390px: both words centred
+  at 195.0.
 - **The sheet's corners are set by the scroll effect, not only the class.** They go from 22px
   to 0 over the last `SHEET_DOCK_PX` before docking under the navbar. Rounded corners at the
   docked position (where "Learn more" lands) showed the dark video through two notches.
@@ -132,7 +165,11 @@ book (Liam's choice).
 - **The page shows `owners.avif` from the public `site` bucket in Supabase Storage**
   (`siteImageUrl('owners.avif')`, 42KB, since 2026-11-10), not from `public/`, because srvx 0.11
   serves `.avif` from `public/` with the wrong type and no cache (see
-  `deployment-and-env.md`). Storage sends `image/avif` and a one-year cache. The bucket was
+  `deployment-and-env.md`). Storage sends `image/avif` and a one-year cache.
+  **Check it with a GET, not `curl -I`** (2026-12-09): a HEAD request skips Supabase's CDN
+  (`cf-cache-status: DYNAMIC`) and always answers `private, no-cache`, which looked like the
+  cache had broken. A GET (`curl -s -o /dev/null -D - <url>`) shows the real header:
+  `public, max-age=31536000`, `HIT`, for this photo and every hero video. The bucket was
   created by `scripts/upload-site-image.ts` on its first run, and that script uploads any
   non-car photo. **A changed photo gets a new name** (`owners-2.avif`), never an overwrite;
   the script refuses one, for the same caching reasons as the car photos.

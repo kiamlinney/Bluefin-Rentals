@@ -23,7 +23,8 @@ import { DraftBanner, LegalReview, OwnerDecision, PlainSection as Section } from
 //                                insurance-documents and rental-agreements buckets;
 //                                src/lib/insurance-upload.ts (photos re-encoded, PDFs as-is),
 //                                src/lib/request-meta.server.ts (IP and user agent at signing)
-//   - fonts                      Google Fonts, src/routes/__root.tsx
+//   - fonts                      our own Supabase storage since 2026-12-09 (src/lib/fonts.ts), so
+//                                no third party sees a page load. Google Fonts was listed until then.
 //   - no analytics or ad pixels  (none in src/ as of this date)
 //   - job monitoring             src/lib/healthcheck.server.ts (healthchecks.io). Gets a ping per
 //                                scheduled run with no personal data, so it isn't listed below.
@@ -223,10 +224,6 @@ function PrivacyPolicy() {
                         your device and browser to prevent fraud, under Stripe's privacy policy.
                     </li>
                     <li>
-                        <strong>Google Fonts.</strong> The site's typeface is loaded from Google, which receives your
-                        IP address and browser details when it does.
-                    </li>
-                    <li>
                         <strong>Server logs.</strong> Our hosting provider records each request to the site, including
                         your IP address, browser and the page asked for. The logs are kept for 7 days.
                     </li>
@@ -261,7 +258,7 @@ function PrivacyPolicy() {
                     <li><strong>Stripe</strong>: payments, saved cards and identity verification.</li>
                     <li><strong>Supabase</strong>: our database, sign-in and file storage (including trip photos).</li>
                     <li><strong>Railway</strong>: hosts the site.</li>
-                    <li><strong>Google</strong>: our email (Gmail) and the site's fonts.</li>
+                    <li><strong>Google</strong>: our email (Gmail).</li>
                     <li><strong>Mapbox</strong>: finds delivery addresses on the map.</li>
                     <li>
                         <strong>Toll agencies, police and courts</strong>, when a toll, ticket or citation from your trip

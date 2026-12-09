@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "start": "srvx serve --prod --entry dist/server/server.js --static ../client",
+    "start": "node server/start.mjs",
     "test": "tsc --noEmit -p tests/tsconfig.json && vitest run",
     "test:watch": "vitest",
     "test:smoke": "playwright test --project=smoke-desktop --project=smoke-phone",

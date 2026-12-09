@@ -57,18 +57,22 @@ Bluefin Rentals — a self-hosted car rental platform migrating BlueFin Rentals 
 ```bash
 npm run dev     # vite dev — TanStack Start dev server
 npm run build   # vite build — outputs to dist/client and dist/server
-npm run start   # serves the production build on :3000 via srvx (run `npm run build` first)
+npm run start   # serves the production build on :3000 via server/start.mjs (run `npm run build` first)
 npx tsc --noEmit   # type-check (no dedicated script in package.json)
 ```
 
-`npm run start` is `srvx serve --prod --entry dist/server/server.js --static ../client`.
-**The `--static` path is relative to the entry file's directory, not the cwd** — srvx
-resolves it as `resolve(dirname(entry), static)` (`node_modules/srvx/dist/cli.mjs:24`),
-so from `dist/server` the client build is `../client`. Writing `dist/client` there
-silently resolves to `dist/server/dist/client`, finds nothing, and falls back to serving
-`public/` — the server still boots and SSR still returns 200, but every asset 404s and
-the site renders as unstyled HTML with no JS. The startup banner is the tell: it must
-read `Static files: ./dist/client/`, not `(create public/ dir)`.
+`npm run start` is `node server/start.mjs` (since 2026-12-09; Railway runs it too). It does
+what `srvx serve --prod --entry dist/server/server.js --static ../client` did (serve
+`dist/client`, hand everything else to the app, log requests, load `.env.production`/`.env`
+if present) **and adds `Cache-Control`** to the files: a year, `immutable`, for the hashed
+`/assets/`, a day for copies of `public/`, nothing on pages (`server/cache-policy.mjs`).
+The srvx command sent no cache header, `ETag` or `Last-Modified` at all, and ran its file
+server before any middleware, so nothing could add one: every page load downloaded the
+whole bundle again (live homepage: 0 of 18 files reused, ~330KB per repeat visit).
+`e2e/server.ts` starts the build the same way, and `e2e/smoke.spec.ts` checks the headers.
+The startup line must read `Static files: …/dist/client`. The old command's trap: its
+`--static` path was relative to the entry's folder, so `dist/client` there served nothing
+and the site rendered unstyled; the script builds the path from its own location instead.
 
 ```bash
 npm test        # type-check (app + tests), then every Vitest suite, including all scripts/verify-*.ts

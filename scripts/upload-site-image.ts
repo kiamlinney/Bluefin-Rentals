@@ -1,6 +1,8 @@
 /**
- * Uploads a photo that isn't a car (the owners, the MR2) to the public `site`
- * bucket, creating the bucket the first time.
+ * Uploads a photo that isn't a car (the owners, the MR2), or one of the site's
+ * font files (`mona-sans-v4-latin.woff2`), to the public `site` bucket,
+ * creating the bucket the first time. Fonts live here for the same reasons as
+ * the photos below: a year's cache, and srvx sends no cache headers at all.
  *
  *   node --experimental-strip-types --env-file=.env scripts/upload-site-image.ts <file> [<file> ...]
  *
@@ -32,6 +34,7 @@ const TYPES: Record<string, string> = {
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
     '.png': 'image/png',
+    '.woff2': 'font/woff2',
 }
 
 function fail(message: string): never {
@@ -60,6 +63,15 @@ if (!bucket) {
     console.log(`Created the public ${BUCKET} bucket`)
 } else if (!bucket.public) {
     fail(`The ${BUCKET} bucket exists but isn't public, so the site couldn't show its files`)
+} else if (bucket.allowed_mime_types && Object.values(TYPES).some((type) => !bucket.allowed_mime_types!.includes(type))) {
+    // The bucket keeps the type list it was created with, so a type added to
+    // TYPES since (fonts, 2026-12-09) has to be added to it too.
+    const { error } = await supabase.storage.updateBucket(BUCKET, {
+        public: true,
+        allowedMimeTypes: Object.values(TYPES),
+    })
+    if (error) fail(`Couldn't update the ${BUCKET} bucket's file types: ${error.message}`)
+    console.log(`Updated the ${BUCKET} bucket to accept ${Object.values(TYPES).join(', ')}`)
 }
 
 let failed = false

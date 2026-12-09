@@ -1,6 +1,8 @@
 ---
 paths:
   - "package.json"
+  - "server/**"
+  - "tests/cache-policy.test.ts"
   - ".env*"
   - "vite.config.ts"
   - ".github/**"
@@ -43,7 +45,22 @@ photo still shows (checked in Chrome on the production build), but the header is
 srvx 0.11 internally, so upgrading needs a production-build test first. So the owners'
 photo lives in Supabase Storage instead, in the public `site` bucket
 (`scripts/upload-site-image.ts`, `siteImageUrl`), which sends the right type and a one-year
-cache. Put any other non-car photo that needs either there too.
+cache. Put any other non-car photo that needs either there too. The font files live there
+too (since 2026-12-09, `src/lib/fonts.ts`).
+
+**Browser caching comes from our start script, `server/start.mjs`** (2026-12-09). Until then
+nothing Railway served could be cached: srvx's static handler sends no `Cache-Control`, no
+`ETag` and no `Last-Modified` (`serveStatic` in `node_modules/srvx/dist/static.mjs`), Railway's
+edge adds none (`server: railway-hikari` and nothing else), and the `srvx serve` command runs
+the file server before any middleware, so the app couldn't add one. Measured on the live
+homepage: a repeat visit reused 0 of 18 files and downloaded ~330KB again; on the new
+server, 18 of 18 from cache, 0 bytes. Now: hashed `/assets/` a year `immutable`, copies of
+`public/` a day (they can be replaced in place; a new name is instant), pages and 404s
+nothing (`server/cache-policy.mjs`, `tests/cache-policy.test.ts`, and the smoke test
+"built files are cached, pages are not", which `test:smoke:live` runs against the live site).
+- **Railway must run `npm run start`** (or `node server/start.mjs`). If the service's Start
+  Command in Settings is ever set to the old `srvx serve …`, the headers silently vanish.
+- **`PORT` comes from the environment**; the script passes none to srvx, which reads it.
 
 **Run only one Railway service.** Two services on the same repo both build on every push
 and both burn the $5 Hobby credit. Hobby's ceiling (8 vCPU / 8 GB per replica) is far

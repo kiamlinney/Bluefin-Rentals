@@ -62,6 +62,15 @@ const SHEET_DOCK_PX = 160
 // the calendar waits for it.
 const LIFT_MS = 200
 
+// The hero video. Phones get their own (v3 is v2-mobile with 46px cropped off
+// the right, which puts the road down the middle; object-position would have
+// moved the landscape desktop still too). PHONE_HERO is the one breakpoint for
+// the phone video and its still, so they always agree.
+const HERO_VIDEO_BASE = 'https://fmueikfpthimanfrituz.supabase.co/storage/v1/object/public/background-videos'
+const PHONE_HERO_VIDEO = `${HERO_VIDEO_BASE}/background-v3-mobile.mp4`
+const DESKTOP_HERO_VIDEO = `${HERO_VIDEO_BASE}/background-v2.mp4`
+const PHONE_HERO = '(max-width: 640px)'
+
 // The "How it works" link. scrollIntoView rather than a bare #hash jump so it
 // can animate, and so the sheet's scroll-mt-14 keeps it clear of the navbar.
 function scrollToContent(event: React.MouseEvent<HTMLAnchorElement>) {
@@ -154,20 +163,37 @@ function Home() {
         setCopyHidden(false)
     }, [])
 
-    // CSS can't pause a video, so prefers-reduced-motion has to be read here.
-    // The poster stays painted underneath, so pausing leaves a still image
-    // rather than a hole.
+    // Keeps the hero video matched to the screen, and still for reduced motion.
+    // A browser picks between <source>s once, at load, and never again, while
+    // the <picture> still re-checks on every resize. So a page loaded wide and
+    // then narrowed (Chrome's phone view, a rotated tablet) played the desktop
+    // video, off centre, over the phone still. The <source>s stay for the first
+    // pick before this runs; this corrects it and follows the width after.
+    // CSS can't pause a video, so prefers-reduced-motion is read here too. The
+    // still stays painted underneath, so pausing leaves an image, not a hole.
     useEffect(() => {
-        const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+        const phone = window.matchMedia(PHONE_HERO)
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
         const apply = () => {
             const video = videoRef.current
             if (!video) return
-            if (query.matches) video.pause()
+            const want = phone.matches ? PHONE_HERO_VIDEO : DESKTOP_HERO_VIDEO
+            // An empty currentSrc means nothing is picked yet; setting src then
+            // just makes the pick, with nothing fetched twice.
+            if (video.currentSrc !== want) {
+                video.src = want
+                video.load()
+            }
+            if (reduced.matches) video.pause()
             else void video.play().catch(() => {})
         }
         apply()
-        query.addEventListener('change', apply)
-        return () => query.removeEventListener('change', apply)
+        phone.addEventListener('change', apply)
+        reduced.addEventListener('change', apply)
+        return () => {
+            phone.removeEventListener('change', apply)
+            reduced.removeEventListener('change', apply)
+        }
     }, [])
 
     // Fades the hero copy out as the sheet rises toward it, so the sheet's edge
@@ -228,28 +254,35 @@ function Home() {
                 so a sheet starting at svh showed through it. lvh puts the
                 sheet's top past the toolbar. On desktop they're the same. */}
             <section className="sticky top-0 h-lvh -mt-14">
+                {/* The still behind the video, shown until its first frame and for
+                    good when autoplay is off (iPhone Low Power Mode). Not the
+                    video's `poster`, which can't change with the screen: phones
+                    get the first frame of their own video, so the road is centred
+                    and the switch to the video can't be seen. */}
+                <picture>
+                    <source media={PHONE_HERO} srcSet="/background-poster-mobile.webp" />
+                    <img
+                        src="/background-poster.webp"
+                        alt=""
+                        fetchPriority="high"
+                        className="absolute inset-0 h-full w-full object-cover object-center"
+                    />
+                </picture>
                 <video
                     ref={videoRef}
                     autoPlay
                     muted
                     loop
                     playsInline
-                    poster="/background-poster.webp"
                     /* scaleX(-1) mirrors the footage; translateZ(0) puts the video on
                        its own compositing layer so scrolling doesn't re-rasterize it.
                        Both must live in one transform — a second `transform`
                        declaration would drop the first.  [transform:scaleX(-1)_translateZ(0)]*/
                     className="absolute inset-0 h-full w-full object-cover object-center"
                 >
-                    <source
-                        src="https://fmueikfpthimanfrituz.supabase.co/storage/v1/object/public/background-videos/background-v2-mobile.mp4"
-                        type="video/mp4"
-                        media="(max-width: 640px)"
-                    />
-                    <source
-                        src="https://fmueikfpthimanfrituz.supabase.co/storage/v1/object/public/background-videos/background-v2.mp4"
-                        type="video/mp4"
-                    />
+                    {/* The first pick only: the effect above keeps it right. */}
+                    <source src={PHONE_HERO_VIDEO} type="video/mp4" media={PHONE_HERO} />
+                    <source src={DESKTOP_HERO_VIDEO} type="video/mp4" />
                     Your browser does not support the video tag.
                 </video>
 
@@ -295,7 +328,10 @@ function Home() {
                             <span className="block">More Driving</span>
                         </h1>
                         <p className={cn('text-base md:text-xl text-white transition-opacity duration-200', copyHidden && 'opacity-0')}>
-                            Rent from trusted locals in <span className="whitespace-nowrap">Minneapolis-St.Paul</span>
+                            {/* On phones the city is always its own line. Left to
+                                wrap, it sat on one line in the phone's own font,
+                                then jumped to two when Mona Sans (wider) loaded. */}
+                            Rent from trusted locals in <span className="block sm:inline whitespace-nowrap">Minneapolis-St.Paul</span>
                         </p>
 
 
@@ -311,10 +347,13 @@ function Home() {
                                 showBar ? 'max-w-3xl' : 'max-w-[240px]'
                             }`}
                         >
+                            {/* max-sm:pl-[22px] balances the arrow and its gap
+                                (8 + 14), so the words sit on the centre line on
+                                phones. "Learn more" below does the same. */}
                             {!showBar ? (
                                 <button
                                     onClick={() => setShowBar(true)}
-                                    className="h-14 sm:h-16 w-full rounded-full bg-white shadow-lg border border-line text-ink font-semibold flex items-center justify-center gap-2 hover:bg-cream-100 transition-colors cursor-pointer"
+                                    className="h-14 sm:h-16 w-full max-sm:pl-[22px] rounded-full bg-white shadow-lg border border-line text-ink font-semibold flex items-center justify-center gap-2 hover:bg-cream-100 transition-colors cursor-pointer"
                                 >
                                     Book Now <MoveUpRight size={14}/>
                                 </button>
@@ -332,7 +371,7 @@ function Home() {
                             <a
                                 href="#home-content"
                                 onClick={scrollToContent}
-                                className="group inline-flex items-center gap-3 text-lg font-medium text-white"
+                                className="group inline-flex items-center gap-3 max-sm:pl-[30px] text-lg font-medium text-white"
                             >
                                 <span className="underline underline-offset-[6px] decoration-white/50 transition-colors group-hover:decoration-white">
                                     Learn more

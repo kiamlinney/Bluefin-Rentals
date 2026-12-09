@@ -12,6 +12,7 @@ import { getUserWithProfile } from "../lib/auth.ts";
 import { ALLOW_INDEXING } from "../lib/site.ts";
 import { NotFoundPage, RouteErrorPage } from "../components/ErrorPage.tsx";
 import { NavigationProgress } from "../components/NavigationProgress.tsx";
+import { MONA_SANS_LATIN_URL } from "../lib/fonts.ts";
 import '../index.css'
 
 interface MyRouterContext {
@@ -33,9 +34,11 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
         ],
         
         links: [
-            { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-            { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossOrigin: 'anonymous' },
-            { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Mona+Sans:wght@200..900&display=swap' },
+            // Mona Sans, from our own storage (src/lib/fonts.ts). Preloaded so it
+            // arrives with the stylesheet, not after it. crossOrigin is required:
+            // fonts are always fetched in CORS mode, and a preload without it
+            // isn't reused, so the font would download twice.
+            { rel: 'preload', href: MONA_SANS_LATIN_URL, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
         ],
     }),
     loader: async () => {

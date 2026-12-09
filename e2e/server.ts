@@ -47,11 +47,12 @@ if (!process.argv.includes('--no-build')) {
     execFileSync('npx', ['vite', 'build'], { cwd: ROOT, env, stdio: 'inherit' })
 }
 
-// Served from inside dist/, where there's no .env for srvx to load. The
-// variables above win over a .env anyway; this is belt and braces.
+// The same start script as production (server/start.mjs), so the tests see
+// its cache headers too. Run from inside dist/, where there's no .env for it to
+// load. The variables above win over a .env anyway; this is belt and braces.
 const server = spawn(
-    `${ROOT}node_modules/.bin/srvx`,
-    ['serve', '--prod', '--entry', 'server/server.js', '--static', '../client'],
+    process.execPath,
+    [`${ROOT}server/start.mjs`],
     { cwd: `${ROOT}dist`, env, stdio: 'inherit' },
 )
 children.push(server)

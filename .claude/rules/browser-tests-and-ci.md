@@ -19,7 +19,8 @@ Vitest calls server functions directly; these drive a real browser against the *
 which is where the `--static` unstyled site, the checkout `key` remount and the `initKey`
 "Stripe charged the previous total" bugs lived. `playwright.config.ts`, specs in `e2e/`.
 - **They never touch the dev setup.** `e2e/server.ts` builds and serves the production build
-  on **:4173** (never :5173) with every variable set explicitly by `e2e/env.ts#serverEnv`.
+  on **:4173** (never :5173), with `server/start.mjs`, the same start script as production
+  (since 2026-12-09) with every variable set explicitly by `e2e/env.ts#serverEnv`.
   Real environment variables beat Vite's and srvx's `.env` loading, so nothing in `.env`
   leaks in. Gmail is blank, so no email is sent. `assertSafe` refuses a non-local database
   or a non-test Stripe key.

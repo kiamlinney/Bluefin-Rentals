@@ -3,6 +3,8 @@ paths:
   - "src/**/*.tsx"
   - "src/index.css"
   - "DESIGN.md"
+  - "src/lib/fonts.ts"
+  - "tests/fonts.test.ts"
 ---
 
 ### UI conventions (every page)
@@ -31,6 +33,18 @@ paths:
   resolvedLocation.href`), so a same-page `invalidate()` leaves it to the button's spinner, and
   only after 150ms, so an instant page never flashes it. Reduced motion: a still bar. Checked
   2026-12-07 with server functions slowed to 1.5s: there during, gone after, `main` unmoved.
+- **Font: Mona Sans from our own `site` bucket, not Google Fonts** (Liam, 2026-12-09).
+  `src/lib/fonts.ts` lists the three files (latin, latin-ext, vietnamese, as Google split
+  them; v4, downloaded from Google's CSS for `Mona+Sans:wght@200..900`; licence SIL OFL).
+  `src/index.css` declares them (`@font-face`, `font-display: swap`), and `__root.tsx`
+  preloads the latin one with `crossOrigin: 'anonymous'` (without it the preload isn't
+  reused and the font downloads twice). **Not `public/`**: srvx sends no cache headers, so
+  Railway would serve it fresh on every page load. **"Mona Sans Fallback"** is Arial with
+  `size-adjust` and ascent/descent overrides measured against Mona Sans, so the text takes
+  the same room before and after the font arrives: measured 2026-12-09 at 390px, the
+  homepage is 5,999px tall with either (plain Arial: 5,944, a 55px jump). A changed font gets
+  a new file name. `tests/fonts.test.ts` keeps the CSS, the list and the preload in step
+  (mutation-checked). Leaving Google also took it off the privacy page.
 - UI is hand-written Tailwind v4 with Lucide icons; there is no component library (shadcn/ui was removed). `src/lib/utils.ts` exports a `cn()` (clsx + tailwind-merge) helper for conditional classNames.
 - **Colours come from named tokens in `src/index.css`, never raw greys or hex values.** Use the semantic classes — `bg-page`, `bg-surface` (cards/popovers), `bg-subtle` (chips, hover fills), `border-line`, `text-ink` (main text, also the body default), `text-muted` (secondary text), `bg-brand` / `text-on-brand` — and fall back to the palette (`pine-*`, `cream-*`, `ink-*`) only for a deliberate one-off. Exceptions: text/overlays sitting on photos or the homepage video stay `white`/`black`, and `src/components/admin/*` keeps its own neutral greys inside `.admin-shell`.
 - **No `tabular-nums` on guest-facing prices or times.** Mona Sans's tabular figures carry a

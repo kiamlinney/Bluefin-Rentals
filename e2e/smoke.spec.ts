@@ -84,6 +84,25 @@ for (const path of PUBLIC_PAGES) {
     })
 }
 
+// server/start.mjs. Until 2026-12-09 the server sent no cache header at all, so
+// every page load downloaded the whole bundle again (0 of 18 files reused on
+// the live homepage). Pages themselves must never be cached: they're per visitor.
+test('built files are cached, pages are not', async ({ request }) => {
+    const home = await request.get('/')
+    expect(home.headers()['cache-control'], 'the homepage').toBeUndefined()
+    const html = await home.text()
+    const asset = html.match(/\/assets\/[^"'\s>]+\.js/)?.[0]
+    expect(asset, 'a built script on the homepage').toBeTruthy()
+    const script = await request.get(asset!)
+    expect(script.status()).toBe(200)
+    expect(script.headers()['cache-control']).toBe('public, max-age=31536000, immutable')
+    const still = await request.get('/background-poster.webp')
+    expect(still.headers()['cache-control']).toBe('public, max-age=86400')
+    const missing = await request.get('/assets/no-such-file.js')
+    expect(missing.status()).toBe(404)
+    expect(missing.headers()['cache-control'], 'a missing file').toBeUndefined()
+})
+
 test('a car page loads, styled, without errors', async ({ page }) => {
     const carPath = await firstCarPath(page)
     const problems = watchForErrors(page)

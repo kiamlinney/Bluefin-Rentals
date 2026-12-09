@@ -241,8 +241,9 @@ photography or the hero video.
 
 ## Typography
 
-**Display Font:** Mona Sans (variable 200–900, from Google Fonts), with ui-sans-serif,
-system-ui as fallback
+**Display Font:** Mona Sans (variable 200–900, from our own `site` bucket since 2026-12-09,
+`src/lib/fonts.ts`), with "Mona Sans Fallback" (Arial resized to Mona Sans's width and
+height) while it loads, then ui-sans-serif, system-ui
 **Body Font:** Mona Sans
 **Label Font:** Mona Sans
 
