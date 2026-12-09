@@ -86,6 +86,12 @@ which is where the `--static` unstyled site, the checkout `key` remount and the 
   - **It clicks like a person** (`clickLikeAPerson`: hover, 150ms, click). Playwright's own
     click hovers and clicks at once, so the router's 50ms hover preload fired *after* the
     click and loaded the page a second time, failing about one run in two (2026-12-09).
+  - **Each page is measured from quiet**, and the pointer is parked at (0, 0) after sign-in.
+    CI's first run with it failed "Calendar: 8 requests took 2 rounds": sign-in left the pointer
+    over a trip card on Booked, Chrome preloaded the trip late on CI's slower machine, and the
+    trip's second round landed in Calendar's count. It didn't reproduce locally, even with
+    every request slowed by 300ms; the diagnosis is from CI's server log, matching each
+    request's id to its function name.
   - **A page that makes no requests fails it**: that page came from the router's 5-second
     cache and nothing was measured. Booked waits 5.5s first, because sign-in loaded it.
   - To name the hashed requests of a production build, map each id to its `name:` in

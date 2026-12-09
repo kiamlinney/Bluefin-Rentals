@@ -87,6 +87,11 @@ async function clickLikeAPerson(page: Page, link: Locator) {
 }
 
 async function measure(page: Page, go: () => Promise<void>, arrived: () => Promise<void>) {
+    // Start from quiet, so nothing still loading from before (a preload set
+    // off by where the pointer happened to rest) is counted as this page's.
+    // In CI on 2026-12-09 the pointer was left over a trip card after sign-in,
+    // the trip preloaded, and its second round landed in Calendar's count.
+    await recordServerFns(page).stop()
     const recording = recordServerFns(page)
     await go()
     await arrived()
@@ -114,6 +119,9 @@ test('the owners\' pages load in as few rounds of requests as they can', async (
     await page.getByRole('button', { name: 'Log in', exact: true }).click()
     await expect(page).toHaveURL(/\/admin\/trips\/booked/)
     await expect(page.getByText('Gina Test').first()).toBeVisible()
+    // The pointer is still where "Log in" was, which on some screens is over a
+    // trip card, and a hovered link preloads. Park it in the corner.
+    await page.mouse.move(0, 0)
 
     const nav = page.getByRole('navigation').first()
     const pages = [
