@@ -980,12 +980,20 @@ changes nothing for the site until phase 4 puts the keys in Railway.
   verify their licence, and checkout can't continue past that step.
 - [ ] **Link off.** Live Settings → Payments → Payment methods → Link → off. The code already
   hides it, but switch it off at the source too.
-- [ ] **Apple Pay's domain.** Live Settings → Payments → Payment method domains: `rentbluefin.com`
-  is listed with Apple Pay enabled (add it if not). Registration is per mode, so the sandbox's
-  doesn't count. Without it Apple Pay just doesn't appear at checkout; cards still work.
-  (Added 2026-12-08.)
-- [ ] **Ignore the setup guide's other items.** Invoices, a live customer, Treasury and Stripe
-  Tax aren't used: customers are created by checkout, owner charges are the pay link, and tax
+- [x] **Apple Pay's domain** (both added in live, Apple Pay enabled, 2026-12-10; Stripe's own
+  `buy.stripe.com` is listed there by default, leave it). Live Settings → Payments → Payment method domains: `rentbluefin.com`
+  **and `www.rentbluefin.com`** are listed with Apple Pay enabled (add them if not). Both,
+  because the site answers on both without redirecting, and Apple Pay checks the exact
+  hostname the checkout page is on. Registration is per mode, so the sandbox's doesn't count.
+  Without it Apple Pay just doesn't appear at checkout; cards still work.
+  (Added 2026-12-08; `www` added 2026-12-10.)
+- [ ] **Branding.** Live Settings → Branding: icon, logo, brand `#1c1c1c`, accent `#f7f5ef`
+  (files in `ClaudeFiles/stripe-branding/`). The only Stripe page guests see is the identity
+  check. (Chosen 2026-12-10; tick once saved in live.)
+- [ ] **Ignore the setup guide's other items.** Invoices, a live customer, Treasury, Stripe
+  Tax and **a custom domain** ("Use your own domain for Checkout, Payment Links and the
+  customer portal") aren't used: we don't use Checkout, Payment Links or the customer portal,
+  so a custom domain would change nothing. Customers are created by checkout, owner charges are the pay link, and tax
   is our own module (`tax.md` section 3 says why not Stripe Tax). Setting up Stripe Tax
   wouldn't change a charge (our PaymentIntents never ask it to calculate), but its reports
   would show figures that aren't ours, so leave it off.

@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { BUSINESS, CONTACT_PHONE, CONTACT_SMS_HREF, OPENING_HOURS, to12Hour } from "@/lib/business.ts";
 import { POLICY_PAGES } from "@/lib/policies.ts";
 import { HAS_TESTIMONIALS } from "@/lib/testimonials.ts";
+import { FullLogo } from "@/components/Wordmark.tsx";
 
 // Every public page links to every other one from here, which is how crawlers
 // reach pages the navbar doesn't list (FAQ) and how visitors find the hours.
@@ -12,23 +13,28 @@ const Footer = () => {
         // print:hidden for the same reason the navbar is — see Navbar.tsx.
         <footer className="border-t border-line mt-20 print:hidden">
             <div className="max-w-6xl mx-auto px-6 py-12 grid gap-10 md:grid-cols-4">
-                <div className="md:col-span-2">
-                    <p className="text-2xl">
-                        <span className="font-bold">Bluefin </span>Rentals
-                    </p>
-                    <p className="text-muted text-sm mt-3 max-w-md leading-relaxed">
-                        Locally owned car rental serving {BUSINESS.areaServed}.
-                    </p>
-                    <p className="text-muted text-sm mt-4">
-                        {BUSINESS.city}, {BUSINESS.region} {BUSINESS.postalCode}
-                    </p>
-                    {/* Every page ends one text away from a person. */}
-                    <p className="text-muted text-sm mt-1">
-                        Text or call{' '}
-                        <a href={CONTACT_SMS_HREF} className="text-ink underline underline-offset-2 hover:opacity-70">
-                            {CONTACT_PHONE}
-                        </a>
-                    </p>
+                {/* The full logo, with the car (chosen 2026-12-10), since the
+                    navbar already shows the text logo on every page. From md up the lines below sit beside it; on a phone
+                    they stack under it. */}
+                <div className="md:col-span-2 md:self-start flex flex-col gap-5 md:flex-row md:items-center md:gap-7">
+                    {/* self-start: in the phone column a stretched SVG would
+                        centre the drawing instead of lining it up on the left. */}
+                    <FullLogo className="block h-[120px] w-auto shrink-0 self-start md:self-auto" />
+                    <div>
+                        <p className="text-muted text-sm max-w-md leading-relaxed">
+                            Locally owned car rental serving {BUSINESS.areaServed}.
+                        </p>
+                        <p className="text-muted text-sm mt-4">
+                            {BUSINESS.city}, {BUSINESS.region} {BUSINESS.postalCode}
+                        </p>
+                        {/* Every page ends one text away from a person. */}
+                        <p className="text-muted text-sm mt-1">
+                            Text or call{' '}
+                            <a href={CONTACT_SMS_HREF} className="text-ink underline underline-offset-2 hover:opacity-70">
+                                {CONTACT_PHONE}
+                            </a>
+                        </p>
+                    </div>
                 </div>
 
                 <div>

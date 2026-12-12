@@ -5,6 +5,9 @@ paths:
   - "DESIGN.md"
   - "src/lib/fonts.ts"
   - "tests/fonts.test.ts"
+  - "src/lib/logo-paths.ts"
+  - "tests/logo-paths.test.ts"
+  - "public/**"
 ---
 
 ### UI conventions (every page)
@@ -50,7 +53,9 @@ paths:
 - **No `tabular-nums` on guest-facing prices or times.** Mona Sans's tabular figures carry a
   slashed zero that no font feature turns off, so "$190.04" rendered as code. The car page,
   `PriceBreakdown`, the reviews components and the footer were cleared on 2026-10-20, checkout
-  on 2026-10-26 (DESIGN.md, "The Proportional Figures Rule"). Nothing is smaller than 12px; the uppercase label is `text-xs font-bold
+  on 2026-10-26, and the receipt, the cancel dialog, the trip page's payment and extras
+  sections and the add-extras page on 2026-12-11 (DESIGN.md, "The Proportional Figures
+  Rule"). `src/components/admin/*` may keep it; anything a guest sees may not. Nothing is smaller than 12px; the uppercase label is `text-xs font-bold
   uppercase tracking-wider`.
 - **Keyboard focus is one global rule** in `src/index.css`: `:focus-visible` gets a 2px
   `--color-ink` outline, offset 2px (2026-10-20). Before that, every control fell back to a
@@ -60,6 +65,28 @@ paths:
   beats base too**: `.primary-button`/`.secondary-button` carried `focus:outline-none
   focus:ring-1 focus:ring-brand` until 2026-10-22, which hid the global outline on every
   such button, and on the Deep Pine pill the pine ring showed nothing at all.
+- **The navbar is 64px tall and shows the drawn logo** (`Wordmark`, 48px tall, 2026-12-10;
+  the checkout header uses it too). The height lives in three kinds of place that must move
+  together: the `h-16` class, `NAV_HEIGHT` in `src/lib/layout.ts` (read by the hero's
+  scroll effects and `TripCalendar`), and the classes that clear the bar (the hero's
+  `-mt-16`, the sheet's `scroll-mt-16`, the photos page's `sticky top-16`). `Wordmark` is
+  inline SVG in `currentColor`, so it follows the bar: white over the hero, ink elsewhere.
+- **Every logo's shapes live in `src/lib/logo-paths.ts`** (`TEXT_LOGO`, `SCRIPT_LOGO`,
+  `FULL_LOGO`), generated 2026-12-10 from the Fiverr delivery's "without spacing" SVGs with
+  polygons and circles turned into paths. `Wordmark.tsx` renders them and the rental
+  agreement PDF draws them (`drawLogo`, pdf-lib `drawSvgPath`). **Every SVG in that delivery
+  also hides a white copy of the logo off the canvas** (x ~3,000); it was dropped, and
+  `tests/logo-paths.test.ts` fails if a shape starts off the canvas (mutation-checked). Where
+  each version is used is DESIGN.md, under the wordmark.
+- **The footer shows the full logo** (`FullLogo`, 120px), text beside it from `md` up. Its
+  block is `md:self-start`, or the grid stretches it to the link list's height and centres the
+  logo below the "Explore" heading; the logo is `self-start` on phones, or the stretched SVG
+  centres the drawing.
+- **The tab and home-screen icons are in `public/`** (`favicon.svg`, `favicon.ico`,
+  `apple-touch-icon.png`, `icon-192/512.png`, `site.webmanifest`), linked from `__root.tsx`.
+  The simplified car on cream, the same icon as Stripe, Google and the business Gmail: change
+  one, change all. `public/` files are cached a day, so a new icon gets live within a day; a
+  new link preview image gets a new name (`link-preview-v2.jpg`).
 - The homepage navbar is transparent over the hero video and turns solid when the element marked `data-nav-solid-from` reaches it (`Navbar.tsx`); every other route gets the solid navbar.
   - **Chrome that depends on the page reads the rendered route (`useMatches`), not `useLocation()`.** TanStack updates the location the moment a navigation starts but swaps the page in only once its loader finishes, so `useLocation` made the navbar change colour (and, in `__root.tsx`, vanish on the way to checkout) over the *old* page for as long as the loader took (~600ms to the homepage).
   - The `<nav>` is keyed on hero/non-hero so a route change remounts it and the colour switch is instant; `transition-colors` then only animates the scroll-past-hero change. Without the key the bar faded for 300ms while the page swapped instantly.
@@ -158,6 +185,12 @@ paths:
   with the two that need the booking chained off its promise (`bookingP.then(...)`), it's
   about 1.5s. Booked starts the flags and readiness as soon as the bookings arrive. Only
   chain what truly needs an earlier result.
+- **The admin logo stays put when the phone menu opens** (Liam, 2026-12-10). The phone bar is
+  Menu then `AdminLogo` (script "Bluefin" + "ADMIN", linking to `/admin`), and the drawer's
+  header is Close then the same logo, with the same padding, gap and button width
+  (`PHONE_BAR_BUTTON`, `w-24`), so the drawer's logo lands exactly on the bar's (x 112 in
+  both, measured at 390). Change one row and change the other. It's a tight fit: "ADMIN"
+  ends at 250px in the 256px drawer, so a wider button or gap pushes it out.
 - **The admin phone menu closes on any link tap** (`AdminSidebar`, an `onClick` on the
   `<aside>` that checks for an `<a>`), the current page included. Section toggles are buttons,
   so they keep it open.

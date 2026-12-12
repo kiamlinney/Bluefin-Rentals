@@ -74,33 +74,33 @@ function RefundSummary({
                 <dl className="mt-3 space-y-1 border-t border-amber-600/40 pt-2 text-xs text-ink">
                     <div className="flex justify-between">
                         <dt>Trip total</dt>
-                        <dd className="tabular-nums">{fmt(totalPaid)}</dd>
+                        <dd>{fmt(totalPaid)}</dd>
                     </div>
                     <div className="flex justify-between">
                         <dt>Cancellation fee</dt>
-                        <dd className="tabular-nums">−{fmt(outcome.cancellationFee)}</dd>
+                        <dd>−{fmt(outcome.cancellationFee)}</dd>
                     </div>
                     {outcome.retainedPremium > 0 && (
                         <div className="flex justify-between text-muted">
                             <dt>Refundable rate</dt>
-                            <dd className="tabular-nums">−{fmt(outcome.retainedPremium)}</dd>
+                            <dd>−{fmt(outcome.retainedPremium)}</dd>
                         </div>
                     )}
                     {laterRefund > 0 && (
                         <>
                             <div className="flex justify-between border-t border-amber-600/40 pt-1">
                                 <dt>Trip refund</dt>
-                                <dd className="tabular-nums">{fmt(outcome.refundAmount)}</dd>
+                                <dd>{fmt(outcome.refundAmount)}</dd>
                             </div>
                             <div className="flex justify-between">
                                 <dt>Extensions and extras</dt>
-                                <dd className="tabular-nums">+{fmt(laterRefund)}</dd>
+                                <dd>+{fmt(laterRefund)}</dd>
                             </div>
                         </>
                     )}
                     <div className="flex justify-between font-bold text-ink border-t border-amber-600/40 pt-1">
                         <dt>Refunded</dt>
-                        <dd className="tabular-nums">{fmt(total)}</dd>
+                        <dd>{fmt(total)}</dd>
                     </div>
                 </dl>
             </div>

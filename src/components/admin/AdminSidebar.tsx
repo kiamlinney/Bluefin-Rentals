@@ -5,6 +5,26 @@ import { ChevronDown, ChevronUp, ChevronFirst, ChevronLast, Menu, X } from 'luci
 import { logoutUser } from "@/lib/auth.ts";
 import { forgetAdmin } from "@/lib/admin-session.ts";
 import { Busy } from "@/components/Spinner";
+import { ScriptWordmark } from "@/components/Wordmark";
+
+// Menu (phone bar) and Close (drawer header) share one fixed width, so the
+// logo after each starts at the same spot.
+const PHONE_BAR_BUTTON = 'inline-flex w-24 shrink-0 items-center justify-center gap-2 rounded px-3 py-2 border'
+
+/**
+ * The script logo with a small "admin" tag on its baseline, linking to the
+ * owners' home page. In the sidebar header and the phone bar.
+ */
+function AdminLogo() {
+    return (
+        <Link to="/admin" className="flex items-end gap-2 text-black hover:opacity-70">
+            <ScriptWordmark className="block h-7 w-auto" label="Bluefin admin" />
+            <span aria-hidden="true" className="pb-0.5 text-xs font-semibold uppercase tracking-wider text-gray-500">
+                admin
+            </span>
+        </Link>
+    )
+}
 
 /**
  * A sidebar preference kept in the browser's localStorage.
@@ -86,21 +106,22 @@ function SidebarContent({
                 if ((e.target as HTMLElement).closest('a')) setMobileOpen(false)
             }}
         >
-            {/* Header with collapse toggle */}
-            <div className="flex items-center justify-between p-3 border-b">
+            {/* Header with collapse toggle. On a phone this is the drawer's top
+                row, laid out exactly like the bar under it (same padding, gap
+                and button size), so opening the menu leaves the logo where it
+                was and only Menu turns into Close. */}
+            <div className="flex items-center gap-2 p-2 md:p-3 border-b">
                 <button
-                    className="md:hidden inline-flex items-center gap-2 rounded px-2 py-1 border"
+                    className={`md:hidden ${PHONE_BAR_BUTTON}`}
                     onClick={() => setMobileOpen(false)}
                     aria-label="Close sidebar"
                 >
-                    <X size={16} />
+                    <X size={16} /> <span className="text-sm">Close</span>
                 </button>
                 {/* When collapsed, hide title element entirely to avoid empty inline box */}
-                {!collapsed && (
-                    <div className="text-sm text-black font-semibold truncate px-1">Bluefin Admin</div>
-                )}
+                {!collapsed && <AdminLogo />}
                 <button
-                    className="hidden md:inline-flex items-center gap-2 rounded px-2 py-1 cursor-pointer"
+                    className={`hidden md:inline-flex items-center gap-2 rounded px-2 py-1 cursor-pointer ${collapsed ? '' : 'ml-auto'}`}
                     onClick={() => setCollapsed((c) => !c)}
                     aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
                 >
@@ -307,15 +328,18 @@ export function AdminSidebar({ user }: { user: any }) {
 
     return (
         <div className="md:h-full flex flex-col shrink-0">
-            {/* Mobile trigger - a full-width bar above the page, not a column beside it */}
-            <div className="md:hidden p-2 border-b border-gray-200 bg-white flex items-center justify-between">
+            {/* Mobile trigger - a full-width bar above the page, not a column
+                beside it. Menu, then the logo, in the same places as Close and
+                the logo in the drawer's header. */}
+            <div className="md:hidden p-2 border-b border-gray-200 bg-white flex items-center gap-2">
                 <button
-                    className="inline-flex items-center gap-2 rounded px-3 py-2 border"
+                    className={PHONE_BAR_BUTTON}
                     onClick={() => setMobileOpen(true)}
                     aria-label="Open sidebar"
                 >
                     <Menu size={16} /> <span className="text-sm">Menu</span>
                 </button>
+                <AdminLogo />
             </div>
 
             {/* Desktop sidebar */}

@@ -157,7 +157,7 @@ function TripPhotosPage() {
                 </header>
 
                 {canUpload && items.length > 0 && (
-                    <div className="sticky top-14 z-10 -mx-4 mb-8 flex flex-wrap items-center gap-3 border-b border-line bg-page/95 px-4 py-4 backdrop-blur md:-mx-8 md:px-8">
+                    <div className="sticky top-16 z-10 -mx-4 mb-8 flex flex-wrap items-center gap-3 border-b border-line bg-page/95 px-4 py-4 backdrop-blur md:-mx-8 md:px-8">
                         <button
                             onClick={openPicker}
                             disabled={uploading}

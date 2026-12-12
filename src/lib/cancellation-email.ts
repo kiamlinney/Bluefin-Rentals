@@ -192,7 +192,7 @@ function reasonBox(reason: string | null, caption: string): string {
     const html = escapeHtml(reason.trim()).replace(/\r?\n/g, '<br>')
     return `
     <tr><td style="padding:20px 24px 0">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${ACCENT};border-radius:8px">
+        <table class="bf-box" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${ACCENT};border-radius:8px">
             <tr><td align="center" style="padding:14px 16px;font:400 15px/1.6 Helvetica,Arial,sans-serif;color:${INK};text-align:center">
                 ${html}
             </td></tr>

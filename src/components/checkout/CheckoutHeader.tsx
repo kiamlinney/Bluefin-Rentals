@@ -1,4 +1,5 @@
 import { ArrowLeft } from 'lucide-react'
+import { Wordmark } from '@/components/Wordmark.tsx'
 
 // The checkout's own header bar. The site Navbar is suppressed on /checkout
 // (see src/routes/__root.tsx) so this is the only chrome on the page — the
@@ -24,9 +25,7 @@ export function CheckoutHeader({ onBack, backLabel }: { onBack: () => void; back
                     <ArrowLeft size={20} aria-hidden="true" />
                 </button>
 
-                <p className="text-xl text-ink whitespace-nowrap">
-                    <span className="font-bold">Bluefin</span> Rentals
-                </p>
+                <Wordmark className="block h-10 sm:h-12 w-auto text-ink" />
             </div>
         </header>
     )

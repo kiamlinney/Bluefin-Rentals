@@ -58,9 +58,15 @@ export const HOSTS = 'Jed & Nick'
 // null until the account exists
 export const INSTAGRAM_URL: string | null = null
 
-// Sharing any page without its own image falls back to this. 
-// TODO: Swap for a branded 1200x630 card when one exists.
-export const DEFAULT_OG_IMAGE = carMainImageUrl(3)
+// Sharing any page without its own image falls back to this: the full logo in
+// white over the homepage's still of the forest road, 1200×630 (chosen
+// 2026-12-10). It's a copy of public/, cached a day, so a changed card gets a
+// new name (-v2), never an overwrite.
+export const DEFAULT_OG_IMAGE = absoluteUrl('/link-preview-v1.jpg')
+
+// The business's own icon for search engines (the `logo` below): the simplified
+// car on cream, the same as the tab icon.
+export const BUSINESS_LOGO = absoluteUrl('/icon-512.png')
 
 
 /**
@@ -77,7 +83,9 @@ export function businessJsonLd() {
         name: BUSINESS.name,
         legalName: BUSINESS.legalName,
         url: `${SITE_URL}/`,
-        image: DEFAULT_OG_IMAGE,
+        logo: BUSINESS_LOGO,
+        // A photo of what we rent, not the link card.
+        image: carMainImageUrl(3),
         description:
             'Self-serve car rental in Saint Paul and Minneapolis. Book online, pick up locally or have the car delivered.',
         address: {

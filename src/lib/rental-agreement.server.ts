@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib'
 import b105DataUrl from '../assets/rental-agreement/b105.pdf?inline'
+import { TEXT_LOGO, type LogoPaths } from './logo-paths'
 import {
     AGREEMENT_TERMS_IS_DRAFT,
     B105_TEXT_FIELDS,
@@ -403,6 +404,15 @@ function drawRunLine(page: PDFPage, line: Run[], x: number, y: number, size: num
 /** Page geometry for our pages: GMI's page 2 margins. */
 const PAGE = { width: 612, height: 792, left: 27, right: 585, top: 750, bottom: 40 } as const
 
+// Draws a logo as vector paths, so it stays sharp at any zoom and in print.
+// pdf-lib reads SVG path data with y running down from (x, y), so `y` is the
+// logo's top edge.
+function drawLogo(page: PDFPage, logo: LogoPaths, o: { right: number; top: number; height: number }) {
+    const scale = o.height / logo.height
+    const x = o.right - logo.width * scale
+    for (const d of logo.paths) page.drawSvgPath(d, { x, y: o.top, scale, color: rgb(0, 0, 0) })
+}
+
 export async function buildAgreementPdf(data: AgreementData, options: BuildOptions = {}): Promise<Uint8Array> {
     const doc = await PDFDocument.load(template())
     const helvetica = await doc.embedFont(StandardFonts.Helvetica)
@@ -533,6 +543,9 @@ export async function buildAgreementPdf(data: AgreementData, options: BuildOptio
             cy = drawLines(record, wrap(pdfSafe(value), helvetica, 9.5, 360), { x: 200, y: cy, font: helvetica, size: 9.5 }) - 4
         }
 
+        // Our logo top right, its foot level with the heading (chosen
+        // 2026-12-10). Only here: page 1 stays the bare form.
+        drawLogo(record, TEXT_LOGO, { right: PAGE.width - 54, top: cy + 30, height: 30 })
         record.drawText('Signatures', { x: 54, y: cy, size: 16, font: bold })
         cy -= 18
         record.drawText(pdfSafe(`${agreementTitle(data.company.legalName)} · Reservation #${data.bookingId.slice(0, 8).toUpperCase()}`), { x: 54, y: cy, size: 10, font: helvetica })

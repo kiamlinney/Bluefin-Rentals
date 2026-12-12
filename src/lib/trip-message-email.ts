@@ -19,6 +19,7 @@ import {
 } from './trip-messages.ts'
 import {
     INK,
+    LINE,
     MUTED,
     SITE_URL,
     button,
@@ -76,7 +77,7 @@ export function messageCardHtml(message: TripMessage): string {
     return `
     <tr><td style="padding:24px 24px 0">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-               style="border:1px solid #e5e7eb;border-radius:12px">
+               style="border:1px solid ${LINE};border-radius:12px">
             <tr><td style="padding:18px 20px">
                 ${blocks}
                 ${message.signoff ? `<p style="margin:14px 0 0;font:400 15px/1.55 Helvetica,Arial,sans-serif;color:${MUTED}">${escapeHtml(message.signoff)}</p>` : ''}

@@ -39,6 +39,15 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
             // fonts are always fetched in CORS mode, and a preload without it
             // isn't reused, so the font would download twice.
             { rel: 'preload', href: MONA_SANS_LATIN_URL, as: 'font', type: 'font/woff2', crossOrigin: 'anonymous' },
+            // The simplified car on a cream tile (chosen 2026-12-10), the same
+            // icon as Stripe, Google and the business Gmail. The SVG for
+            // browsers that take one, the .ico for the rest (and for anything
+            // that asks for /favicon.ico on its own), the PNGs for phones'
+            // home screens. All in public/.
+            { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+            { rel: 'icon', href: '/favicon.ico', sizes: '48x48' },
+            { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+            { rel: 'manifest', href: '/site.webmanifest' },
         ],
     }),
     loader: async () => {

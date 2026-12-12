@@ -110,7 +110,7 @@ export function TripExtrasSection({
                                         )}
                                         {note && <p className="text-sm text-muted">{note}</p>}
                                     </div>
-                                    <span className="text-ink tabular-nums shrink-0">
+                                    <span className="text-ink shrink-0">
                                         {formatMoney(extra.amount)}
                                     </span>
                                 </div>

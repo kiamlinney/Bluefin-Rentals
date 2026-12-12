@@ -15,6 +15,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendEmail } from './email'
 import {
     ADMIN_RECIPIENT,
+    INK,
     SITE_URL,
     button,
     carName,
@@ -72,7 +73,7 @@ export function render({
 }): { html: string; text: string } {
     const bodyRows = `
     <tr><td align="center" style="padding:28px 24px 0;text-align:center">
-        <h1 style="margin:0 0 16px;font:700 22px/1.3 Helvetica,Arial,sans-serif;color:#111827;text-align:center">${escapeHtml(heading)}</h1>
+        <h1 style="margin:0 0 16px;font:700 22px/1.3 Helvetica,Arial,sans-serif;color:${INK};text-align:center">${escapeHtml(heading)}</h1>
         ${intro.map(p => paragraph(escapeHtml(p))).join('')}
     </td></tr>
     ${action ? `<tr><td style="padding:12px 24px 0" align="center">${button(action.href, action.text)}</td></tr>` : ''}

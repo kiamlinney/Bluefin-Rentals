@@ -34,7 +34,13 @@ function About() {
             {/* One cream surface for the whole page. The story used to sit on a
                 Birch Shade band, which split the page into a dark half and a
                 light half; the shade is now kept for the reasons panel alone. */}
-            <section className="max-w-6xl mx-auto px-6 pt-8 pb-16 md:pt-16 lg:py-24 grid gap-8 lg:grid-cols-2 lg:gap-16 lg:items-start">
+            {/* lg:pt-8 puts the owners' photo exactly where it sticks: the 64px
+                navbar plus 32px is 96px, its lg:top-24. So on desktop the photo
+                never slides up before sticking; it stays put while the story
+                scrolls past, until the end of the story carries it away. Change
+                one of the three (navbar height, this padding, top-24) and
+                change the others with it. */}
+            <section className="max-w-6xl mx-auto px-6 pt-8 pb-16 md:pt-16 lg:pt-8 lg:pb-24 grid gap-8 lg:grid-cols-2 lg:gap-16 lg:items-start">
                 <div>
                     <h1 className="text-4xl md:text-5xl tracking-tight mb-6">How we got here</h1>
                     <div className="space-y-4 text-lg text-muted leading-relaxed max-w-prose text-pretty">

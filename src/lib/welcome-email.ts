@@ -103,7 +103,7 @@ function buildHtml(booking: WelcomeEmailRow, lockboxCode: string | null, extras:
     </td></tr>
 ${step ? `
     <tr><td style="padding:16px 24px 0">
-        <div style="border:2px solid ${INK};border-radius:8px;padding:16px 18px">
+        <div class="bf-box" style="border:2px solid ${INK};border-radius:8px;padding:16px 18px">
             <h2 style="margin:0 0 8px;font:700 18px/1.3 Helvetica,Arial,sans-serif;color:${INK}">${escapeHtml(step.heading)}</h2>
             ${step.lines.map(l => paragraph(escapeHtml(l))).join('')}
         </div>

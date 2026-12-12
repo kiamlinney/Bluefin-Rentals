@@ -168,6 +168,11 @@ book (Liam's choice).
 - **The MR2 has no caption** (Liam commented it out) until the owners tell the story behind
   the BLUEFIN plate. The only copy of `mr2.jpg` is 851px wide, so it's shown no wider than
   `max-w-md`.
+- **On desktop the owners' photo never slides before it sticks** (Liam, 2026-12-10). The
+  section's `lg:pt-8` puts the photo at 64px (navbar) + 32px = 96px, which is its
+  `lg:sticky lg:top-24`, so it stays still while the story scrolls past and leaves with
+  the end of the story. It used to start at 160px (`lg:py-24`) and creep up 64px first.
+  Measured at 1024, 1280 and 1440. The navbar height, this padding and `top-24` move together.
 - **The owners' photo has `fetchPriority="high"`** (2026-11-10). It's the page's LCP element at
   every width (checked in Chrome at 1440: LCP = the owners' photo), above the heading on phones
   and beside the story on desktop. The Fusion and MR2 photos stay `loading="lazy"`.

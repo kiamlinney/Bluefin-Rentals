@@ -14,6 +14,7 @@ import { CONTACT_PHONE } from './business'
 import type { SwapCar } from './vehicle-swap'
 import {
     INK,
+    LINE,
     MUTED,
     SHORT_DATE,
     SITE_URL,
@@ -79,7 +80,7 @@ ${carCard({
 
     <tr><td style="padding:24px 24px 0">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
-               style="border:1px solid #e5e7eb;border-radius:12px">
+               style="border:1px solid ${LINE};border-radius:12px">
             <tr><td style="padding:18px 20px">
                 <p style="margin:0 0 6px;font:600 11px/1.4 Helvetica,Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:${MUTED}">Why we changed it</p>
                 <p style="margin:0;font:400 15px/1.55 Helvetica,Arial,sans-serif;color:${INK};white-space:pre-line">${escapeHtml(reason)}</p>

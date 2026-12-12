@@ -4,5 +4,5 @@
 // file whose exports are all components. A constant exported next to Navbar
 // would turn every navbar edit into a full page reload.
 
-/** Height of the sticky site navbar in px. Must match its `h-14` class. */
-export const NAV_HEIGHT = 56
+/** Height of the sticky site navbar in px. Must match its `h-16` class. */
+export const NAV_HEIGHT = 64

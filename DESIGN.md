@@ -267,7 +267,30 @@ and size, never from a second family.
 - **Nav** (500, 20px, lowercase): the top navigation links ("fleet", "reviews", "about",
   "contact"). The active link gets an underline.
 
-The wordmark sets "**Bluefin**" bold and "Rentals" regular, 24–30px.
+The wordmark is the drawn logo since 2026-12-10 (`src/components/Wordmark.tsx`): the script
+"Bluefin" with bold RENTALS at its bottom right, one colour (`currentColor`), sized by height.
+48px tall in the navbar, 40px (phones) or 48px in the checkout header. The original files are in
+`ClaudeFiles/Bluefin Rentals Logos/` (Liam's machine only); the logo itself has no colour, only
+black and white.
+
+Where each version goes (chosen with the owners, 2026-12-10). All the shapes come from
+`src/lib/logo-paths.ts`:
+- **Text logo** (`Wordmark`): the navbar, the checkout header, the receipt's top right
+  (40px, over the reservation number, like a letterhead), and page 3 of the rental agreement
+  beside "Signatures" (30pt). Page 1 of the agreement stays the bare form.
+- **Script only** (`ScriptWordmark`, 28px, with a small grey "ADMIN"): the owners' sidebar
+  and phone bar.
+- **Full logo** (`FullLogo`, 120px): the footer, with the area, address and phone beside it
+  from `md` up and under it on a phone.
+- **Simplified car on a cream square**: the tab icon (`public/favicon.svg`, `.ico`), the
+  home-screen icons (`apple-touch-icon.png`, `icon-192/512.png`, `site.webmanifest`), the
+  business's `logo` for search engines, and outside the site the Stripe icon, the Google
+  Business Profile logo and the business Gmail's photo. One icon everywhere.
+- **Emails**: the text logo at the top and the car with the BLUEFIN plate at the bottom, on a
+  cream card on a darker cream page, with no colour. Dark mode swaps in cream logos where the
+  inbox allows it (`.claude/rules/guest-messages-and-email.md`, "How every email looks").
+- **Link preview** (`public/link-preview-v1.jpg`, 1200×630): the full logo in white over the
+  homepage's still of the forest road, darkened.
 
 ### Named Rules
 **The Proportional Figures Rule.** Prices, totals and times use Mona Sans's default
@@ -417,6 +440,7 @@ Soft and confident: one filled pill for the main action and an outline for the a
   **Disabled:** 50% opacity.
 
 ### Navigation
+- **The bar is 64px tall** (`h-16`, `NAV_HEIGHT`), 56px until the logo arrived on 2026-12-10.
 - **Desktop:** the wordmark on the left, then lowercase 20px medium links with a brand pill on
   the right ("Sign Up", or a Deep Pine initial avatar once signed in). The active link is
   underlined.

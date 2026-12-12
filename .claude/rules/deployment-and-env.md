@@ -163,6 +163,12 @@ A blanket `Disallow: /` would block the crawl while leaving Google free to index
 URL from any external link — a listing nothing on the site can retract. Don't "fix" the
 robots file by disallowing everything.
 
+**What a shared link and a search result show** (2026-12-10): `DEFAULT_OG_IMAGE` is
+`public/link-preview-v1.jpg` (the white full logo over the forest road), used by every page
+without its own image; car pages use the car's photo. The `AutoRental` JSON-LD carries
+`logo` (`BUSINESS_LOGO`, `public/icon-512.png`, the car on cream) and `image` (a car photo).
+Both are absolute URLs built from `VITE_SITE_URL`, so they're wrong if that is.
+
 Flip `VITE_ALLOW_INDEXING=true` only once real payments work. It's `VITE_`-prefixed, so it
 is baked in at build time and changing it triggers a rebuild.
 

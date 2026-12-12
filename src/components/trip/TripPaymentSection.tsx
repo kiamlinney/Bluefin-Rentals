@@ -137,17 +137,17 @@ export function TripPaymentSection({
                 <>
                     <div className="flex justify-between text-sm">
                         <span className="text-muted">At booking</span>
-                        <span className="text-ink tabular-nums">${Number(booking.total_price).toFixed(2)}</span>
+                        <span className="text-ink">${Number(booking.total_price).toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between text-sm">
                         <span className="text-muted">Added since</span>
-                        <span className="text-ink tabular-nums">${paidAfterBooking.toFixed(2)}</span>
+                        <span className="text-ink">${paidAfterBooking.toFixed(2)}</span>
                     </div>
                 </>
             )}
             <div className="flex justify-between text-base">
                 <span className="font-bold text-ink">Total paid</span>
-                <span className="font-bold text-ink tabular-nums">
+                <span className="font-bold text-ink">
                     ${(Number(booking.total_price) + paidAfterBooking).toFixed(2)}
                 </span>
             </div>

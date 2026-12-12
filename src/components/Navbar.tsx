@@ -6,6 +6,7 @@ import { forgetAdmin } from "@/lib/admin-session.ts";
 import { cn } from "@/lib/utils.ts";
 import { NAV_HEIGHT } from "@/lib/layout.ts";
 import { Busy } from "@/components/Spinner.tsx";
+import { Wordmark } from "@/components/Wordmark.tsx";
 
 const navLinks = [
     { name: "fleet", to: "/fleet" },
@@ -167,18 +168,17 @@ const Navbar = ({ user }: { user: any | null }) => {
             // px-6 on phones lines the logo up with the page content below,
             // which also uses px-6. px-8 from md.
             className={cn(
-                "sticky top-0 h-14 w-full z-50 flex items-center justify-between px-6 md:px-8 border-b-[0.5px] transition-colors duration-300 print:hidden",
+                "sticky top-0 h-16 w-full z-50 flex items-center justify-between px-6 md:px-8 border-b-[0.5px] transition-colors duration-300 print:hidden",
                 overHero
                     ? "bg-transparent border-white/25 text-white"
                     : "bg-page backdrop-blur-md border-line text-ink",
             )}
         >
-            {/* Logo Section. One size smaller on phones so the logo and the
-                menu button fit side by side. */}
+            {/* The wordmark, 48px tall (about 148px wide) in the 64px bar: the
+                size at which RENTALS stays readable (measured 2026-12-09). It
+                follows the bar's text colour. */}
             <Link to="/" className="hover:opacity-60 transition-opacity">
-                <p className="text-2xl md:text-3xl">
-                    <span className="font-bold">Bluefin </span>Rentals
-                </p>
+                <Wordmark className="block h-12 w-auto" />
             </Link>
 
             {/* Desktop links. `hidden md:flex`: not shown below md, where the

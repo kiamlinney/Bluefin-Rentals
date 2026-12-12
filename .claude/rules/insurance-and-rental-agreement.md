@@ -75,7 +75,9 @@ the terms are ours**: three pages. Page 1 is GMI's form filled in, its title cov
 the right edge is 580, 5pt inside, because macOS's stand-in font runs wider). Page 2 is
 `agreementTerms` (B-105's numbering, our edits, draft: `AGREEMENT_TERMS_IS_DRAFT`,
 `LR-RENTAL-AGREEMENT`) set as text; GMI's page 2 is removed. Page 3 is the signature record,
-only once someone has signed. What changed in each clause and why is
+only once someone has signed. **Our text logo sits top right on page 3**, beside "Signatures"
+(`drawLogo`, vector paths from `logo-paths.ts`, 2026-12-10); page 1 stays the bare form, by
+choice. Stored PDFs are never re-drawn, so this changes only versions made after it. What changed in each clause and why is
 `ImportantFiles/rental-agreement.md`, "What we changed and why". **Its figures come from
 constants** (`MIN_DRIVER_AGE_YEARS`, the fee minimums, `RECOVERY_FEE_BASE`,
 `RECOVERY_FEE_PER_MILE`, `LATE_PAYMENT_FEE_PERCENT_PER_MONTH`); never type one into the text.

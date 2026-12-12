@@ -1,6 +1,9 @@
 ---
 paths:
   - "src/lib/*email*.ts"
+  - "tests/email-previews.ts"
+  - "tests/email-shell.test.ts"
+  - "src/assets/email/**"
   - "src/lib/trip-messages.ts"
   - "src/lib/lockbox.server.ts"
   - "src/lib/payments.server.ts"
@@ -105,6 +108,43 @@ link; there is deliberately no way to edit it on the site.
 Rotating a code takes effect on the trip page immediately. **The emailed copy
 goes stale** — the "hold placed" email goes out about a day before pickup, which narrows that
 window but doesn't close it.
+
+### How every email looks (`shell` in `src/lib/email-template.ts`, 2026-12-11)
+
+Chosen with the owners after many previews: **no colour**, a cream card (`#f7f5ef`) on a
+darker cream page (`#efece4`), off-black text and buttons, the **text logo at the top** and the
+**car with the BLUEFIN plate above the footer line**. Every email goes through `shell`, so a
+change there reaches all of them; **never type a colour into one email**, use `INK`, `MUTED`,
+`LINE` (`tests/email-shell.test.ts` fails on the old green and greys in any `*email*.ts`).
+- **The logos are pictures in Supabase Storage**, the public `site` bucket
+  (`email-logo-light-v1.png`, `email-logo-dark-v1.png`, `email-car-light-v1.png`,
+  `email-car-dark-v1.png`, through `siteImageUrl`). The masters are in `src/assets/email/`;
+  `scripts/upload-site-image.ts` puts them up. **Never link an email picture from `SITE_URL`**:
+  Gmail fetches pictures from its own servers, which can't reach a laptop, so the first
+  version (pictures in `public/email/`) showed broken logos in every email sent from the dev
+  server, and would have on the live site until a deploy (2026-12-11).
+  `tests/email-shell.test.ts` checks every picture comes from Storage. Gmail caches a picture
+  by its address for good, and the upload script refuses an existing name: **a changed
+  picture gets a new name** (`-v2`), uploaded before the deploy that uses it.
+- **Swap, the dark version.** The light pictures are black with the card's cream built in; the
+  dark ones are cream on transparent. A `<style>` block with
+  `@media (prefers-color-scheme: dark)` and the `color-scheme` meta tags shows the dark
+  pictures and darkens the card in **Apple Mail and Outlook on Mac and phones**. **The Gmail app
+  can't do this**: it removes the media query and flips the email's colours itself but never
+  its pictures, which is why the light pictures carry their cream (in Gmail's dark mode they
+  show as cream tiles, an accepted cost). The dark pictures sit in `<!--[if !mso]>`, because
+  Outlook on Windows ignores `display:none` on a picture and would show both.
+- **Every picture is a link to the site** (`swappedImage`): Gmail puts download and
+  save-to-Drive buttons over any picture that isn't a link, on hover. Liam saw them on the
+  first build; Turo's emails don't have them. `tests/email-shell.test.ts` checks it.
+- **`npm run emails` follows the computer's light/dark setting**, like Apple Mail: on a Mac in
+  dark mode every preview shows the dark version. To see the light one, switch the Mac to
+  light, or in Chrome DevTools use Rendering → "Emulate CSS prefers-color-scheme: light".
+- Elements the dark version needs to find carry classes: `bf-page`, `bf-card`, `bf-muted`
+  (grey text), `bf-btn` (the button turns cream), `bf-box` (a strong outline that turns cream).
+  A new strong outline in an email needs `bf-box`, or it goes dim in dark mode.
+- The Turo alerts keep their amber and red headings on purpose: they're warnings to us.
+- Considered and dropped (2026-12-11): the forest-road still as a band or as the whole page.
 
 ### Outbound email (`src/lib/email.ts`, `src/lib/booking-email.ts`)
 

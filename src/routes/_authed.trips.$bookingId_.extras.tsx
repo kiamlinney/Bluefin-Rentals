@@ -265,15 +265,15 @@ function TripExtrasPage() {
 
                         <div className="flex justify-between text-sm">
                             <span className="text-muted">Previously paid</span>
-                            <span className="text-ink tabular-nums">−${booking.total_price}</span>
+                            <span className="text-ink">−${booking.total_price}</span>
                         </div>
                         <div className="flex justify-between text-sm">
                             <span className="text-muted">Charged if approved</span>
-                            <span className="text-ink tabular-nums">${estimated.toFixed(2)}</span>
+                            <span className="text-ink">${estimated.toFixed(2)}</span>
                         </div>
                         <div className="flex justify-between text-base font-bold">
                             <span className="text-ink">Held on your card now</span>
-                            <span className="text-ink tabular-nums">${estimated.toFixed(2)}</span>
+                            <span className="text-ink">${estimated.toFixed(2)}</span>
                         </div>
 
                         <p className="text-xs text-muted">

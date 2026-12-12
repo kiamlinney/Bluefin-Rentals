@@ -72,7 +72,7 @@ const DESKTOP_HERO_VIDEO = `${HERO_VIDEO_BASE}/background-v2.mp4`
 const PHONE_HERO = '(max-width: 640px)'
 
 // The "How it works" link. scrollIntoView rather than a bare #hash jump so it
-// can animate, and so the sheet's scroll-mt-14 keeps it clear of the navbar.
+// can animate, and so the sheet's scroll-mt-16 keeps it clear of the navbar.
 function scrollToContent(event: React.MouseEvent<HTMLAnchorElement>) {
     const target = document.getElementById('home-content')
     if (!target) return
@@ -253,7 +253,7 @@ function Home() {
                 showing, and iOS 26's tab bar floats see-through over the page,
                 so a sheet starting at svh showed through it. lvh puts the
                 sheet's top past the toolbar. On desktop they're the same. */}
-            <section className="sticky top-0 h-lvh -mt-14">
+            <section className="sticky top-0 h-lvh -mt-16">
                 {/* The still behind the video, shown until its first frame and for
                     good when autoplay is off (iPhone Low Power Mode). Not the
                     video's `poster`, which can't change with the screen: phones
@@ -404,7 +404,7 @@ function Home() {
                 ref={sheetRef}
                 id="home-content"
                 data-nav-solid-from
-                className="relative z-10 scroll-mt-14 rounded-t-3xl bg-page text-pretty shadow-[0_-40px_40px_-10px_rgba(0,0,0,0.45)]"
+                className="relative z-10 scroll-mt-16 rounded-t-3xl bg-page text-pretty shadow-[0_-40px_40px_-10px_rgba(0,0,0,0.45)]"
             >
                 <KeyFacts />
                 <FeaturedCars cars={featuredCars} reviews={reviews} />

@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { CarFront, Plane } from 'lucide-react'
+import { Wordmark } from '@/components/Wordmark.tsx'
 import type { BookingReceipt } from '@/lib/receipt.ts'
 import type { QuoteDay } from '@/lib/pricing.ts'
 import { groupQuoteDays } from '@/lib/pricing.ts'
@@ -84,7 +85,7 @@ function Line({
                 />
                 <span
                     className={[
-                        'tabular-nums whitespace-nowrap',
+                        'whitespace-nowrap',
                         isBold ? 'text-lg font-bold' : 'text-sm font-medium',
                         tone === 'credit' ? 'text-pine-700' : 'text-ink',
                     ].join(' ')}
@@ -154,7 +155,7 @@ function DayBreakdown({ days }: { days: QuoteDay[] }) {
                         )}
                     </span>
                     {showAmounts && (
-                        <span className="tabular-nums">{formatMoney(group.subtotal)}</span>
+                        <span>{formatMoney(group.subtotal)}</span>
                     )}
                 </li>
             ))}
@@ -221,20 +222,25 @@ export function TripReceipt({
                     </span>
                     <h1 className="mt-3 text-xl text-ink">Trip receipt</h1>
                 </div>
-                <p className="text-sm text-muted">
-                    Reservation{' '}
-                    <span className="font-mono text-ink">
-                        {booking.id.slice(0, 8).toUpperCase()}
-                    </span>
-                </p>
+                {/* The logo top right, like a letterhead (chosen 2026-12-10),
+                    so a printed or saved receipt says whose it is. It adds no
+                    height: it sits over the reservation number. */}
+                <div className="text-right">
+                    <Wordmark className="ml-auto block h-10 w-auto text-ink" />
+                    <p className="mt-4 text-sm text-muted">
+                        Reservation{' '}
+                        <span className="font-mono text-ink">
+                            {booking.id.slice(0, 8).toUpperCase()}
+                        </span>
+                    </p>
+                </div>
             </header>
 
             {/* ── Car, booked-at, dates, locations ────────────────────────── */}
             <section className="space-y-6 border-b border-line px-6 py-6 sm:px-8">
                 <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                     <div>
-                        <p className="text-sm text-muted">Bluefin</p>
-                        <p className="mt-0.5 text-2xl font-bold text-ink">
+                        <p className="text-2xl font-bold text-ink">
                             {/* trim is nullable — filter rather than interpolate,
                                 so a car without one prints no trailing space. */}
                             {[car.make, car.model, car.trim].filter(Boolean).join(' ')}{' '}
